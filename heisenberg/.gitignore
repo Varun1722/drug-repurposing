@@ -21,3 +21,11 @@ __v0_jsx-dev-runtime.ts
 # Local leftovers that are not part of the app (safe to delete, see docs/roadmap.md)
 /deprecated/
 /styles/
+
+# Research leftovers from the protein-name study: recorded HGNC and ChEMBL lookups and the scripts that
+# made them. The review-*.json next to them are committed test fixtures, so they are NOT ignored here
+# (a new fixture must stay committable).
+/tests/fixtures/protein-names/hgnc-*.json
+/tests/fixtures/protein-names/chembl-mechanisms-*.json
+/tests/fixtures/protein-names/*.mjs
+/tests/fixtures/protein-names/*.mts

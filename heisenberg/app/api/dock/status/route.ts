@@ -1,4 +1,7 @@
 import { pollDockJob } from "@/lib/dock-jobs"
+import { requireUser } from "@/lib/auth"
+import { getDb } from "@/lib/db"
+import { findOwnedDockJob, saveFinishedDockJob, storageUnavailable } from "@/lib/runs"
 import { errorPayload } from "@/lib/retry"
 
 // One quick read of the job's event log — fast regardless of how long the
@@ -6,6 +9,9 @@ import { errorPayload } from "@/lib/retry"
 export const maxDuration = 30
 
 export async function GET(req: Request) {
+  const user = await requireUser()
+  if (user instanceof Response) return user
+
   try {
     const url = new URL(req.url)
     const jobId = url.searchParams.get("jobId")
@@ -19,8 +25,19 @@ export async function GET(req: Request) {
       )
     }
 
+    // Only the caller's own jobs: a job id alone must not let anyone read another user's docking run.
+    let owned
+    try {
+      owned = await findOwnedDockJob(getDb(), user.userId, jobId)
+    } catch (error) {
+      return storageUnavailable(error)
+    }
+    if (!owned) return Response.json({ error: "Docking job not found." }, { status: 404 })
+
     const status = await pollDockJob(jobId, Number.isFinite(since) ? since : 0)
-    return Response.json(status)
+    // When the job is done, save its results to the run.
+    const saved = status.done ? await saveFinishedDockJob(user.userId, jobId) : undefined
+    return Response.json(saved ? { ...status, warnings: [saved] } : status)
   } catch (error) {
     const { status, body } = errorPayload(error)
     return Response.json(body, { status })

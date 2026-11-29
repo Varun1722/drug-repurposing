@@ -1,0 +1,147 @@
+// Tables for saved runs (docs/roadmap.md section 8.2). Migrations are generated from this file
+// (`pnpm db:generate`) into drizzle/ and applied with `pnpm db:migrate`.
+//
+// A run belongs to one Clerk user (owner_id). Every query in lib/runs.ts filters on it; there is
+// no row-level security. Not stored on purpose: PDB text (about 1 MB per protein, re-downloaded by
+// PDB id) and SSE progress events.
+
+import { index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core"
+import { STAGES } from "./types"
+
+export const RUN_STATUSES = ["running", "done", "failed"] as const
+/** A step row is written when the step ends, so a step that never finished has no row. */
+export const STEP_STATUSES = ["done", "failed"] as const
+export const JOB_STATUSES = ["running", "done", "failed"] as const
+/** Pipeline steps saved as run_steps rows. Docking has its own tables (dock_jobs, docking_results). */
+export const RUN_STEPS = ["review", "structures", "analyze", "expand", "report", "paper"] as const
+export const CHAT_ROLES = ["system", "user", "assistant"] as const
+
+export type RunStatus = (typeof RUN_STATUSES)[number]
+export type StepStatus = (typeof STEP_STATUSES)[number]
+export type RunStep = (typeof RUN_STEPS)[number]
+
+/** Numbers for the runs list, so it does not load every step. */
+export interface RunSummary {
+  proteins?: number
+  drugs?: number
+  docked?: number
+  top?: { drug: string; protein: string; confidence: number }[]
+}
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+
+export const runs = pgTable(
+  "runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Clerk user id. */
+    ownerId: text("owner_id").notNull(),
+    disease: text("disease").notNull(),
+    status: text("status", { enum: RUN_STATUSES }).notNull().default("running"),
+    /** The last step that finished: a RUN_STEPS value or "dock". */
+    stage: text("stage"),
+    summary: jsonb("summary").$type<RunSummary>().notNull().default({}),
+    /** Prompt file versions used (promptVersions() in lib/prompts.ts), merged in as steps finish. */
+    promptVersions: jsonb("prompt_versions").$type<Record<string, string>>().notNull().default({}),
+    model: text("model"),
+    /** Paid route calls made for this run, capped by MAX_CALLS_PER_RUN (claimRunCall in lib/runs.ts). */
+    calls: integer("calls").notNull().default(0),
+    /** Creation order. Timestamps can tie, so lists sort on this. */
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("runs_owner_seq_idx").on(t.ownerId, t.seq.desc())]
+)
+
+export const runSteps = pgTable(
+  "run_steps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    step: text("step", { enum: RUN_STEPS }).notNull(),
+    /** Docking round; 1 for steps that do not repeat. */
+    round: integer("round").notNull().default(1),
+    status: text("status", { enum: STEP_STATUSES }).notNull(),
+    output: jsonb("output"),
+    warnings: jsonb("warnings"),
+    error: text("error"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [unique("run_steps_run_step_round_uq").on(t.runId, t.step, t.round)]
+)
+
+/** One Modal docking job. A round is docked in several jobs (lib/dock-batches.ts), so job ids live here. */
+export const dockJobs = pgTable(
+  "dock_jobs",
+  {
+    jobId: text("job_id").primaryKey(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    status: text("status", { enum: JOB_STATUSES }).notNull().default("running"),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("dock_jobs_run_idx").on(t.runId)]
+)
+
+export const dockingResults = pgTable(
+  "docking_results",
+  {
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    protein: text("protein").notNull(),
+    drug: text("drug").notNull(),
+    pdbId: text("pdb_id"),
+    stage: text("stage", { enum: STAGES }),
+    category: text("category"),
+    /** GNINA CNN score of the best pose (DockingResult.confidenceScore). */
+    confidence: real("confidence").notNull(),
+    /** Vina affinity of the best pose (DockingResult.confidenceRaw). */
+    affinity: real("affinity"),
+    mechanism: text("mechanism"),
+    fdaStatus: text("fda_status"),
+    source: text("source"),
+    poses: jsonb("poses"),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.round, t.protein, t.drug] })]
+)
+
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    role: text("role", { enum: CHAT_ROLES }).notNull(),
+    content: text("content").notNull(),
+    /** Write order. Timestamps can tie, so the chat sorts on this. */
+    seq: integer("seq").generatedAlwaysAsIdentity(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("chat_messages_run_seq_idx").on(t.runId, t.seq)]
+)
+
+/**
+ * Answers from outside services, shared by all users (docs/upstream-rate-limits.md, layer 1): PubChem
+ * by drug name, ChEMBL stage by InChIKey. Failures are never stored, only answers ("not found" included,
+ * as a null value). Read and written by lib/lookup-cache.ts.
+ */
+export const lookupCache = pgTable(
+  "lookup_cache",
+  {
+    source: text("source").notNull(),
+    key: text("key").notNull(),
+    value: jsonb("value"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.source, t.key] })]
+)

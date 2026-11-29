@@ -1,8 +1,10 @@
 "use client"
 
+import { UserButton } from "@clerk/nextjs"
 import { FlaskConical } from "lucide-react"
+import { RunsPanel } from "@/components/runs-panel"
 
-export function AppHeader() {
+export function AppHeader({ onOpenRun, busy }: { onOpenRun: (runId: string) => Promise<void>; busy: boolean }) {
   return (
     <header className="flex h-14 items-center justify-between border-b border-border bg-card px-6">
       <div className="flex items-center gap-3">
@@ -17,6 +19,10 @@ export function AppHeader() {
         </span>
       </div>
 
+      <div className="flex items-center gap-2">
+        <RunsPanel onOpenRun={onOpenRun} busy={busy} />
+        <UserButton />
+      </div>
     </header>
   )
 }

@@ -140,3 +140,6 @@ export function shortenDrugName(
   }
   return name
 }
+
+/** An outside lookup's outcome for one name or key: its answer, or the failure (never cached, reported as a warning). */
+export type Lookup<T> = { value: T } | { error: unknown }

@@ -20,7 +20,7 @@
 // A failed call throws ExternalCallError, so an outage is not read as an answer.
 
 import { fetchWithRetry, responseJson } from "./retry"
-import type { Stage } from "./types"
+import type { Lookup, Stage } from "./types"
 
 const CHEMBL_BASE = "https://www.ebi.ac.uk/chembl/api/data"
 const INCHIKEY = /^[A-Z]{14}-[A-Z]{10}-[A-Z]$/
@@ -71,60 +71,46 @@ async function withdrawalCountries(chemblId: string): Promise<string[]> {
  * is "unknown": trovafloxacin's PubChem key is not the one ChEMBL holds.
  */
 export async function lookupStage(inchiKey: string): Promise<Stage> {
-  if (!INCHIKEY.test(inchiKey)) return "unknown"
-  const data = await getJson<{ molecules?: Molecule[] }>(
-    `${CHEMBL_BASE}/molecule.json?molecule_structures__standard_inchi_key=${inchiKey}&only=molecule_chembl_id,max_phase,withdrawn_flag`
-  )
-  const molecule = data?.molecules?.[0]
-  if (!molecule) return "unknown"
-  if (molecule.withdrawn_flag) {
-    const countries = await withdrawalCountries(molecule.molecule_chembl_id)
-    if (countries.length === 0) return "unknown"
-    if (countries.some((country) => WITHDRAWN_WHERE_IT_MATTERS.test(country))) return "withdrawn"
-  }
-  return stageFromMaxPhase(molecule.max_phase)
+  const found = (await lookupStages([inchiKey])).get(inchiKey)
+  if (found && "error" in found) throw found.error
+  return found?.value ?? "unknown"
 }
 
-const MAX_FAILURES = 3
+/** Keys per batched ChEMBL call: about 1.4 KB of answer each, so one call stays small. */
+export const CHEMBL_BATCH = 50
 
 /**
- * A lookup for one request (make a new one per request). The same compound is
- * asked for once, however many proteins want it; at most `concurrency` calls run
- * at a time (ChEMBL publishes no rate limit, so stay polite); and after
- * MAX_FAILURES failed lookups it stops calling ChEMBL and rethrows the last
- * error, so an outage cannot use up the route's time limit.
+ * The stages of up to CHEMBL_BATCH compounds in one call (`..._key__in=`), the same rules as lookupStage:
+ * the first record per key, a key ChEMBL does not hold is "unknown", and a withdrawn molecule costs one
+ * more call for where it was withdrawn. A failed batch call throws ExternalCallError; a failed withdrawal
+ * check is an error for that compound only.
  */
-export function stageLookup(concurrency = 4): (inchiKey: string) => Promise<Stage> {
-  const cache = new Map<string, Promise<Stage>>()
-  const waiting: (() => void)[] = []
-  let running = 0
-  let failures = 0
-  let lastError: unknown
-
-  async function run(inchiKey: string): Promise<Stage> {
-    if (running >= concurrency) await new Promise<void>((resolve) => waiting.push(resolve))
-    else running++
+export async function lookupStages(inchiKeys: string[]): Promise<Map<string, Lookup<Stage>>> {
+  const keys = [...new Set(inchiKeys.filter((k) => INCHIKEY.test(k)))].slice(0, CHEMBL_BATCH)
+  const stages = new Map<string, Lookup<Stage>>(inchiKeys.map((k) => [k, { value: "unknown" as Stage }]))
+  if (keys.length === 0) return stages
+  type Keyed = Molecule & { molecule_structures?: { standard_inchi_key?: string } | null }
+  const data = await getJson<{ molecules?: Keyed[] }>(
+    `${CHEMBL_BASE}/molecule.json?molecule_structures__standard_inchi_key__in=${keys.join(",")}` +
+      // ChEMBL's largest page, so a key with several records cannot push another key off the page.
+      `&only=molecule_chembl_id,max_phase,withdrawn_flag,molecule_structures&limit=1000`
+  )
+  const firstByKey = new Map<string, Molecule>()
+  for (const m of data?.molecules ?? []) {
+    const key = m.molecule_structures?.standard_inchi_key
+    if (key && !firstByKey.has(key)) firstByKey.set(key, m)
+  }
+  for (const [key, molecule] of firstByKey) {
+    stages.set(key, { value: stageFromMaxPhase(molecule.max_phase) })
+    if (!molecule.withdrawn_flag) continue
     try {
-      if (failures >= MAX_FAILURES) throw lastError
-      return await lookupStage(inchiKey)
+      const countries = await withdrawalCountries(molecule.molecule_chembl_id)
+      if (countries.length === 0) stages.set(key, { value: "unknown" })
+      else if (countries.some((country) => WITHDRAWN_WHERE_IT_MATTERS.test(country))) stages.set(key, { value: "withdrawn" })
     } catch (error) {
-      failures++
-      lastError = error
-      throw error
-    } finally {
-      // Hand the slot straight to the next waiter, so the limit holds.
-      const next = waiting.shift()
-      if (next) next()
-      else running--
+      // Not knowing where it was withdrawn must not read as "approved".
+      stages.set(key, { error })
     }
   }
-
-  return (inchiKey) => {
-    let lookup = cache.get(inchiKey)
-    if (!lookup) {
-      lookup = run(inchiKey)
-      cache.set(inchiKey, lookup)
-    }
-    return lookup
-  }
+  return stages
 }

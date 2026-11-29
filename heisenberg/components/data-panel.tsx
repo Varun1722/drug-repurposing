@@ -144,6 +144,8 @@ interface DataPanelProps {
   onViewReport?: () => void
   reportGenerating?: boolean
   hasReport?: boolean
+  /** Replaces "Pipeline complete", e.g. for a saved run that did not finish. */
+  completeLabel?: string
 }
 
 export function DataPanel({
@@ -164,6 +166,7 @@ export function DataPanel({
   onViewReport,
   reportGenerating,
   hasReport,
+  completeLabel,
 }: DataPanelProps) {
   const showProteins = proteins && proteins.length > 0
   const showDrugs = drugs && drugs.length > 0
@@ -540,7 +543,7 @@ export function DataPanel({
               <div className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2">
                 <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                 <span className="text-xs font-medium text-emerald-400">
-                  Pipeline complete
+                  {completeLabel ?? "Pipeline complete"}
                 </span>
                 <span className="ml-auto text-[10px] text-muted-foreground">
                   Click any drug for details

@@ -1,4 +1,6 @@
 import { queryPrompt, queryPromptStructured, LLMOutputError } from "@/lib/openai"
+import { requireUser } from "@/lib/auth"
+import { claimRunCall, saveRunStep } from "@/lib/runs"
 import { ProteinListSchema } from "@/lib/llm-schemas"
 import { extractDrugMap } from "@/lib/drug-map"
 import { webSearch, formatSearchResultsForPrompt } from "@/lib/exa"
@@ -294,14 +296,21 @@ async function discoverRepurposingCandidates(
 // ---------- Route handler (SSE streaming) ----------
 
 export async function POST(req: Request) {
+  const user = await requireUser()
+  if (user instanceof Response) return user
+
   try {
-    const { disease } = await req.json()
+    const { disease, runId } = await req.json()
     if (!disease) {
       return new Response(
         JSON.stringify({ error: "disease is required" }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       )
     }
+
+    // Spends one call of the caller's run before any paid work (lib/runs.ts).
+    const run = await claimRunCall(user.userId, runId)
+    if (run instanceof Response) return run
 
     const encoder = new TextEncoder()
     const stream = new ReadableStream({
@@ -475,6 +484,20 @@ export async function POST(req: Request) {
           // Emit drugs
           send({ type: "drugs", drugs: allDrugs })
 
+          // Saved before "complete", so a failed save can be reported in it.
+          const saved = await saveRunStep(user.userId, run.runId, {
+            step: "review",
+            output: {
+              proteins,
+              drugs: allDrugs,
+              reviewMd,
+              papersAnalyzed: diseasePapers.length + drugPapers.length,
+            },
+            warnings,
+            summary: { proteins: proteins.length, drugs: allDrugs.length },
+          })
+          if (saved) warn(saved)
+
           // Final complete event
           send({
             type: "complete",
@@ -485,10 +508,9 @@ export async function POST(req: Request) {
             warnings,
           })
         } catch (err) {
-          send({
-            type: "error",
-            message: err instanceof Error ? err.message : "Unknown error",
-          })
+          const message = err instanceof Error ? err.message : "Unknown error"
+          await saveRunStep(user.userId, run.runId, { step: "review", status: "failed", error: message, warnings })
+          send({ type: "error", message })
         }
 
         controller.close()

@@ -5,13 +5,22 @@
 
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { afterEach, beforeEach, describe, it } from "node:test"
+import { after, afterEach, before, beforeEach, describe, it } from "node:test"
 
 import { POST as expand } from "../app/api/expand/route"
 import { POST as structures } from "../app/api/structures/route"
 import { readSSEStream } from "../lib/sse"
 import type { DockingTarget, ReviewDrug } from "../lib/types"
 import { instantTimers, mockFetch, res } from "./_fetch"
+import { testRun } from "./_run"
+
+// Paid routes need a run of the caller's (lib/runs.ts claimRunCall).
+let runId: string
+let closeRun: () => Promise<void>
+let clearLookupCache: () => Promise<void>
+before(async () => void ({ runId, close: closeRun, clearLookupCache } = await testRun()))
+after(() => closeRun())
+beforeEach(() => clearLookupCache())
 
 type Recorded = { key: string; molecule: unknown }
 const recorded: Record<string, Recorded> = JSON.parse(
@@ -44,12 +53,23 @@ const props = (cid: number, smiles: string, key: string) => ({
 })
 const table = (...rows: object[]) => res(200, { PropertyTable: { Properties: rows } })
 
-/** Recorded ChEMBL answers by key; a key listed in `fail` gets a 503; any other key is not in ChEMBL. */
+/**
+ * Recorded ChEMBL answers by key, for one key or a batch (`..._key__in=A,B`); a call that asks for a key
+ * listed in `fail` gets a 503; any other key is not in ChEMBL. Batched answers carry each molecule's key,
+ * as ChEMBL's do.
+ */
 function chembl(fail: string[] = []) {
   return ({ url }: { url: string }) => {
-    const key = new URL(url).searchParams.get("molecule_structures__standard_inchi_key") ?? ""
-    if (fail.includes(key)) return res(503)
-    return res(200, Object.values(recorded).find((r) => r.key === key)?.molecule ?? NOTHING)
+    const params = new URL(url).searchParams
+    const keys = (params.get("molecule_structures__standard_inchi_key__in") ?? params.get("molecule_structures__standard_inchi_key") ?? "")
+      .split(",")
+      .filter(Boolean)
+    if (keys.some((k) => fail.includes(k))) return res(503)
+    const molecules = keys.flatMap((key) => {
+      const found = Object.values(recorded).find((r) => r.key === key)?.molecule as { molecules: object[] } | undefined
+      return (found?.molecules ?? []).map((m) => ({ ...m, molecule_structures: { standard_inchi_key: key } }))
+    })
+    return res(200, { ...NOTHING, molecules, page_meta: { ...NOTHING.page_meta, total_count: molecules.length } })
   }
 }
 
@@ -63,7 +83,7 @@ const reviewDrug = (drug: string, category: string, fdaStatus = "Phase 2 trial i
 
 async function runStructures(drugs: ReviewDrug[], proteins = ["EGFR"]) {
   const response = await structures(
-    new Request("http://test/api/structures", { method: "POST", body: JSON.stringify({ proteins, drugs }) })
+    new Request("http://test/api/structures", { method: "POST", body: JSON.stringify({ proteins, drugs, runId }) })
   )
   const events: Record<string, unknown>[] = []
   await readSSEStream(response, (e) => void events.push(e))
@@ -87,7 +107,9 @@ describe("/api/structures", () => {
     assert.equal(ligand.fdaStatus, "Phase 2 trial in the literature")
   })
 
-  it("a ChEMBL failure keeps the drug in the docking run as 'unknown' and warns, naming ChEMBL", async () => {
+  // ChEMBL is asked in batches (docs/upstream-rate-limits.md), so a failed call costs every drug in it its
+  // stage; retrying key by key during an outage would add calls, the opposite of the point.
+  it("a ChEMBL failure keeps the drugs of the failed batch in the docking run as 'unknown' and warns, naming ChEMBL", async () => {
     http.restore()
     http = mockFetch({
       "search.rcsb.org": res(204),
@@ -97,7 +119,7 @@ describe("/api/structures", () => {
     })
     const events = await runStructures([reviewDrug("metformin", "mainstream"), reviewDrug("ibuprofen", "repurposing_candidate")])
     const stages = Object.fromEntries(targetsOf(events)[0].ligands.map((l) => [l.name, l.stage]))
-    assert.deepEqual(stages, { metformin: "approved", ibuprofen: "unknown" })
+    assert.deepEqual(stages, { metformin: "unknown", ibuprofen: "unknown" })
     const warnings = events.filter((e) => e.type === "warning").map((e) => e.warning as { source: string })
     assert.ok(warnings.some((w) => w.source === "chembl"))
   })
@@ -121,7 +143,7 @@ describe("/api/expand", () => {
     const response = await expand(
       new Request("http://test/api/expand", {
         method: "POST",
-        body: JSON.stringify({ decision, proteins: ["EGFR"], existingTargets: [existing] }),
+        body: JSON.stringify({ decision, proteins: ["EGFR"], existingTargets: [existing], runId }),
       })
     )
     return (await response.json()) as { newTargets: DockingTarget[]; warnings: { source: string }[] }

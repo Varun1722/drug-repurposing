@@ -90,8 +90,9 @@ export async function lookupSmiles(
 ): Promise<PubChemCompound | null> {
   if (!drugName) return null
 
-  // Handle CID_xxx names — look up by CID directly
-  const cidMatch = drugName.match(/^CID_(\d+)$/)
+  // Handle CID_xxx names — look up by CID directly (any case: the shared cache keys names in lower case,
+  // so "cid_2244" and "CID_2244" must get the same answer; see lib/lookups.ts)
+  const cidMatch = drugName.match(/^CID_(\d+)$/i)
   if (cidMatch) {
     const url = `${PUBCHEM_BASE}/compound/cid/${cidMatch[1]}/property/${PROPERTIES}/JSON`
     const data = await getJson<PropertyTable>(url, 15_000, NO_MATCH)

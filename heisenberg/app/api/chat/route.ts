@@ -1,12 +1,23 @@
 import { NextResponse } from "next/server"
+import { requireUser } from "@/lib/auth"
+import { appendChat, claimRunCall, saveForRun } from "@/lib/runs"
 import { queryPrompt } from "@/lib/openai"
 import { errorPayload } from "@/lib/retry"
 
 export const maxDuration = 60
 
+// OWASP LLM10 (unbounded consumption): bound what reaches the model. A question is a sentence or a
+// pasted abstract; the page's context (top 10 results, proteins, 2,000 characters of review) is about 5,000.
+const MAX_QUESTION_CHARS = 4_000
+const MAX_CONTEXT_CHARS = 20_000
+
 export async function POST(req: Request) {
+  const user = await requireUser()
+  if (user instanceof Response) return user
+
   try {
-    const { question, context } = (await req.json()) as {
+    const { question, context, runId } = (await req.json()) as {
+      runId?: unknown
       question: string
       context: {
         disease?: string
@@ -27,6 +38,16 @@ export async function POST(req: Request) {
         { status: 400 }
       )
     }
+    if (typeof question !== "string" || question.length > MAX_QUESTION_CHARS) {
+      return NextResponse.json({ error: "A question can be at most 4,000 characters." }, { status: 400 })
+    }
+    if (JSON.stringify(context ?? {}).length > MAX_CONTEXT_CHARS) {
+      return NextResponse.json({ error: "The chat context is over 20,000 characters." }, { status: 400 })
+    }
+
+    // Spends one call of the caller's run before any paid work (lib/runs.ts).
+    const run = await claimRunCall(user.userId, runId)
+    if (run instanceof Response) return run
 
     let contextStr = ""
     if (context.disease) {
@@ -50,7 +71,13 @@ export async function POST(req: Request) {
       question,
     }, { maxTotalMs: 50_000 })
 
-    return NextResponse.json({ answer })
+    const saved = await saveForRun(user.userId, run.runId, (db, id) =>
+      appendChat(db, id, [
+        { role: "user", content: question },
+        { role: "assistant", content: answer },
+      ])
+    )
+    return NextResponse.json({ answer, ...(saved ? { warnings: [saved] } : {}) })
   } catch (error) {
     console.error("Chat API error:", error)
     const { status, body } = errorPayload(error)

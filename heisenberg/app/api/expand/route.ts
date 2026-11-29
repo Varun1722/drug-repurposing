@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server"
+import { requireUser } from "@/lib/auth"
+import { claimRunCall, saveRunStep, withoutPdbText } from "@/lib/runs"
 import { queryPromptStructured, LLMOutputError } from "@/lib/openai"
 import { DrugNameListSchema } from "@/lib/llm-schemas"
-import { stageLookup } from "@/lib/chembl"
-import { lookupSmiles, search3dSimilar } from "@/lib/pubchem"
+import { resolveCompounds, resolveStages, type Lookup } from "@/lib/lookups"
+import { search3dSimilar } from "@/lib/pubchem"
 import type { ReasoningDecision, DockingTarget, DockingResult, Ligand, Stage } from "@/lib/types"
 import { shortenDrugName } from "@/lib/types"
 import { errorPayload, toWarning, type FailureWarning } from "@/lib/retry"
@@ -10,13 +12,20 @@ import { errorPayload, toWarning, type FailureWarning } from "@/lib/retry"
 export const maxDuration = 120
 
 export async function POST(req: Request) {
+  const user = await requireUser()
+  if (user instanceof Response) return user
+
   try {
     const {
       decision,
       proteins,
       existingTargets,
       allDockingResults = [],
+      runId,
+      round = 1,
     } = (await req.json()) as {
+      runId?: unknown
+      round?: number
       decision: ReasoningDecision
       proteins: string[]
       existingTargets: DockingTarget[]
@@ -30,22 +39,25 @@ export async function POST(req: Request) {
       )
     }
 
+    // Spends one call of the caller's run before any paid work (lib/runs.ts).
+    const run = await claimRunCall(user.userId, runId)
+    if (run instanceof Response) return run
+
     const newLigandsByProtein: Record<string, Ligand[]> = {}
     // PubChem calls that failed (after retries). An empty result with warnings
     // means "the search failed", not "nothing similar exists"; the UI says which.
     const warnings: FailureWarning[] = []
 
-    // One ChEMBL lookup per compound. A failure costs the compound its stage,
-    // not its place in the run, and is reported like the PubChem ones.
-    const stageOf = stageLookup()
-    async function stageFor(inchiKey: string, target: string): Promise<Stage> {
-      if (!inchiKey) return "unknown"
-      try {
-        return await stageOf(inchiKey)
-      } catch (error) {
-        warnings.push(toWarning(error, target))
+    // Stages come from ChEMBL in batches, the shared cache first (docs/upstream-rate-limits.md). A failure
+    // costs the compound its stage, not its place in the run, and is reported like the PubChem ones.
+    function stageFrom(stages: Map<string, Lookup<Stage>>, inchiKey: string, target: string): Stage {
+      const found = inchiKey ? stages.get(inchiKey) : undefined
+      if (!found) return "unknown"
+      if ("error" in found) {
+        warnings.push(toWarning(found.error, target))
         return "unknown"
       }
+      return found.value
     }
 
     if (decision.action === "expand_3d_similar") {
@@ -67,12 +79,9 @@ export async function POST(req: Request) {
       }
 
       // Search all seed CIDs in parallel
-      const similarResults = await Promise.allSettled(
-        seedCids.map(async (cid) => {
-          const similar = await search3dSimilar(cid, 20)
-          const stages = await Promise.all(similar.map((c) => stageFor(c.inchiKey, `CID ${c.cid}`)))
-          return similar.map((compound, i) => ({ compound, stage: stages[i] }))
-        })
+      const similarResults = await Promise.allSettled(seedCids.map((cid) => search3dSimilar(cid, 20)))
+      const stages = await resolveStages(
+        similarResults.flatMap((r) => (r.status === "fulfilled" ? r.value.map((c) => c.inchiKey).filter(Boolean) : []))
       )
 
       for (let i = 0; i < seedCids.length; i++) {
@@ -82,8 +91,9 @@ export async function POST(req: Request) {
           continue
         }
         const cid = seedCids[i]
-        for (const { compound: c, stage } of r.value) {
+        for (const c of r.value) {
           if (!c.smiles) continue
+          const stage = stageFrom(stages, c.inchiKey, `CID ${c.cid}`)
           const lig: Ligand = {
             name: shortenDrugName(c.iupacName, c.cid),
             smiles: c.smiles,
@@ -128,23 +138,22 @@ export async function POST(req: Request) {
         }
       }
 
-      // Look up SMILES for all drugs in parallel
-      const lookupResults = await Promise.allSettled(
-        drugNames.map(async (drugName) => {
-          const result = await lookupSmiles(drugName)
-          const stage = result?.inchiKey ? await stageFor(result.inchiKey, drugName) : "unknown"
-          return { drugName, result, stage }
-        })
+      // Each name once, the shared cache first; then their stages in one ChEMBL batch.
+      const compounds = await resolveCompounds(drugNames)
+      const stages = await resolveStages(
+        [...compounds.values()].flatMap((c) => ("value" in c && c.value?.inchiKey ? [c.value.inchiKey] : []))
       )
 
-      for (let i = 0; i < lookupResults.length; i++) {
-        const r = lookupResults[i]
-        if (r.status !== "fulfilled") {
-          warnings.push(toWarning(r.reason, drugNames[i]))
+      for (const drugName of drugNames) {
+        const found = compounds.get(drugName)
+        if (!found) continue
+        if ("error" in found) {
+          warnings.push(toWarning(found.error, drugName))
           continue
         }
-        const { drugName, result, stage } = r.value
+        const result = found.value
         if (!result?.smiles) continue
+        const stage = result.inchiKey ? stageFrom(stages, result.inchiKey, drugName) : "unknown"
 
         const lig: Ligand = {
           name: drugName,
@@ -186,6 +195,13 @@ export async function POST(req: Request) {
         ligands: uniqueLigands,
       })
     }
+
+    const saved = await saveRunStep(user.userId, run.runId, {
+      step: "expand",
+      round,
+      output: { decision, newTargets: withoutPdbText(newTargets), warnings },
+    })
+    if (saved) warnings.push(saved)
 
     return NextResponse.json({ newTargets, warnings })
   } catch (error) {
