@@ -3,11 +3,17 @@
 // Postgres and creates one run. Not a test file.
 
 import { setDb } from "../lib/db"
+import { lookupCache } from "../lib/db-schema"
 import { createRun } from "../lib/runs"
 import { newTestDb } from "./_db"
 import "./_signed-in"
 
-export async function testRun(): Promise<{ runId: string; close: () => Promise<void> }> {
+export async function testRun(): Promise<{
+  runId: string
+  close: () => Promise<void>
+  /** Empty the shared lookup cache (lib/lookup-cache.ts), so a test that counts outside calls starts cold. */
+  clearLookupCache: () => Promise<void>
+}> {
   const { db, close } = await newTestDb()
   setDb(db)
   const runId = await createRun(db, "user_test", "test disease")
@@ -16,6 +22,9 @@ export async function testRun(): Promise<{ runId: string; close: () => Promise<v
     close: async () => {
       setDb(null)
       await close()
+    },
+    clearLookupCache: async () => {
+      await db.delete(lookupCache)
     },
   }
 }

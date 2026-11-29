@@ -15,8 +15,10 @@ import { testRun } from "./_run"
 // Paid routes need a run of the caller's (lib/runs.ts claimRunCall).
 let runId: string
 let closeRun: () => Promise<void>
-before(async () => void ({ runId, close: closeRun } = await testRun()))
+let clearLookupCache: () => Promise<void>
+before(async () => void ({ runId, close: closeRun, clearLookupCache } = await testRun()))
 after(() => closeRun())
+beforeEach(() => clearLookupCache())
 
 let timers: ReturnType<typeof instantTimers>
 let http: ReturnType<typeof mockFetch>
@@ -39,6 +41,10 @@ afterEach(() => {
   timers.restore()
   console.log = log
 })
+
+// Saved at load, before instantTimers replaces the global in beforeEach.
+const realSetTimeout = globalThis.setTimeout
+const realClearTimeout = globalThis.clearTimeout
 
 const drug = (name: string, proteins: string[]): ReviewDrug => ({ drug: name, proteins, mechanism: "m", fdaStatus: "s", category: "mainstream" })
 
@@ -79,6 +85,77 @@ describe("/api/structures drug matching", () => {
     assert.deepEqual(ligands, { EGFR: ["gefitinib"] })
     assert.deepEqual(complete.drugsWithoutProtein, ["metformin"])
     assert.equal(http.count("compound/name/metformin"), 0)
+  })
+
+  it("looks a drug up once however many proteins list it (docs/upstream-rate-limits.md)", async () => {
+    const { ligands } = await run(["EGFR", "HER2", "KRAS"], [drug("lapatinib", ["EGFR", "HER2", "KRAS"])])
+    assert.deepEqual(ligands, { EGFR: ["lapatinib"], HER2: ["lapatinib"], KRAS: ["lapatinib"] })
+    assert.equal(http.count("compound/name/"), 1)
+  })
+
+  it("a later run finds the drug in the shared cache and does not ask PubChem again", async () => {
+    await run(["EGFR"], [drug("gefitinib", ["EGFR"])])
+    await run(["HER2"], [drug("gefitinib", ["HER2"])])
+    assert.equal(http.count("compound/name/gefitinib"), 1)
+  })
+
+  it("merges a protein named twice (any case or spacing) into one target", async () => {
+    const { complete } = await run(["EGFR", " egfr ", "HER2"], [drug("gefitinib", ["EGFR"])])
+    assert.deepEqual(complete.targets.map((t) => t.protein), ["EGFR", "HER2"])
+  })
+
+  it("refuses (400) more than 1,000 drug-protein pairs before any lookup, even under the protein and drug caps", async () => {
+    const proteins = Array.from({ length: 100 }, (_, i) => `P${i}`)
+    const drugs = Array.from({ length: 11 }, (_, i) => drug(`d${i}`, proteins)) // 11 x 100 = 1,100 pairs
+    const out = await structures(new Request("http://test/api/structures", { method: "POST", body: JSON.stringify({ proteins, drugs, runId }) }))
+    assert.equal(out.status, 400)
+    assert.match(((await out.json()) as { error: string }).error, /1,000 drug-protein pairs/)
+    assert.equal(http.calls.length, 0)
+  })
+
+  it("refuses (400) a request whose proteins are all blank", async () => {
+    const out = await structures(new Request("http://test/api/structures", { method: "POST", body: JSON.stringify({ proteins: ["  ", ""], drugs: [], runId }) }))
+    assert.equal(out.status, 400)
+    assert.equal(http.calls.length, 0)
+  })
+
+  it("streams a protein as soon as its own drugs are resolved, without waiting for a slow drug of another protein", async () => {
+    let releasedBy = ""
+    let release!: () => void
+    const slow = new Promise<void>((resolve) => (release = resolve))
+    // Only a route that waits for every drug ever needs this; generous, so a slow machine is not a failure.
+    const fallback = realSetTimeout(() => {
+      releasedBy ||= "fallback"
+      release()
+    }, 10_000)
+    http.restore()
+    http = mockFetch({
+      "search.rcsb.org": res(204),
+      "compound/name/": async ({ url }) => {
+        const name = decodeURIComponent(url.split("compound/name/")[1].split("/")[0])
+        if (name === "slowdrug") await slow
+        return res(200, { PropertyTable: { Properties: [{ CID: name.length, CanonicalSMILES: `C${name}`, IUPACName: name, MolecularFormula: "C" }] } })
+      },
+    })
+    const response = await structures(
+      new Request("http://test/api/structures", {
+        method: "POST",
+        body: JSON.stringify({ proteins: ["EGFR", "HER2"], drugs: [drug("gefitinib", ["EGFR"]), drug("slowdrug", ["HER2"])], runId }),
+      })
+    )
+    const order: string[] = []
+    await readSSEStream(response, (e) => {
+      if (e.type !== "target") return
+      const protein = (e.target as DockingTarget).protein
+      order.push(protein)
+      if (protein === "EGFR") {
+        releasedBy ||= "EGFR streamed first"
+        release()
+      }
+    })
+    realClearTimeout(fallback)
+    assert.deepEqual(order, ["EGFR", "HER2"])
+    assert.equal(releasedBy, "EGFR streamed first")
   })
 
   it("matches names whatever their case or spacing", async () => {

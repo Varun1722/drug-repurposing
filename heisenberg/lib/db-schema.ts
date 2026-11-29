@@ -129,3 +129,19 @@ export const chatMessages = pgTable(
   },
   (t) => [index("chat_messages_run_seq_idx").on(t.runId, t.seq)]
 )
+
+/**
+ * Answers from outside services, shared by all users (docs/upstream-rate-limits.md, layer 1): PubChem
+ * by drug name, ChEMBL stage by InChIKey. Failures are never stored, only answers ("not found" included,
+ * as a null value). Read and written by lib/lookup-cache.ts.
+ */
+export const lookupCache = pgTable(
+  "lookup_cache",
+  {
+    source: text("source").notNull(),
+    key: text("key").notNull(),
+    value: jsonb("value"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.source, t.key] })]
+)

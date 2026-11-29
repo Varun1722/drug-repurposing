@@ -1,9 +1,8 @@
 import { searchPdb, pickBestStructure, downloadPdb } from "@/lib/pdb"
 import { requireUser } from "@/lib/auth"
 import { claimRunCall, saveRunStep, withoutPdbText } from "@/lib/runs"
-import { stageLookup } from "@/lib/chembl"
-import { linkDrugsToProteins } from "@/lib/protein-match"
-import { lookupSmiles } from "@/lib/pubchem"
+import { compoundResolver, stageResolver } from "@/lib/lookups"
+import { linkDrugsToProteins, uniqueProteins } from "@/lib/protein-match"
 import { errorPayload, toWarning, type FailureWarning } from "@/lib/retry"
 import type { ReviewDrug, DockingTarget, Ligand, Stage } from "@/lib/types"
 
@@ -13,29 +12,41 @@ export const maxDuration = 120
 // blocks a client that keeps exceeding 5 requests/s. Real reviews peaked at 31 proteins and 151 drugs.
 const MAX_PROTEINS = 100
 const MAX_DRUGS = 500
+// The real fan-out: one drug may list every protein (docs/upstream-rate-limits.md). Real peak: 147.
+const MAX_PAIRS = 1_000
 
 export async function POST(req: Request) {
   const user = await requireUser()
   if (user instanceof Response) return user
 
   try {
-    const { proteins, drugs, runId } = (await req.json()) as {
+    const { proteins: requested, drugs, runId } = (await req.json()) as {
       runId?: unknown
       proteins: string[]
       drugs: ReviewDrug[]
     }
 
-    if (!proteins?.length) {
+    if (!requested?.length) {
       return new Response(
         JSON.stringify({ error: "proteins array is required" }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       )
     }
-    if (proteins.length > MAX_PROTEINS || (drugs?.length ?? 0) > MAX_DRUGS) {
+    if (requested.length > MAX_PROTEINS || (drugs?.length ?? 0) > MAX_DRUGS) {
       return Response.json(
         { error: `One structure lookup takes at most ${MAX_PROTEINS} proteins and ${MAX_DRUGS} drugs.` },
         { status: 400 }
       )
+    }
+    // A protein named twice is looked up once. Which drugs go to which protein comes from the review's
+    // own listing (lib/protein-match.ts).
+    const proteins = uniqueProteins(requested)
+    if (proteins.length === 0) {
+      return Response.json({ error: "proteins array is required" }, { status: 400 })
+    }
+    const links = linkDrugsToProteins(proteins, drugs ?? [])
+    if (links.drugsByProtein.reduce((n, list) => n + list.length, 0) > MAX_PAIRS) {
+      return Response.json({ error: `One structure lookup takes at most ${MAX_PAIRS.toLocaleString("en-US")} drug-protein pairs.` }, { status: 400 })
     }
 
     // Spends one call of the caller's run before any paid work (lib/runs.ts).
@@ -62,11 +73,12 @@ export async function POST(req: Request) {
           send({ type: "warning", warning })
         }
 
-        // One ChEMBL lookup per compound for the whole request, however many proteins want it.
-        const stageOf = stageLookup()
-
-        // Which drugs go to which protein, from the review's own listing (see lib/protein-match.ts).
-        const links = linkDrugsToProteins(proteins, drugs ?? [])
+        // Each distinct drug is looked up once for the whole request, the shared cache first (one read for
+        // all names), and stages in ChEMBL batches (docs/upstream-rate-limits.md). Each protein waits only
+        // for its own drugs, so it streams as soon as they are done; PDB searches run meanwhile.
+        const lookupCompound = compoundResolver()
+        const lookupStagesOf = stageResolver()
+        const cacheRead = lookupCompound.prefetch(links.drugsByProtein.flat().map((d) => d.drug))
 
         try {
           send({
@@ -126,32 +138,24 @@ export async function POST(req: Request) {
                     : `No drug found for ${protein}; it will not be docked.`,
               })
 
-              // Look up all drugs concurrently (PubChem has internal delays)
-              const lookupResults = await Promise.allSettled(
-                drugsForProtein.map(async (drugInfo) => {
-                  const result = await lookupSmiles(drugInfo.drug)
-                  // A ChEMBL failure costs the drug its stage, not its place in the run.
-                  let stage: Stage = "unknown"
-                  if (result?.inchiKey) {
-                    try {
-                      stage = await stageOf(result.inchiKey)
-                    } catch (error) {
-                      warn(error, `${protein}/${drugInfo.drug}`)
-                    }
-                  }
-                  return { drugInfo, result, stage }
-                })
+              await cacheRead
+              const compounds = await Promise.all(drugsForProtein.map((d) => lookupCompound(d.drug)))
+              const stages = await lookupStagesOf(
+                compounds.flatMap((c) => ("value" in c && c.value?.inchiKey ? [c.value.inchiKey] : []))
               )
-
-              for (let i = 0; i < lookupResults.length; i++) {
-                const r = lookupResults[i]
-                if (r.status !== "fulfilled") {
-                  // The lookup failed (not "no such compound"): leave the drug
-                  // out, but say so.
-                  warn(r.reason, `${protein}/${drugsForProtein[i].drug}`)
+              for (const [i, drugInfo] of drugsForProtein.entries()) {
+                const found = compounds[i]
+                if ("error" in found) {
+                  // The lookup failed (not "no such compound"): leave the drug out, but say so.
+                  warn(found.error, `${protein}/${drugInfo.drug}`)
                   continue
                 }
-                const { drugInfo, result, stage } = r.value
+                const result = found.value
+                // A ChEMBL failure costs the drug its stage, not its place in the run.
+                let stage: Stage = "unknown"
+                const staged = result?.inchiKey ? stages.get(result.inchiKey) : undefined
+                if (staged && "error" in staged) warn(staged.error, `${protein}/${drugInfo.drug}`)
+                else if (staged) stage = staged.value
                 const smiles = result?.smiles || ""
                 if (smiles) {
                   console.log(`[structures] ✓ ${drugInfo.drug} → CID ${result?.cid}`)

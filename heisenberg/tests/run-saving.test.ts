@@ -35,8 +35,9 @@ const savedEnv = Object.fromEntries(env.map((k) => [k, process.env[k]]))
 before(async () => void ({ db, close } = await newTestDb()))
 after(() => close())
 beforeEach(async () => {
-  const { runs } = await import("../lib/db-schema")
+  const { lookupCache, runs } = await import("../lib/db-schema")
   await db.delete(runs)
+  await db.delete(lookupCache)
   setDb(db)
   asUser("user_a")
   process.env.OPENAI_API_KEY = "test-key"

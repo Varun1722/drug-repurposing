@@ -15,7 +15,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, describe, it } from "node:test"
 
-import { lookupStage, stageFromMaxPhase, stageLookup } from "../lib/chembl"
+import { lookupStage, stageFromMaxPhase } from "../lib/chembl"
 import { ExternalCallError } from "../lib/retry"
 import type { Stage } from "../lib/types"
 import { instantTimers, mockFetch, res } from "./_fetch"
@@ -43,12 +43,22 @@ const route = (routes: Parameters<typeof mockFetch>[0]) => {
   http = mockFetch(routes)
 }
 
+/** A recorded molecule answer as a batched lookup returns it: each molecule carries its InChIKey. */
+const keyed = (drug: string) => ({
+  ...recorded[drug].molecule,
+  molecules: recorded[drug].molecule.molecules.map((m) => ({ ...m, molecule_structures: { standard_inchi_key: recorded[drug].key } })),
+})
+
 /** ChEMBL as recorded: the molecule and drug_warning endpoints, looked up by the key or id asked for. */
 function serveRecorded() {
   route({
     "molecule.json": ({ url }) => {
-      const key = new URL(url).searchParams.get("molecule_structures__standard_inchi_key")
-      return res(200, Object.values(recorded).find((r) => r.key === key)?.molecule ?? NOTHING)
+      // lookupStage asks through the batch lookup; answers carry each molecule's key, as ChEMBL's do.
+      const keys = (new URL(url).searchParams.get("molecule_structures__standard_inchi_key__in") ?? "").split(",")
+      const molecules = keys.flatMap((key) =>
+        (Object.values(recorded).find((r) => r.key === key)?.molecule.molecules ?? []).map((m) => ({ ...m, molecule_structures: { standard_inchi_key: key } }))
+      )
+      return res(200, { ...NOTHING, molecules })
     },
     "drug_warning.json": ({ url }) => {
       const id = new URL(url).searchParams.get("molecule_chembl_id")
@@ -98,7 +108,7 @@ describe("lookupStage (recorded ChEMBL responses)", () => {
     serveRecorded()
     await lookupStage(keyOf("metformin"))
     assert.equal(http.count("molecule.json"), 1)
-    assert.ok(http.calls[0].url.includes(`molecule_structures__standard_inchi_key=${keyOf("metformin")}`))
+    assert.ok(http.calls[0].url.includes(`molecule_structures__standard_inchi_key__in=${keyOf("metformin")}`))
     assert.equal(http.count("drug_warning"), 0)
 
     await lookupStage(keyOf("rofecoxib"))
@@ -134,7 +144,7 @@ describe("lookupStage (recorded ChEMBL responses)", () => {
 
   it("withdrawal records that name no country are no detail either", async () => {
     route({
-      "molecule.json": res(200, recorded.rofecoxib.molecule),
+      "molecule.json": res(200, keyed("rofecoxib")),
       "drug_warning.json": res(200, { drug_warnings: [{ warning_country: null }, { warning_country: "" }] }),
     })
     assert.equal(await lookupStage(keyOf("rofecoxib")), "unknown")
@@ -142,48 +152,12 @@ describe("lookupStage (recorded ChEMBL responses)", () => {
 
   it("a failed withdrawal check throws too, rather than calling a flagged drug approved", async () => {
     route({
-      "molecule.json": res(200, recorded.rofecoxib.molecule),
+      "molecule.json": res(200, keyed("rofecoxib")),
       "drug_warning.json": res(500),
     })
     await assert.rejects(lookupStage(keyOf("rofecoxib")), (e: unknown) => e instanceof ExternalCallError && e.source === "chembl")
   })
 })
 
-describe("stageLookup (one per request)", () => {
-  const key = (i: number) => `${String.fromCharCode(65 + i).repeat(14)}-BBBBBBBBBB-N`
-
-  it("asks ChEMBL once per compound, however many proteins want it", async () => {
-    serveRecorded()
-    const look = stageLookup()
-    const stages = await Promise.all([look(keyOf("metformin")), look(keyOf("metformin")), look(keyOf("metformin"))])
-    assert.deepEqual(stages, ["approved", "approved", "approved"])
-    assert.equal(http.count("molecule.json"), 1)
-  })
-
-  it("never has more than `concurrency` requests in flight", async () => {
-    let inFlight = 0
-    let peak = 0
-    route({
-      "molecule.json": async () => {
-        inFlight++
-        peak = Math.max(peak, inFlight)
-        await new Promise((resolve) => setImmediate(resolve))
-        inFlight--
-        return res(200, NOTHING)
-      },
-    })
-    const look = stageLookup(2)
-    await Promise.all([0, 1, 2, 3, 4, 5].map((i) => look(key(i))))
-    assert.equal(http.count("molecule.json"), 6)
-    assert.equal(peak, 2)
-  })
-
-  it("after 3 failed lookups it stops calling ChEMBL, so an outage cannot use up the route's time", async () => {
-    route({ "molecule.json": res(503) })
-    const look = stageLookup(1)
-    const outcomes = await Promise.allSettled([0, 1, 2, 3, 4, 5].map((i) => look(key(i))))
-    assert.ok(outcomes.every((o) => o.status === "rejected"))
-    assert.ok(outcomes.every((o) => o.status === "rejected" && o.reason instanceof ExternalCallError))
-    assert.equal(http.count("molecule.json"), 9, "3 lookups x 3 attempts, then no more requests")
-  })
-})
+// Asking once per compound, batching, and stopping after a failed batch are tested on resolveStages
+// (tests/lookups.test.ts), which replaced the per-request stageLookup.

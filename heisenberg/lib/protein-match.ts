@@ -25,6 +25,17 @@ export interface DrugLinks {
   drugsWithoutProtein: string[]
 }
 
+/** The proteins with repeats removed (same rule as matching: case and spacing ignored), first spelling kept. */
+export function uniqueProteins(proteins: string[]): string[] {
+  const seen = new Set<string>()
+  return proteins.filter((p) => {
+    const key = nameKey(p)
+    if (!key || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 export function linkDrugsToProteins(proteins: string[], drugs: ReviewDrug[]): DrugLinks {
   const drugsByProtein = proteins.map((protein) => {
     const key = nameKey(protein)

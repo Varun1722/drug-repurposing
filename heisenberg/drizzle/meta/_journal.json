@@ -15,6 +15,13 @@
       "when": 1795981591772,
       "tag": "0001_run_budget_and_order",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795986367741,
+      "tag": "0002_lookup_cache",
+      "breakpoints": true
     }
   ]
 }
