@@ -40,12 +40,47 @@ const routeFiles = readdirSync(apiDir, { recursive: true, encoding: "utf8" })
   .filter((p) => p.endsWith("route.ts"))
   .sort()
 
+// Routes called by another service, not by a signed-in user: they check the sender's signature
+// instead of a session. Only the routes listed here may skip requireUser().
+const SIGNED_ROUTES = ["webhooks/clerk/route.ts"]
+const userRoutes = routeFiles.filter((f) => !SIGNED_ROUTES.includes(f))
+
 describe("API routes", () => {
   it("finds the routes (guards the list below against an empty glob)", () => {
-    assert.ok(routeFiles.length >= 9, `found ${routeFiles.join(", ")}`)
+    assert.ok(userRoutes.length >= 9, `found ${routeFiles.join(", ")}`)
+    for (const file of SIGNED_ROUTES) assert.ok(routeFiles.includes(file), `${file} is listed but does not exist`)
   })
 
-  for (const file of routeFiles) {
+  for (const file of SIGNED_ROUTES) {
+    it(`${file}: every handler verifies the signature before doing anything, and rejects an unsigned request`, async () => {
+      const source = readFileSync(new URL(file, apiDir), "utf8")
+      const handlers = [...source.matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)\(/g)]
+      assert.ok(handlers.length > 0, "no handler found")
+      for (const handler of handlers) {
+        const start = handler.index! + handler[0].length
+        const check = source.indexOf("await verifyWebhook(", start)
+        assert.notEqual(check, -1, `${handler[1]} does not call verifyWebhook()`)
+        assert.ok(!/req\.json|req\.text|getDb|export async function/.test(source.slice(start, check)), `${handler[1]}: code runs before verifyWebhook()`)
+      }
+      const saved = process.env.CLERK_WEBHOOK_SIGNING_SECRET
+      process.env.CLERK_WEBHOOK_SIGNING_SECRET = "whsec_dGVzdHNlY3JldHRlc3RzZWNyZXQ="
+      const http = mockFetch({})
+      try {
+        const mod = await import(new URL(file, apiDir).href)
+        for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"].filter((m) => typeof mod[m] === "function")) {
+          const out = await mod[method](new Request("http://localhost/api/x", { method, body: method === "GET" ? undefined : "{}" }))
+          assert.equal(out.status, 400, method)
+        }
+        assert.equal(http.calls.length, 0)
+      } finally {
+        http.restore()
+        if (saved === undefined) delete process.env.CLERK_WEBHOOK_SIGNING_SECRET
+        else process.env.CLERK_WEBHOOK_SIGNING_SECRET = saved
+      }
+    })
+  }
+
+  for (const file of userRoutes) {
     it(`${file}: every handler calls requireUser before doing anything`, () => {
       const source = readFileSync(new URL(file, apiDir), "utf8")
       const handlers = [...source.matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)\(/g)]

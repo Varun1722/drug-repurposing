@@ -107,6 +107,12 @@ export async function deleteRun(db: Db, ownerId: string, runId: string): Promise
   return rows.length > 0
 }
 
+/** Every run of one user, with everything saved for them (for a deleted Clerk account). Safe to repeat. */
+export async function deleteRunsOf(db: Db, ownerId: string): Promise<number> {
+  const rows = await db.delete(runs).where(eq(runs.ownerId, ownerId)).returning({ id: runs.id })
+  return rows.length
+}
+
 // ---------- steps ----------
 
 export interface StepSave {

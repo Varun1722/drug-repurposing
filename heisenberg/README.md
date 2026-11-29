@@ -17,6 +17,7 @@ Copy `.env.example` to `.env` and fill it in. `GNINA_JOB_API_URL` comes from dep
 ## Sign-in and saved runs
 
 - **Sign-in is Clerk.** Put the development instance keys (`pk_test_`, `sk_test_`) in `.env`; they work on localhost and Vercel preview URLs. The app page sends signed-out visitors to sign-in, and every `app/api` handler starts with `requireUser()` (`lib/auth.ts`; `tests/auth.test.ts` fails if a route does not).
+- **Deleting an account deletes its runs.** In the Clerk dashboard add a webhook endpoint `https://<your-domain>/api/webhooks/clerk` for the `user.deleted` event, and put its signing secret in `CLERK_WEBHOOK_SIGNING_SECRET` (`.env` and Vercel). Locally, Clerk needs a public URL to reach the app: see the `clerk-webhooks` skill (`clerk webhooks listen`) or use a tunnel.
 - **Runs are saved to Neon Postgres.** Create a project on neon.com, then set `DATABASE_URL` (pooled, used by the app) and `DATABASE_URL_UNPOOLED` (direct, used by migrations) in `.env` and in Vercel, and run `pnpm db:migrate` once. Without the database no run can start (the page says so): every paid step needs a run, which carries the limits. A user may start `MAX_RUNS_PER_DAY` (default 10) runs per 24 hours, and each run may make `MAX_CALLS_PER_RUN` (default 200) paid calls.
 - Tables are in `lib/db-schema.ts`, the reads and writes in `lib/runs.ts`. The tests run the real migrations on PGlite, an in-process Postgres, so they need no database.
 
