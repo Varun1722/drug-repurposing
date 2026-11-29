@@ -25,6 +25,16 @@ import { StreamError, readSSEStream } from "@/lib/sse"
 import { mayExpandAfter } from "@/lib/rounds"
 import { attachStages } from "@/lib/stage"
 import { apiFetch } from "@/lib/api-fetch"
+import {
+  dockableDrugs,
+  dockingResultToDisplay,
+  mergeDuplicateDrugs,
+  mergeTargets,
+  reviewDrugToDisplay,
+  reviewProteinsToDisplay,
+  runToView,
+  type SavedRun,
+} from "@/lib/run-view"
 
 type AppPhase =
   | "idle"
@@ -88,78 +98,6 @@ function ResizeHandle({
       </div>
     </div>
   )
-}
-
-// Merge duplicate drugs by name — combine target proteins, keep best score
-function mergeDuplicateDrugs(drugs: Drug[]): Drug[] {
-  const map = new Map<string, Drug>()
-  for (const d of drugs) {
-    const key = d.name.toLowerCase()
-    const existing = map.get(key)
-    if (existing) {
-      // Merge target proteins
-      const allTargets = new Set([
-        ...existing.targetProteins,
-        ...d.targetProteins,
-      ])
-      existing.targetProteins = [...allTargets]
-      // Keep best confidence score
-      if (
-        d.confidenceScore !== null &&
-        (existing.confidenceScore === null ||
-          d.confidenceScore > existing.confidenceScore)
-      ) {
-        existing.confidenceScore = d.confidenceScore
-      }
-      // Merge proteinTarget display
-      if (d.proteinTarget && !existing.proteinTarget?.includes(d.proteinTarget)) {
-        existing.proteinTarget = existing.proteinTarget
-          ? `${existing.proteinTarget}, ${d.proteinTarget}`
-          : d.proteinTarget
-      }
-    } else {
-      map.set(key, { ...d })
-    }
-  }
-  return [...map.values()]
-}
-
-// Convert ReviewDrug from API to frontend Drug type
-function reviewDrugToDisplay(drug: ReviewDrug, index: number): Drug {
-  return {
-    id: `drug-${index}`,
-    name: drug.drug || "Unknown",
-    mechanism: drug.mechanism || "",
-    fdaStatus: drug.fdaStatus || "Unknown",
-    // ChEMBL is asked in the structures step; the table is rebuilt with the stage then.
-    stage: "unknown",
-    targetProteins: drug.proteins || [],
-    category: drug.category || "",
-    smiles: null,
-    source: null,
-    confidenceScore: null,
-    proteinTarget: null,
-    round: 0,
-    trialStatusForTargets: drug.trialStatusForTargets,
-  }
-}
-
-// Convert DockingResult to frontend Drug type
-function dockingResultToDisplay(result: DockingResult, index: number): Drug {
-  return {
-    id: `docked-${index}`,
-    name: result.name,
-    mechanism: result.mechanism,
-    fdaStatus: result.fdaStatus,
-    stage: result.stage ?? "unknown",
-    targetProteins: [result.proteinTarget],
-    category: "",
-    smiles: null,
-    source: result.source,
-    confidenceScore: result.confidenceScore,
-    proteinTarget: result.proteinTarget,
-    round: result.round,
-  }
 }
 
 // --- Chat helpers ---
@@ -236,6 +174,9 @@ export default function Home() {
   const [paperMd, setPaperMd] = useState("")
   const [reportGenerating, setReportGenerating] = useState(false)
   const [showReportPanel, setShowReportPanel] = useState(false)
+  // A run opened from "My runs" (null: a live run): its status label, and no actions that need receptor files.
+  const [reopenedLabel, setReopenedLabel] = useState<string | null>(null)
+  const [chatPending, setChatPending] = useState(false)
 
   // Chat state
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
@@ -270,6 +211,45 @@ export default function Home() {
     []
   )
 
+  // ---------- Reopen a saved run (from "My runs") ----------
+  // Shows it as it ended. Chat questions go on being saved to it, and a report can be written from
+  // its docking results; expansion and docking are hidden (reopenedLabel), since receptor files are not stored.
+  const handleOpenRun = useCallback(async (runId: string) => {
+    const res = await apiFetch(`/api/runs/${runId}`)
+    if (!res.ok) throw new Error(await errorMessageFrom(res, `Could not open the run (HTTP ${res.status}).`))
+    const view = runToView((await res.json()) as SavedRun)
+
+    runIdRef.current = runId
+    pendingDecisionRef.current = null
+    setQuery(view.disease)
+    setProteinNames(view.proteinNames)
+    setProteins(view.proteins.length > 0 ? view.proteins : null)
+    setDrugs(view.drugs.length > 0 ? view.drugs : null)
+    setDrugSimStatuses(view.dockingResults.length > 0 ? Object.fromEntries(view.drugs.map((d) => [d.id, "complete" as const])) : {})
+    setSelectedDrug(null)
+    setSimulationRunningDrug(null)
+    setSelectedDrugIds(new Set())
+    setTargets(view.targets)
+    setAllDockingResults(view.dockingResults)
+    setRound(view.round)
+    setHypotheses(view.hypotheses)
+    setExpansionHistory([])
+    setReviewMd(view.reviewMd)
+    setResultsMd(view.resultsMd)
+    setPaperMd(view.paperMd)
+    setReportGenerating(false)
+    setShowReportPanel(false)
+    setStatusMessage("")
+    const failures = view.failedSteps.map((f) => `${f.step}: ${f.error}`).join("; ")
+    setReopenedLabel(view.status === "done" ? "Saved run (finished)" : view.status === "failed" ? "Saved run (failed)" : "Saved run (not finished)")
+    setChatMessages([
+      makeMsg("system", `Opened your saved run for "${view.disease}". Questions you ask here are saved to it.`),
+      ...(failures ? [makeMsg("system", `Steps that failed in this run: ${failures}`)] : []),
+      ...view.chat,
+    ])
+    setPhase("done")
+  }, [])
+
   const handleLeftResize = useCallback((delta: number) => {
     setLeftPanelWidth((prev) => Math.min(600, Math.max(240, prev + delta)))
   }, [])
@@ -303,6 +283,7 @@ export default function Home() {
   const handleSubmitQuery = useCallback(
     async (userQuery: string) => {
       setQuery(userQuery)
+      setReopenedLabel(null)
       setPhase("reviewing")
       setStatusMessage("Starting literature review...")
 
@@ -352,18 +333,7 @@ export default function Home() {
             setStatusMessage(event.message as string)
           } else if (event.type === "proteins") {
             reviewProteins = event.proteins as string[]
-            const displayProteins: Protein[] = reviewProteins.map(
-              (name: string, i: number) => ({
-                id: `p-${i}`,
-                name,
-                gene: name,
-                pdbId: null,
-                role: "Identified target",
-                confidence: 90 - i * 5,
-                pathwayInvolvement: "",
-              })
-            )
-            setProteins(displayProteins)
+            setProteins(reviewProteinsToDisplay(reviewProteins))
             setProteinNames(reviewProteins)
             addMessage(
               "system",
@@ -454,41 +424,13 @@ export default function Home() {
           setTargets((prev) => (prev.length > 0 ? prev : collectedTargets))
         }
 
-        // Rebuild drug table to only include drugs that have SMILES in targets,
-        // and enrich with SMILES/source from the ligand data for 3D viewing
-        const finalTargets = collectedTargets
-        const ligandLookup = new Map<string, { smiles: string; source: string; stage: Drug["stage"] }>()
-        for (const t of finalTargets) {
-          for (const l of t.ligands) {
-            if (l.smiles && !ligandLookup.has(l.name.toLowerCase())) {
-              ligandLookup.set(l.name.toLowerCase(), {
-                smiles: l.smiles,
-                source: l.source,
-                stage: l.stage,
-              })
-            }
-          }
-        }
-
-        const dockableDrugs = mergeDuplicateDrugs(
-          reviewDrugs
-            .filter((d) => ligandLookup.has((d.drug || "").toLowerCase()))
-            .map((d, i) => {
-              const display = reviewDrugToDisplay(d, i)
-              const ligData = ligandLookup.get((d.drug || "").toLowerCase())
-              if (ligData) {
-                display.smiles = ligData.smiles
-                display.source = ligData.source
-                display.stage = ligData.stage
-              }
-              return display
-            })
-        )
+        // Only drugs with a structure can be docked; they carry the ligand's SMILES (for 3D) and stage.
+        const dockable = dockableDrugs(reviewDrugs, collectedTargets)
         // Drugs the review listed for none of the proteins are left out for that reason, not for a missing structure.
-        const undockableCount = Math.max(0, reviewDrugs.length - notDocked.drugsWithoutProtein.length - dockableDrugs.length)
+        const undockableCount = Math.max(0, reviewDrugs.length - notDocked.drugsWithoutProtein.length - dockable.length)
 
-        setDrugs(dockableDrugs)
-        setSelectedDrugIds(new Set(dockableDrugs.map((d) => d.id)))
+        setDrugs(dockable)
+        setSelectedDrugIds(new Set(dockable.map((d) => d.id)))
 
         setPhase("review-ready")
         setStatusMessage("")
@@ -506,11 +448,11 @@ export default function Home() {
           : ""
         addMessage(
           "assistant",
-          `Analysis complete! I analyzed ${papersAnalyzed} papers and found ${reviewProteins.length} protein targets with ${dockableDrugs.length} dockable candidates.${undockableNote}${notDockedNote}${failedNote}\n\nAll dockable drugs are selected. You can deselect any from the table, then choose how to proceed.`,
+          `Analysis complete! I analyzed ${papersAnalyzed} papers and found ${reviewProteins.length} protein targets with ${dockable.length} dockable candidates.${undockableNote}${notDockedNote}${failedNote}\n\nAll dockable drugs are selected. You can deselect any from the table, then choose how to proceed.`,
           [
             {
               id: "dock-all",
-              label: `Dock all ${dockableDrugs.length} candidates`,
+              label: `Dock all ${dockable.length} candidates`,
               value: "dock-all",
               variant: "primary",
             },
@@ -988,21 +930,7 @@ export default function Home() {
           }
 
           // Merge new targets with existing targets
-          setTargets((prev) => {
-            const merged = [...prev]
-            for (const nt of newTargets) {
-              const existing = merged.find((t) => t.protein === nt.protein)
-              if (existing) {
-                // Append new ligands to existing target
-                const existingSmiles = new Set(existing.ligands.map((l) => l.smiles))
-                const uniqueNew = nt.ligands.filter((l) => !existingSmiles.has(l.smiles))
-                existing.ligands = [...existing.ligands, ...uniqueNew]
-              } else {
-                merged.push(nt)
-              }
-            }
-            return merged
-          })
+          setTargets((prev) => mergeTargets(prev, newTargets))
 
           // Add new drugs to the table (keep existing docked results + add new undocked, dedup)
           const currentDrugsList = latestDrugs || []
@@ -1174,20 +1102,7 @@ export default function Home() {
       }
 
       // Merge targets
-      setTargets((prev) => {
-        const merged = [...prev]
-        for (const nt of newTargets) {
-          const existing = merged.find((t) => t.protein === nt.protein)
-          if (existing) {
-            const existingSmiles = new Set(existing.ligands.map((l) => l.smiles))
-            const uniqueNew = nt.ligands.filter((l) => !existingSmiles.has(l.smiles))
-            existing.ligands = [...existing.ligands, ...uniqueNew]
-          } else {
-            merged.push(nt)
-          }
-        }
-        return merged
-      })
+      setTargets((prev) => mergeTargets(prev, newTargets))
 
       // Add to drug table
       const currentDrugsList = latestDrugs || []
@@ -1391,6 +1306,7 @@ export default function Home() {
         phase === "reporting" ||
         phase === "generating-paper"
       ) {
+        setChatPending(true)
         try {
           const context = {
             disease: query,
@@ -1426,6 +1342,8 @@ export default function Home() {
             "assistant",
             "Sorry, I couldn't process that question. Try asking something else."
           )
+        } finally {
+          setChatPending(false)
         }
       }
     },
@@ -1471,7 +1389,7 @@ export default function Home() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">
-      <AppHeader />
+      <AppHeader onOpenRun={handleOpenRun} busy={(phase !== "idle" && phase !== "done") || reportGenerating || chatPending} />
       {statusMessage && (
         <div className="border-b border-primary/20 bg-primary/5 px-6 py-1.5">
           <p className="text-xs text-primary">{statusMessage}</p>
@@ -1505,12 +1423,13 @@ export default function Home() {
             simulationPhase={simulationPhase}
             drugSimStatuses={drugSimStatuses}
             onStartSimulation={handleStartSimulation}
-            onSearchSimilar={handleExpandSimilar}
+            onSearchSimilar={reopenedLabel ? undefined : handleExpandSimilar}
             selectedDrugIds={selectedDrugIds}
             onToggleDrugSelection={handleToggleDrugSelection}
             onSelectAllDrugs={handleSelectAllDrugs}
             onDeselectAllDrugs={handleDeselectAllDrugs}
-            onGenerateReport={handleGenerateReport}
+            onGenerateReport={reopenedLabel && allDockingResults.length === 0 ? undefined : handleGenerateReport}
+            completeLabel={reopenedLabel ?? undefined}
             onViewReport={() => { setShowReportPanel(true); setSelectedDrug(null) }}
             reportGenerating={reportGenerating}
             hasReport={!!paperMd}
