@@ -1,7 +1,9 @@
 import { searchPdb, pickBestStructure, downloadPdb } from "@/lib/pdb"
+import { stageLookup } from "@/lib/chembl"
+import { linkDrugsToProteins } from "@/lib/protein-match"
 import { lookupSmiles } from "@/lib/pubchem"
 import { errorPayload, toWarning, type FailureWarning } from "@/lib/retry"
-import type { ReviewDrug, DockingTarget, Ligand } from "@/lib/types"
+import type { ReviewDrug, DockingTarget, Ligand, Stage } from "@/lib/types"
 
 export const maxDuration = 120
 
@@ -38,6 +40,12 @@ export async function POST(req: Request) {
           warnings.push(warning)
           send({ type: "warning", warning })
         }
+
+        // One ChEMBL lookup per compound for the whole request, however many proteins want it.
+        const stageOf = stageLookup()
+
+        // Which drugs go to which protein, from the review's own listing (see lib/protein-match.ts).
+        const links = linkDrugsToProteins(proteins, drugs ?? [])
 
         try {
           send({
@@ -87,26 +95,30 @@ export async function POST(req: Request) {
 
             const smilesPromise = (async () => {
               const ligands: Ligand[] = []
-              const proteinLower = protein.toLowerCase()
-
-              const matchedDrugs = drugs.filter((d) =>
-                (d.proteins || []).some((p) => {
-                  const pl = p.toLowerCase()
-                  return pl.includes(proteinLower) || proteinLower.includes(pl)
-                })
-              )
-              const drugsForProtein = matchedDrugs.length > 0 ? matchedDrugs : drugs
+              const drugsForProtein = links.drugsByProtein[pi]
 
               send({
                 type: "progress",
-                message: `Looking up SMILES for ${drugsForProtein.length} drugs targeting ${protein}...`,
+                message:
+                  drugsForProtein.length > 0
+                    ? `Looking up SMILES for ${drugsForProtein.length} drugs targeting ${protein}...`
+                    : `No drug found for ${protein}; it will not be docked.`,
               })
 
               // Look up all drugs concurrently (PubChem has internal delays)
               const lookupResults = await Promise.allSettled(
                 drugsForProtein.map(async (drugInfo) => {
                   const result = await lookupSmiles(drugInfo.drug)
-                  return { drugInfo, result }
+                  // A ChEMBL failure costs the drug its stage, not its place in the run.
+                  let stage: Stage = "unknown"
+                  if (result?.inchiKey) {
+                    try {
+                      stage = await stageOf(result.inchiKey)
+                    } catch (error) {
+                      warn(error, `${protein}/${drugInfo.drug}`)
+                    }
+                  }
+                  return { drugInfo, result, stage }
                 })
               )
 
@@ -118,7 +130,7 @@ export async function POST(req: Request) {
                   warn(r.reason, `${protein}/${drugsForProtein[i].drug}`)
                   continue
                 }
-                const { drugInfo, result } = r.value
+                const { drugInfo, result, stage } = r.value
                 const smiles = result?.smiles || ""
                 if (smiles) {
                   console.log(`[structures] ✓ ${drugInfo.drug} → CID ${result?.cid}`)
@@ -132,6 +144,8 @@ export async function POST(req: Request) {
                   mechanism: drugInfo.mechanism || "",
                   fdaStatus: drugInfo.fdaStatus || "Unknown",
                   source: result ? `pubchem_cid_${result.cid}` : "no_smiles",
+                  stage,
+                  category: drugInfo.category,
                 })
               }
 
@@ -178,6 +192,8 @@ export async function POST(req: Request) {
             type: "complete",
             targets,
             warnings,
+            proteinsWithoutDrugs: links.proteinsWithoutDrugs,
+            drugsWithoutProtein: links.drugsWithoutProtein,
           })
         } catch (err) {
           send({

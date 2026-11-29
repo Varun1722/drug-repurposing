@@ -6,7 +6,7 @@ import { ResearchPanel } from "@/components/research-panel"
 import { DataPanel, type SimulationStatus } from "@/components/data-panel"
 import { DrugDetailPanel } from "@/components/drug-detail-panel"
 import { ReportPanel } from "@/components/report-panel"
-import type { Drug, Protein } from "@/lib/mock-data"
+import type { Drug, Protein } from "@/lib/display-types"
 import type {
   ReviewDrug,
   DockingTarget,
@@ -16,11 +16,14 @@ import type {
   ChatMessage,
   ChatAction,
 } from "@/lib/types"
-import { parseFdaCategory } from "@/lib/types"
 import type { FailureWarning } from "@/lib/retry"
+import { describeNotDocked } from "@/lib/protein-match"
 import { describeWarnings, errorMessageFrom } from "@/lib/warnings"
-import { pollDockJobUntilDone } from "@/lib/dockPolling"
+import { pollDockJobUntilDone } from "@/lib/dock-polling"
+import { chunkDockTargets, dockInBatches } from "@/lib/dock-batches"
+import { StreamError, readSSEStream } from "@/lib/sse"
 import { mayExpandAfter } from "@/lib/rounds"
+import { attachStages } from "@/lib/stage"
 
 type AppPhase =
   | "idle"
@@ -127,7 +130,8 @@ function reviewDrugToDisplay(drug: ReviewDrug, index: number): Drug {
     name: drug.drug || "Unknown",
     mechanism: drug.mechanism || "",
     fdaStatus: drug.fdaStatus || "Unknown",
-    fdaCategory: parseFdaCategory(drug.fdaStatus),
+    // ChEMBL is asked in the structures step; the table is rebuilt with the stage then.
+    stage: "unknown",
     targetProteins: drug.proteins || [],
     category: drug.category || "",
     smiles: null,
@@ -146,7 +150,7 @@ function dockingResultToDisplay(result: DockingResult, index: number): Drug {
     name: result.name,
     mechanism: result.mechanism,
     fdaStatus: result.fdaStatus,
-    fdaCategory: parseFdaCategory(result.fdaStatus),
+    stage: result.stage ?? "unknown",
     targetProteins: [result.proteinTarget],
     category: "",
     smiles: null,
@@ -154,36 +158,6 @@ function dockingResultToDisplay(result: DockingResult, index: number): Drug {
     confidenceScore: result.confidenceScore,
     proteinTarget: result.proteinTarget,
     round: result.round,
-  }
-}
-
-/** Helper to read an SSE stream and dispatch events via callback */
-async function readSSEStream(
-  response: Response,
-  onEvent: (event: Record<string, unknown>) => void
-) {
-  if (!response.body) throw new Error("No response body")
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ""
-
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-
-    buffer += decoder.decode(value, { stream: true })
-    const lines = buffer.split("\n\n")
-    buffer = lines.pop() || ""
-
-    for (const line of lines) {
-      if (!line.startsWith("data: ")) continue
-      try {
-        const event = JSON.parse(line.slice(6))
-        onEvent(event)
-      } catch {
-        // skip unparseable
-      }
-    }
   }
 }
 
@@ -392,10 +366,8 @@ export default function Home() {
             )
           } else if (event.type === "warning") {
             failedCalls.push(event.warning as FailureWarning)
-          } else if (event.type === "error") {
-            throw new Error(event.message as string)
           }
-        })
+        }, "literature review")
 
         // --- Structures SSE stream ---
         setPhase("fetching-structures")
@@ -414,32 +386,48 @@ export default function Home() {
           throw new Error(`Structures API error: ${structRes.status}`)
 
         const collectedTargets: DockingTarget[] = []
+        // What the structures step left out of docking (sent in its "complete" event).
+        let notDocked = { proteinsWithoutDrugs: [] as string[], drugsWithoutProtein: [] as string[] }
 
-        await readSSEStream(structRes, (event) => {
-          if (event.type === "progress") {
-            setStatusMessage(event.message as string)
-          } else if (event.type === "target") {
-            const target = event.target as DockingTarget
-            collectedTargets.push(target)
+        try {
+          await readSSEStream(structRes, (event) => {
+            if (event.type === "progress") {
+              setStatusMessage(event.message as string)
+            } else if (event.type === "target") {
+              const target = event.target as DockingTarget
+              collectedTargets.push(target)
 
-            setProteins((prev) => {
-              if (!prev) return prev
-              return prev.map((p) =>
-                p.name === target.protein
-                  ? { ...p, pdbId: target.pdbId }
-                  : p
-              )
-            })
-          } else if (event.type === "complete") {
-            const finalTargets =
-              (event.targets as DockingTarget[]) || collectedTargets
-            setTargets(finalTargets)
-          } else if (event.type === "warning") {
-            failedCalls.push(event.warning as FailureWarning)
-          } else if (event.type === "error") {
-            console.error("Structures error:", event.message)
-          }
-        })
+              setProteins((prev) => {
+                if (!prev) return prev
+                return prev.map((p) =>
+                  p.name === target.protein
+                    ? { ...p, pdbId: target.pdbId }
+                    : p
+                )
+              })
+            } else if (event.type === "complete") {
+              const finalTargets =
+                (event.targets as DockingTarget[]) || collectedTargets
+              setTargets(finalTargets)
+              notDocked = {
+                proteinsWithoutDrugs: (event.proteinsWithoutDrugs as string[]) ?? [],
+                drugsWithoutProtein: (event.drugsWithoutProtein as string[]) ?? [],
+              }
+            } else if (event.type === "warning") {
+              failedCalls.push(event.warning as FailureWarning)
+            }
+          }, "structure lookup")
+        } catch (error) {
+          // The lookup stopped early. The proteins that finished are still usable, so
+          // keep them and say so. With none there is nothing to dock: fail.
+          if (!(error instanceof StreamError) || collectedTargets.length === 0) throw error
+          const why =
+            error.kind === "server" ? `The structure lookup failed: ${error.message}.` : error.message
+          addMessage(
+            "assistant",
+            `⚠️ ${why} Continuing with the ${collectedTargets.length} of ${reviewProteins.length} proteins that finished.`
+          )
+        }
 
         // Fallback if complete event didn't fire properly
         if (collectedTargets.length > 0) {
@@ -449,13 +437,14 @@ export default function Home() {
         // Rebuild drug table to only include drugs that have SMILES in targets,
         // and enrich with SMILES/source from the ligand data for 3D viewing
         const finalTargets = collectedTargets
-        const ligandLookup = new Map<string, { smiles: string; source: string }>()
+        const ligandLookup = new Map<string, { smiles: string; source: string; stage: Drug["stage"] }>()
         for (const t of finalTargets) {
           for (const l of t.ligands) {
             if (l.smiles && !ligandLookup.has(l.name.toLowerCase())) {
               ligandLookup.set(l.name.toLowerCase(), {
                 smiles: l.smiles,
                 source: l.source,
+                stage: l.stage,
               })
             }
           }
@@ -470,11 +459,13 @@ export default function Home() {
               if (ligData) {
                 display.smiles = ligData.smiles
                 display.source = ligData.source
+                display.stage = ligData.stage
               }
               return display
             })
         )
-        const undockableCount = reviewDrugs.length - dockableDrugs.length
+        // Drugs the review listed for none of the proteins are left out for that reason, not for a missing structure.
+        const undockableCount = Math.max(0, reviewDrugs.length - notDocked.drugsWithoutProtein.length - dockableDrugs.length)
 
         setDrugs(dockableDrugs)
         setSelectedDrugIds(new Set(dockableDrugs.map((d) => d.id)))
@@ -486,6 +477,8 @@ export default function Home() {
         const undockableNote = undockableCount > 0
           ? `\n\n${undockableCount} drug${undockableCount === 1 ? " was" : "s were"} excluded because no molecular structure was available${failedCalls.length > 0 ? " (not found, or the lookup failed: see below)" : ""}.`
           : ""
+        const notDockedText = describeNotDocked(notDocked)
+        const notDockedNote = notDockedText ? `\n\n${notDockedText}` : ""
         // A failed call is not the same as "nothing found": say so, so a missing
         // drug or structure is not mistaken for a negative result.
         const failedNote = failedCalls.length > 0
@@ -493,7 +486,7 @@ export default function Home() {
           : ""
         addMessage(
           "assistant",
-          `Analysis complete! I analyzed ${papersAnalyzed} papers and found ${reviewProteins.length} protein targets with ${dockableDrugs.length} dockable candidates.${undockableNote}${failedNote}\n\nAll dockable drugs are selected. You can deselect any from the table, then choose how to proceed.`,
+          `Analysis complete! I analyzed ${papersAnalyzed} papers and found ${reviewProteins.length} protein targets with ${dockableDrugs.length} dockable candidates.${undockableNote}${notDockedNote}${failedNote}\n\nAll dockable drugs are selected. You can deselect any from the table, then choose how to proceed.`,
           [
             {
               id: "dock-all",
@@ -576,63 +569,90 @@ export default function Home() {
     )
 
     try {
-      const submitRes = await fetch("/api/dock/submit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targets: dockTargets, round }),
-      })
+      // One docking job holds at most 10 targets / 50 pairs (and one request at
+      // most ~4.5 MB), so a bigger run is split into batches (lib/dock-batches.ts).
+      const batches = chunkDockTargets(dockTargets)
+      if (batches.length > 1) {
+        addMessage(
+          "assistant",
+          `That is more than one docking job can hold, so I'll run it in ${batches.length} batches, one after another.`
+        )
+      }
 
-      if (!submitRes.ok)
-        throw new Error(`Dock submit error: ${submitRes.status}`)
+      // One batch is one Modal job: submit it, then poll until it is done.
+      const dockBatch = async (batch: DockingTarget[], index: number) => {
+        const prefix = batches.length > 1 ? `Batch ${index + 1}/${batches.length}: ` : ""
 
-      const { jobId } = (await submitRes.json()) as { jobId: string }
+        const submitRes = await fetch("/api/dock/submit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ targets: batch, round }),
+        })
+        if (!submitRes.ok) {
+          const reason = await errorMessageFrom(submitRes, `HTTP ${submitRes.status}`)
+          throw new Error(`Dock submit failed: ${reason}`)
+        }
+        const { jobId } = (await submitRes.json()) as { jobId: string }
 
-      let completedResults: DockingResult[] = []
+        let batchResults: DockingResult[] = []
 
-      // Docking runs in the background on Modal (no held-open connection,
-      // no Vercel duration limit) — poll for new events until done. A failed
-      // poll is retried on the next tick (see lib/dockPolling.ts).
-      await pollDockJobUntilDone({
-        jobId,
-        fetchStatus: (since) =>
-          fetch(`/api/dock/status?jobId=${encodeURIComponent(jobId)}&since=${since}`),
-        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-        onRetry: (failed, max) =>
-          setStatusMessage(`Docking status check failed (${failed}/${max}); retrying...`),
-        onEvents: (events) => {
-          for (const event of events) {
-            if (event.type === "progress") {
-              setStatusMessage(event.message)
-            } else if (event.type === "target_complete") {
-              const targetResults = event.results
-              completedResults = [...completedResults, ...targetResults]
+        // Docking runs in the background on Modal (no held-open connection,
+        // no Vercel duration limit) — poll for new events until done. A failed
+        // poll is retried on the next tick (see lib/dock-polling.ts).
+        await pollDockJobUntilDone({
+          jobId,
+          fetchStatus: (since) =>
+            fetch(`/api/dock/status?jobId=${encodeURIComponent(jobId)}&since=${since}`),
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+          onRetry: (failed, max) =>
+            setStatusMessage(`${prefix}Docking status check failed (${failed}/${max}); retrying...`),
+          onEvents: (events) => {
+            for (const event of events) {
+              if (event.type === "progress") {
+                setStatusMessage(`${prefix}${event.message}`)
+              } else if (event.type === "target_complete") {
+                const targetResults = event.results
+                batchResults = [...batchResults, ...targetResults]
 
-              const latestDrugs = drugsRef.current
-              setDrugSimStatuses((prev) => {
-                const next = { ...prev }
-                for (const r of targetResults) {
-                  const matchingDrug = latestDrugs?.find(
-                    (d) => d.name.toLowerCase() === r.name.toLowerCase()
-                  )
-                  if (matchingDrug) {
-                    next[matchingDrug.id] = "complete"
+                const latestDrugs = drugsRef.current
+                setDrugSimStatuses((prev) => {
+                  const next = { ...prev }
+                  for (const r of targetResults) {
+                    const matchingDrug = latestDrugs?.find(
+                      (d) => d.name.toLowerCase() === r.name.toLowerCase()
+                    )
+                    if (matchingDrug) {
+                      next[matchingDrug.id] = "complete"
+                    }
                   }
+                  return next
+                })
+              } else if (event.type === "complete") {
+                batchResults = event.allResults
+              } else if (event.type === "error") {
+                const msg = event.message
+                if (msg.includes("No valid ligands") || msg.includes("skipping")) {
+                  console.warn("Docking skipped:", msg)
+                } else {
+                  console.error("Docking error:", msg)
                 }
-                return next
-              })
-            } else if (event.type === "complete") {
-              completedResults = event.allResults
-            } else if (event.type === "error") {
-              const msg = event.message
-              if (msg.includes("No valid ligands") || msg.includes("skipping")) {
-                console.warn("Docking skipped:", msg)
-              } else {
-                console.error("Docking error:", msg)
               }
             }
-          }
-        },
-      })
+          },
+        })
+        return attachStages(batchResults, batch)
+      }
+
+      // If a later batch fails, the earlier results are kept and the user is told.
+      const { results: completedResults, stoppedAt } = await dockInBatches({ batches, dockBatch })
+      if (stoppedAt) {
+        const kept = stoppedAt.batch - 1
+        addMessage(
+          "assistant",
+          `⚠️ Docking stopped at batch ${stoppedAt.batch} of ${stoppedAt.of}: ${stoppedAt.message}. ` +
+            `Results from the ${kept} earlier batch${kept === 1 ? "" : "es"} are kept; the remaining compounds were not docked.`
+        )
+      }
 
       // Update state with all results
       const newAllResults = [...allDockingResults, ...completedResults]
@@ -916,7 +936,7 @@ export default function Home() {
               name: lig.name,
               mechanism: lig.mechanism,
               fdaStatus: lig.fdaStatus,
-              fdaCategory: parseFdaCategory(lig.fdaStatus),
+              stage: lig.stage,
               targetProteins: [...proteins],
               category: "repurposing_candidate",
               smiles: lig.smiles,
@@ -1100,7 +1120,7 @@ export default function Home() {
           name: lig.name,
           mechanism: lig.mechanism,
           fdaStatus: lig.fdaStatus,
-          fdaCategory: parseFdaCategory(lig.fdaStatus),
+          stage: lig.stage,
           targetProteins: [...proteins],
           category: "repurposing_candidate",
           smiles: lig.smiles,

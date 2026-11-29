@@ -1,4 +1,4 @@
-// PubChem API client. Behavioural reference: legacy-python-pipeline/agent2.py
+// PubChem API client. Behavioural reference: legacy/python-pipeline/agent2.py
 //
 // "Not found" (a 404) is a normal result: null / []. A request that fails even
 // after retries throws ExternalCallError, so an outage is not mistaken for "no
@@ -8,7 +8,7 @@ import { ExternalCallError, fetchWithRetry, responseJson } from "./retry"
 
 const PUBCHEM_BASE = "https://pubchem.ncbi.nlm.nih.gov/rest/pug"
 const PUBCHEM_DELAY = 250 // ms between requests
-const PROPERTIES = "IsomericSMILES,CanonicalSMILES,IUPACName,MolecularFormula"
+const PROPERTIES = "IsomericSMILES,CanonicalSMILES,IUPACName,MolecularFormula,InChIKey"
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -19,6 +19,8 @@ export interface PubChemCompound {
   smiles: string
   iupacName: string
   molecularFormula: string
+  /** Standard InChIKey, the key ChEMBL is looked up by (lib/chembl.ts). "" if PubChem sent none. */
+  inchiKey: string
 }
 
 type PubChemProps = Record<string, unknown>
@@ -40,6 +42,7 @@ function toCompound(props: PubChemProps): PubChemCompound {
     smiles: smilesOf(props),
     iupacName: (props.IUPACName as string) || "",
     molecularFormula: (props.MolecularFormula as string) || "",
+    inchiKey: (props.InChIKey as string) || "",
   }
 }
 
@@ -132,7 +135,7 @@ async function collectCids(url: string): Promise<number[]> {
 
 /**
  * Search for bioactive compounds targeting a protein.
- * Reference: legacy-python-pipeline/agent2.py search_compounds_for_target()
+ * Reference: legacy/python-pipeline/agent2.py search_compounds_for_target()
  *
  * Returns [] when PubChem has no active compounds for the target. If a lookup
  * failed and nothing was found, or the property fetch failed, it throws so an
@@ -194,7 +197,7 @@ export async function searchCompoundsForTarget(
 
 /**
  * Search for 3D-similar compounds.
- * Reference: legacy-python-pipeline/agent2.py search_3d_similar()
+ * Reference: legacy/python-pipeline/agent2.py search_3d_similar()
  *
  * Returns [] if the CID has no 3D conformer or no neighbours; a failed request
  * throws ExternalCallError.

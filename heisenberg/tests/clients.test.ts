@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import { afterEach, beforeEach, describe, it } from "node:test"
 
-import { pollDockJob, submitDockJob } from "../lib/dockJobs"
+import { pollDockJob, submitDockJob } from "../lib/dock-jobs"
 import { webSearch } from "../lib/exa"
 import { downloadPdb, getPdbMetadata, pickBestStructure, searchPdb } from "../lib/pdb"
 import { lookupSmiles, search3dSimilar, searchCompoundsForTarget } from "../lib/pubchem"
@@ -47,6 +47,13 @@ describe("pubchem.lookupSmiles", () => {
     route({ "compound/name/": res(200, table(props(5394, "CC1=NN=C2N1C=NC2=O"))) })
     const r = await lookupSmiles("temozolomide")
     assert.deepEqual([r?.cid, r?.smiles], [5394, "CC1=NN=C2N1C=NC2=O"])
+  })
+
+  it("returns the InChIKey, and asks PubChem for it (ChEMBL is looked up by it)", async () => {
+    route({ "compound/name/": res(200, table({ ...props(5394), InChIKey: "BPEGJWRSRHCHSN-UHFFFAOYSA-N" })) })
+    const r = await lookupSmiles("temozolomide")
+    assert.equal(r?.inchiKey, "BPEGJWRSRHCHSN-UHFFFAOYSA-N")
+    assert.match(http.calls[0].url, /InChIKey/)
   })
 
   it("404 is 'not found': null, no retry", async () => {
@@ -237,7 +244,7 @@ describe("exa.webSearch", () => {
   })
 })
 
-describe("dockJobs", () => {
+describe("dock-jobs", () => {
   beforeEach(() => void (process.env.GNINA_JOB_API_URL = "https://gnina.test/"))
 
   it("submit returns the job id", async () => {
@@ -262,6 +269,19 @@ describe("dockJobs", () => {
     route({ "/status/": res(200, { events: [], nextIndex: 7, done: false }) })
     assert.equal((await pollDockJob("a b", 5)).nextIndex, 7)
     assert.match(http.calls[0].url, /status\/a%20b\?since=5$/)
+  })
+
+  it("keeps the job API's address out of its errors (it is unauthenticated, and errors reach the browser)", async () => {
+    route({ "/submit": res(400, { detail: "job requests 60 ligands, max is 50" }) })
+    await assert.rejects(submitDockJob([], 1), (e: unknown) => {
+      assert.ok(e instanceof ExternalCallError)
+      assert.match(e.message, /HTTP 400: job requests 60 ligands, max is 50/, "the reason is kept")
+      assert.match(e.message, /<docking-api>\/submit/)
+      assert.doesNotMatch(e.message, /gnina\.test/)
+      return true
+    })
+    route({ "/status/": networkError() })
+    await assert.rejects(pollDockJob("j1", 0), (e: unknown) => e instanceof ExternalCallError && !/gnina\.test/.test(e.message))
   })
 
   it("a missing URL is a configuration error, not an upstream failure", async () => {
