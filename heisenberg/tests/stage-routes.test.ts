@@ -12,6 +12,7 @@ import { POST as structures } from "../app/api/structures/route"
 import { readSSEStream } from "../lib/sse"
 import type { DockingTarget, ReviewDrug } from "../lib/types"
 import { instantTimers, mockFetch, res } from "./_fetch"
+import "./_signed-in"
 
 type Recorded = { key: string; molecule: unknown }
 const recorded: Record<string, Recorded> = JSON.parse(

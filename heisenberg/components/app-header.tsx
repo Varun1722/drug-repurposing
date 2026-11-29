@@ -1,5 +1,6 @@
 "use client"
 
+import { UserButton } from "@clerk/nextjs"
 import { FlaskConical } from "lucide-react"
 
 export function AppHeader() {
@@ -17,6 +18,7 @@ export function AppHeader() {
         </span>
       </div>
 
+      <UserButton />
     </header>
   )
 }

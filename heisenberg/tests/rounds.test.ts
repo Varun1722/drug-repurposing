@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, it } from "node:test"
 import { POST } from "../app/api/analyze/route"
 import { MAX_DOCKING_ROUND, MAX_EXPANSION_ROUNDS, mayExpandAfter } from "../lib/rounds"
 import { mockFetch, res } from "./_fetch"
+import "./_signed-in"
 
 describe("lib/rounds", () => {
   it("round 1 is the initial docking, so N expansions end at docking round N + 1", () => {

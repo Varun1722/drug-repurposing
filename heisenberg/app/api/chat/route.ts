@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server"
+import { requireUser } from "@/lib/auth"
+import { appendChat, saveForRun } from "@/lib/runs"
 import { queryPrompt } from "@/lib/openai"
 import { errorPayload } from "@/lib/retry"
 
 export const maxDuration = 60
 
 export async function POST(req: Request) {
+  const user = await requireUser()
+  if (user instanceof Response) return user
+
   try {
-    const { question, context } = (await req.json()) as {
+    const { question, context, runId } = (await req.json()) as {
+      runId?: unknown
       question: string
       context: {
         disease?: string
@@ -50,7 +56,13 @@ export async function POST(req: Request) {
       question,
     }, { maxTotalMs: 50_000 })
 
-    return NextResponse.json({ answer })
+    const saved = await saveForRun(user.userId, runId, (db, id) =>
+      appendChat(db, id, [
+        { role: "user", content: question },
+        { role: "assistant", content: answer },
+      ])
+    )
+    return NextResponse.json({ answer, ...(saved ? { warnings: [saved] } : {}) })
   } catch (error) {
     console.error("Chat API error:", error)
     const { status, body } = errorPayload(error)

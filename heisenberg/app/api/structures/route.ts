@@ -1,4 +1,6 @@
 import { searchPdb, pickBestStructure, downloadPdb } from "@/lib/pdb"
+import { requireUser } from "@/lib/auth"
+import { saveRunStep, withoutPdbText } from "@/lib/runs"
 import { stageLookup } from "@/lib/chembl"
 import { linkDrugsToProteins } from "@/lib/protein-match"
 import { lookupSmiles } from "@/lib/pubchem"
@@ -8,8 +10,12 @@ import type { ReviewDrug, DockingTarget, Ligand, Stage } from "@/lib/types"
 export const maxDuration = 120
 
 export async function POST(req: Request) {
+  const user = await requireUser()
+  if (user instanceof Response) return user
+
   try {
-    const { proteins, drugs } = (await req.json()) as {
+    const { proteins, drugs, runId } = (await req.json()) as {
+      runId?: unknown
       proteins: string[]
       drugs: ReviewDrug[]
     }
@@ -188,6 +194,20 @@ export async function POST(req: Request) {
             }
           }
 
+          const saved = await saveRunStep(user.userId, runId, {
+            step: "structures",
+            output: {
+              targets: withoutPdbText(targets),
+              proteinsWithoutDrugs: links.proteinsWithoutDrugs,
+              drugsWithoutProtein: links.drugsWithoutProtein,
+            },
+            warnings,
+          })
+          if (saved) {
+            warnings.push(saved)
+            send({ type: "warning", warning: saved })
+          }
+
           send({
             type: "complete",
             targets,
@@ -196,10 +216,9 @@ export async function POST(req: Request) {
             drugsWithoutProtein: links.drugsWithoutProtein,
           })
         } catch (err) {
-          send({
-            type: "error",
-            message: err instanceof Error ? err.message : "Unknown error",
-          })
+          const message = err instanceof Error ? err.message : "Unknown error"
+          await saveRunStep(user.userId, runId, { step: "structures", status: "failed", error: message, warnings })
+          send({ type: "error", message })
         }
 
         controller.close()

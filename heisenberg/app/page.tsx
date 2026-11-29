@@ -18,12 +18,13 @@ import type {
 } from "@/lib/types"
 import type { FailureWarning } from "@/lib/retry"
 import { describeNotDocked } from "@/lib/protein-match"
-import { describeWarnings, errorMessageFrom } from "@/lib/warnings"
+import { describeSaveFailure, describeWarnings, errorMessageFrom } from "@/lib/warnings"
 import { pollDockJobUntilDone } from "@/lib/dock-polling"
 import { chunkDockTargets, dockInBatches } from "@/lib/dock-batches"
 import { StreamError, readSSEStream } from "@/lib/sse"
 import { mayExpandAfter } from "@/lib/rounds"
 import { attachStages } from "@/lib/stage"
+import { apiFetch } from "@/lib/api-fetch"
 
 type AppPhase =
   | "idle"
@@ -247,6 +248,8 @@ export default function Home() {
   )
 
   const simulatingRef = useRef(false)
+  // The saved run this research belongs to (null: not saved). Every step sends it back to its route.
+  const runIdRef = useRef<string | null>(null)
   const pendingDecisionRef = useRef<ReasoningDecision | null>(null)
 
   // Refs for latest values in async SSE handlers (avoids stale closures)
@@ -318,11 +321,26 @@ export default function Home() {
       const failedCalls: FailureWarning[] = []
 
       try {
-        // --- Review SSE stream ---
-        const reviewRes = await fetch("/api/review", {
+        // --- Save the run. Without the database the research still runs, just unsaved. ---
+        runIdRef.current = null
+        const runRes = await apiFetch("/api/runs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ disease: userQuery }),
+        })
+        if (runRes.ok) {
+          runIdRef.current = ((await runRes.json()) as { runId: string }).runId
+        } else if (runRes.status === 429) {
+          throw new Error(await errorMessageFrom(runRes, "Daily run limit reached."))
+        } else {
+          addMessage("assistant", "⚠️ This run will not be saved (run storage is unavailable). The research will still run.")
+        }
+
+        // --- Review SSE stream ---
+        const reviewRes = await apiFetch("/api/review", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ disease: userQuery, runId: runIdRef.current }),
         })
 
         if (!reviewRes.ok)
@@ -373,12 +391,13 @@ export default function Home() {
         setPhase("fetching-structures")
         setStatusMessage("Fetching protein structures from PDB...")
 
-        const structRes = await fetch("/api/structures", {
+        const structRes = await apiFetch("/api/structures", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             proteins: reviewProteins,
             drugs: reviewDrugs,
+            runId: runIdRef.current,
           }),
         })
 
@@ -583,16 +602,18 @@ export default function Home() {
       const dockBatch = async (batch: DockingTarget[], index: number) => {
         const prefix = batches.length > 1 ? `Batch ${index + 1}/${batches.length}: ` : ""
 
-        const submitRes = await fetch("/api/dock/submit", {
+        const submitRes = await apiFetch("/api/dock/submit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ targets: batch, round }),
+          body: JSON.stringify({ targets: batch, round, runId: runIdRef.current }),
         })
         if (!submitRes.ok) {
           const reason = await errorMessageFrom(submitRes, `HTTP ${submitRes.status}`)
           throw new Error(`Dock submit failed: ${reason}`)
         }
-        const { jobId } = (await submitRes.json()) as { jobId: string }
+        const { jobId, warnings: saveWarnings } = (await submitRes.json()) as { jobId: string; warnings?: unknown }
+        const submitNote = describeSaveFailure(saveWarnings)
+        if (submitNote) addMessage("assistant", submitNote)
 
         let batchResults: DockingResult[] = []
 
@@ -601,8 +622,21 @@ export default function Home() {
         // poll is retried on the next tick (see lib/dock-polling.ts).
         await pollDockJobUntilDone({
           jobId,
-          fetchStatus: (since) =>
-            fetch(`/api/dock/status?jobId=${encodeURIComponent(jobId)}&since=${since}`),
+          fetchStatus: async (since) => {
+            const res = await apiFetch(`/api/dock/status?jobId=${encodeURIComponent(jobId)}&since=${since}`)
+            // Only the poll that ends the job can carry a save warning; read a copy so the poller still gets the body.
+            if (res.ok) {
+              res
+                .clone()
+                .json()
+                .then((data: { warnings?: unknown }) => {
+                  const note = describeSaveFailure(data?.warnings)
+                  if (note) addMessage("assistant", note)
+                })
+                .catch(() => {})
+            }
+            return res
+          },
           sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
           onRetry: (failed, max) =>
             setStatusMessage(`${prefix}Docking status check failed (${failed}/${max}); retrying...`),
@@ -727,7 +761,7 @@ export default function Home() {
       setStatusMessage("AI is analyzing docking patterns...")
 
       try {
-        const analyzeRes = await fetch("/api/analyze", {
+        const analyzeRes = await apiFetch("/api/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -736,11 +770,14 @@ export default function Home() {
             round,
             hypotheses,
             expansionHistory,
+            runId: runIdRef.current,
           }),
         })
 
         if (analyzeRes.ok) {
           const decisionData = (await analyzeRes.json()) as ReasoningDecision
+          const analyzeNote = describeSaveFailure((decisionData as { warnings?: unknown }).warnings)
+          if (analyzeNote) addMessage("assistant", analyzeNote)
           setHypotheses((prev) => [...prev, decisionData.hypothesis])
           setExpansionHistory((prev) => [
             ...prev,
@@ -889,7 +926,7 @@ export default function Home() {
         seedCids,
       }
 
-      const expandRes = await fetch("/api/expand", {
+      const expandRes = await apiFetch("/api/expand", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -897,6 +934,8 @@ export default function Home() {
           proteins: proteinNames,
           existingTargets: targets,
           allDockingResults,
+          round,
+          runId: runIdRef.current,
         }),
       })
 
@@ -1052,7 +1091,7 @@ export default function Home() {
     addMessage("system", `Expanding search: ${decision.action}`)
 
     try {
-      const expandRes = await fetch("/api/expand", {
+      const expandRes = await apiFetch("/api/expand", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1060,6 +1099,8 @@ export default function Home() {
           proteins: proteinNames,
           existingTargets: targets,
           allDockingResults,
+          round,
+          runId: runIdRef.current,
         }),
       })
 
@@ -1203,33 +1244,38 @@ export default function Home() {
 
     try {
       // Step 1: Generate results report
-      const reportRes = await fetch("/api/report", {
+      const reportRes = await apiFetch("/api/report", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           disease: query,
           allResults: allDockingResults,
           targets,
+          runId: runIdRef.current,
         }),
       })
 
       let newResultsMd = ""
       if (reportRes.ok) {
         const reportData = await reportRes.json()
+        const reportNote = describeSaveFailure(reportData.warnings)
+        if (reportNote) addMessage("assistant", reportNote)
         newResultsMd = reportData.resultsMd
         setResultsMd(newResultsMd)
       }
 
       // Step 2: Generate final paper
       setStatusMessage("Assembling final paper...")
-      const paperRes = await fetch("/api/paper", {
+      const paperRes = await apiFetch("/api/paper", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reviewMd, resultsMd: newResultsMd }),
+        body: JSON.stringify({ reviewMd, resultsMd: newResultsMd, runId: runIdRef.current }),
       })
 
       if (paperRes.ok) {
         const paperData = await paperRes.json()
+        const paperNote = describeSaveFailure(paperData.warnings)
+        if (paperNote) addMessage("assistant", paperNote)
         if (paperData.paperMd) {
           setPaperMd(paperData.paperMd)
           setStatusMessage("")
@@ -1357,15 +1403,17 @@ export default function Home() {
             reviewSummary: reviewMd.slice(0, 2000),
           }
 
-          const res = await fetch("/api/chat", {
+          const res = await apiFetch("/api/chat", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ question: message, context }),
+            body: JSON.stringify({ question: message, context, runId: runIdRef.current }),
           })
 
           if (res.ok) {
             const data = await res.json()
             addMessage("assistant", data.answer)
+            const chatNote = describeSaveFailure(data.warnings)
+            if (chatNote) addMessage("assistant", chatNote)
           } else {
             addMessage(
               "assistant",

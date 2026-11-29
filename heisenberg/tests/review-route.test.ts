@@ -5,11 +5,15 @@
 // the reply, since what cut off the real replies was hidden reasoning (see lib/openai.ts).
 
 import assert from "node:assert/strict"
-import { afterEach, beforeEach, describe, it } from "node:test"
+import { after, afterEach, before, beforeEach, describe, it } from "node:test"
 
 import { POST as review } from "../app/api/review/route"
+import { setDb, type Db } from "../lib/db"
+import { createRun, getRunDetail } from "../lib/runs"
 import { readSSEStream } from "../lib/sse"
+import { newTestDb } from "./_db"
 import { mockFetch, res } from "./_fetch"
+import "./_signed-in"
 
 const CAP = 66
 const section = (tag: string, n: number) =>
@@ -58,9 +62,9 @@ function network(nA: number, nB: number, neverFits?: string) {
   })
 }
 
-async function runReview() {
-  const response = await review(new Request("http://t/api/review", { method: "POST", body: JSON.stringify({ disease: "test disease" }) }))
-  let complete: { drugs: { drug: string; mechanism: string }[]; warnings: { message: string }[] } | undefined
+async function runReview(runId?: string) {
+  const response = await review(new Request("http://t/api/review", { method: "POST", body: JSON.stringify({ disease: "test disease", runId }) }))
+  let complete: { drugs: { drug: string; mechanism: string }[]; warnings: { message: string; source?: string }[] } | undefined
   await readSSEStream(response, (event) => {
     if (event.type === "complete") complete = event as never
   }, "review")
@@ -98,5 +102,57 @@ describe("/api/review drug list", () => {
     assert.ok(out.reviewDrugs.length >= 10 + 40, "the other section and the first half of this one")
     assert.ok(out.reviewDrugs.length < 90)
     assert.ok(out.warnings.some((w) => /Drug-protein map unusable for the drug analysis section \(truncated\)/.test(w.message)))
+  })
+})
+
+describe("/api/review saving", () => {
+  let db: Db
+  let close: () => Promise<void>
+  before(async () => void ({ db, close } = await newTestDb()))
+  after(async () => {
+    setDb(null)
+    await close()
+  })
+  beforeEach(() => setDb(db))
+
+  it("saves the review to the caller's run: proteins, drugs, the text and the counts", async () => {
+    network(30, 20)
+    const runId = await createRun(db, "user_test", "test disease")
+    const out = await runReview(runId)
+    assert.deepEqual(out.warnings, [])
+    const { run, steps } = (await getRunDetail(db, "user_test", runId))!
+    assert.deepEqual(steps.map((s) => [s.step, s.status]), [["review", "done"]])
+    const saved = steps[0].output as { proteins: string[]; drugs: unknown[]; reviewMd: string }
+    assert.deepEqual(saved.proteins, ["EGFR", "KRAS"])
+    assert.equal(saved.drugs.length, out.drugs.length)
+    assert.match(saved.reviewMd, /Literature Review: test disease/)
+    assert.deepEqual(run.summary, { proteins: 2, drugs: out.drugs.length })
+    assert.equal(run.stage, "review")
+  })
+
+  it("a failed save is reported inside 'complete' and the review still arrives", async () => {
+    network(5, 5)
+    const log = console.error
+    console.error = () => {} // the route logs the failed save
+    setDb(null)
+    delete process.env.DATABASE_URL
+    const out = await runReview("3f2b8c1e-1c2d-4e5f-8a9b-0c1d2e3f4a5b")
+    assert.equal(out.reviewDrugs.length, 10)
+    assert.deepEqual(out.warnings.map((w) => w.source), ["database"])
+    console.error = log
+  })
+
+  it("a review that fails is saved as a failed step and fails the run", async () => {
+    http = mockFetch({
+      "eutils.ncbi.nlm.nih.gov": res(200, { esearchresult: { idlist: [] } }),
+      "api.exa.ai": res(200, { results: [] }),
+      "api.openai.com": res(400, { error: { message: "bad request" } }),
+    })
+    const runId = await createRun(db, "user_test", "test disease")
+    await assert.rejects(runReview(runId))
+    const { run, steps } = (await getRunDetail(db, "user_test", runId))!
+    assert.deepEqual(steps.map((s) => [s.step, s.status]), [["review", "failed"]])
+    assert.ok(steps[0].error)
+    assert.equal(run.status, "failed")
   })
 })

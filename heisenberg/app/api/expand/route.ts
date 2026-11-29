@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import { requireUser } from "@/lib/auth"
+import { saveRunStep, withoutPdbText } from "@/lib/runs"
 import { queryPromptStructured, LLMOutputError } from "@/lib/openai"
 import { DrugNameListSchema } from "@/lib/llm-schemas"
 import { stageLookup } from "@/lib/chembl"
@@ -10,13 +12,20 @@ import { errorPayload, toWarning, type FailureWarning } from "@/lib/retry"
 export const maxDuration = 120
 
 export async function POST(req: Request) {
+  const user = await requireUser()
+  if (user instanceof Response) return user
+
   try {
     const {
       decision,
       proteins,
       existingTargets,
       allDockingResults = [],
+      runId,
+      round = 1,
     } = (await req.json()) as {
+      runId?: unknown
+      round?: number
       decision: ReasoningDecision
       proteins: string[]
       existingTargets: DockingTarget[]
@@ -186,6 +195,13 @@ export async function POST(req: Request) {
         ligands: uniqueLigands,
       })
     }
+
+    const saved = await saveRunStep(user.userId, runId, {
+      step: "expand",
+      round,
+      output: { decision, newTargets: withoutPdbText(newTargets), warnings },
+    })
+    if (saved) warnings.push(saved)
 
     return NextResponse.json({ newTargets, warnings })
   } catch (error) {

@@ -10,11 +10,15 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
     "3dmol": "^2.5.4",
+    "@clerk/nextjs": "^7.9.16",
     "@hookform/resolvers": "^3.9.1",
+    "@neondatabase/serverless": "1.2.0",
     "@radix-ui/react-accordion": "1.2.2",
     "@radix-ui/react-alert-dialog": "1.1.4",
     "@radix-ui/react-aspect-ratio": "1.1.1",
@@ -48,6 +52,7 @@
     "clsx": "^2.1.1",
     "cmdk": "1.1.1",
     "date-fns": "4.1.0",
+    "drizzle-orm": "0.45.4",
     "embla-carousel-react": "8.5.1",
     "html2pdf.js": "^0.14.0",
     "input-otp": "1.4.1",
@@ -70,10 +75,12 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.10",
     "@tailwindcss/postcss": "^4.1.13",
     "@types/node": "^22",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
+    "drizzle-kit": "0.31.11",
     "postcss": "^8.5",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.23.15",

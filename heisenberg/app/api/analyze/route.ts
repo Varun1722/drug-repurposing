@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import { requireUser } from "@/lib/auth"
+import { saveRunStep } from "@/lib/runs"
 import { queryPromptStructured, LLMOutputError } from "@/lib/openai"
 import { ReasoningDecisionSchema } from "@/lib/llm-schemas"
 import { errorPayload } from "@/lib/retry"
@@ -8,6 +10,9 @@ import type { DockingResult, ReasoningDecision } from "@/lib/types"
 export const maxDuration = 60
 
 export async function POST(req: Request) {
+  const user = await requireUser()
+  if (user instanceof Response) return user
+
   try {
     const {
       disease,
@@ -15,7 +20,9 @@ export async function POST(req: Request) {
       round,
       hypotheses = [],
       expansionHistory = [],
+      runId,
     } = (await req.json()) as {
+      runId?: unknown
       disease: string
       dockingResults: DockingResult[]
       round: number
@@ -30,6 +37,11 @@ export async function POST(req: Request) {
       )
     }
 
+    const respond = async (decision: ReasoningDecision) => {
+      const saved = await saveRunStep(user.userId, runId, { step: "analyze", round, output: decision })
+      return NextResponse.json(saved ? { ...decision, warnings: [saved] } : decision)
+    }
+
     // At the limit there is nothing to decide, so do not ask the model.
     if (!mayExpandAfter(round)) {
       const decision: ReasoningDecision = {
@@ -37,7 +49,7 @@ export async function POST(req: Request) {
         rationale: "Max rounds reached, proceeding to synthesis.",
         hypothesis: "",
       }
-      return NextResponse.json(decision)
+      return respond(decision)
     }
 
     // Build top 30 summary
@@ -95,7 +107,7 @@ export async function POST(req: Request) {
       }
     }
 
-    return NextResponse.json(decision)
+    return respond(decision)
   } catch (error) {
     console.error("Analyze API error:", error)
     const { status, body } = errorPayload(error)

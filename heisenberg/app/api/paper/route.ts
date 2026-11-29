@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server"
+import { requireUser } from "@/lib/auth"
+import { saveRunStep } from "@/lib/runs"
 import { queryPrompt } from "@/lib/openai"
 import { promptVersions } from "@/lib/prompts"
 import { errorPayload, routeBudget } from "@/lib/retry"
@@ -6,8 +8,12 @@ import { errorPayload, routeBudget } from "@/lib/retry"
 export const maxDuration = 300
 
 export async function POST(req: Request) {
+  const user = await requireUser()
+  if (user instanceof Response) return user
+
   try {
-    const { reviewMd, resultsMd } = (await req.json()) as {
+    const { reviewMd, resultsMd, runId } = (await req.json()) as {
+      runId?: unknown
       reviewMd: string
       resultsMd: string
     }
@@ -47,15 +53,18 @@ export async function POST(req: Request) {
       `---\n\n` +
       `## 3. Conclusion\n\n${conclusion}\n`
 
-    return NextResponse.json({
-      paperMd,
-      promptVersions: promptVersions([
-        "paper/abstract",
-        "paper/introduction",
-        "paper/results",
-        "paper/conclusion_from_full_text",
-      ]),
+    const versions = promptVersions([
+      "paper/abstract",
+      "paper/introduction",
+      "paper/results",
+      "paper/conclusion_from_full_text",
+    ])
+    const saved = await saveRunStep(user.userId, runId, {
+      step: "paper",
+      output: { paperMd },
+      promptVersions: versions,
     })
+    return NextResponse.json({ paperMd, promptVersions: versions, ...(saved ? { warnings: [saved] } : {}) })
   } catch (error) {
     console.error("Paper API error:", error)
     const { status, body } = errorPayload(error)

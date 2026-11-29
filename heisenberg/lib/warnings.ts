@@ -12,6 +12,7 @@ const SOURCE_LABELS: Record<string, string> = {
   exa: "Exa web search",
   pubmed: "PubMed",
   gnina: "GNINA docking",
+  database: "Run storage",
 }
 
 const MAX_TARGETS_SHOWN = 3
@@ -45,4 +46,15 @@ export async function errorMessageFrom(res: Response, fallback: string): Promise
   } catch {
     return fallback
   }
+}
+
+/**
+ * The chat line for a step the server could not save to the run, from a response's `warnings`
+ * ("" when it saved, or when the response carries none). Failed lookups of other sources are not
+ * this function's business: they go through describeWarnings.
+ */
+export function describeSaveFailure(warnings: unknown): string {
+  if (!Array.isArray(warnings)) return ""
+  const failed = (warnings as FailureWarning[]).filter((w) => w?.source === "database")
+  return failed.length ? `⚠️ This step could not be saved to your run: ${failed[0].message}` : ""
 }
