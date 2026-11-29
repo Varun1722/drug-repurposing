@@ -4,9 +4,8 @@
 .vscode/
 
 # Local Claude Code state; .claude/skills/ is tracked
-.claude/worktrees/
-.claude/settings.local.json
-.claude/scheduled_tasks.lock
+.claude/*
+!.claude/skills/
 
 # Secrets: only the *.example files are tracked
 .env
