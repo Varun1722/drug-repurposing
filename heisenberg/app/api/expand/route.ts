@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { requireUser } from "@/lib/auth"
-import { saveRunStep, withoutPdbText } from "@/lib/runs"
+import { claimRunCall, saveRunStep, withoutPdbText } from "@/lib/runs"
 import { queryPromptStructured, LLMOutputError } from "@/lib/openai"
 import { DrugNameListSchema } from "@/lib/llm-schemas"
 import { stageLookup } from "@/lib/chembl"
@@ -38,6 +38,10 @@ export async function POST(req: Request) {
         { status: 400 }
       )
     }
+
+    // Spends one call of the caller's run before any paid work (lib/runs.ts).
+    const run = await claimRunCall(user.userId, runId)
+    if (run instanceof Response) return run
 
     const newLigandsByProtein: Record<string, Ligand[]> = {}
     // PubChem calls that failed (after retries). An empty result with warnings
@@ -196,7 +200,7 @@ export async function POST(req: Request) {
       })
     }
 
-    const saved = await saveRunStep(user.userId, runId, {
+    const saved = await saveRunStep(user.userId, run.runId, {
       step: "expand",
       round,
       output: { decision, newTargets: withoutPdbText(newTargets), warnings },

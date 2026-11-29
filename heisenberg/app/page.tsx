@@ -321,20 +321,21 @@ export default function Home() {
       const failedCalls: FailureWarning[] = []
 
       try {
-        // --- Save the run. Without the database the research still runs, just unsaved. ---
+        // --- Start the run. Every paid step needs its id (it carries the daily and per-run limits). ---
         runIdRef.current = null
         const runRes = await apiFetch("/api/runs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ disease: userQuery }),
         })
-        if (runRes.ok) {
-          runIdRef.current = ((await runRes.json()) as { runId: string }).runId
-        } else if (runRes.status === 429) {
-          throw new Error(await errorMessageFrom(runRes, "Daily run limit reached."))
-        } else {
-          addMessage("assistant", "⚠️ This run will not be saved (run storage is unavailable). The research will still run.")
+        if (!runRes.ok) {
+          throw new Error(
+            runRes.status === 429
+              ? await errorMessageFrom(runRes, "Daily run limit reached.")
+              : "The run could not start: run storage is unavailable. Try again in a minute."
+          )
         }
+        runIdRef.current = ((await runRes.json()) as { runId: string }).runId
 
         // --- Review SSE stream ---
         const reviewRes = await apiFetch("/api/review", {
@@ -344,7 +345,7 @@ export default function Home() {
         })
 
         if (!reviewRes.ok)
-          throw new Error(`Review API error: ${reviewRes.status}`)
+          throw new Error(await errorMessageFrom(reviewRes, `Review API error: ${reviewRes.status}`))
 
         await readSSEStream(reviewRes, (event) => {
           if (event.type === "progress") {
@@ -402,7 +403,7 @@ export default function Home() {
         })
 
         if (!structRes.ok)
-          throw new Error(`Structures API error: ${structRes.status}`)
+          throw new Error(await errorMessageFrom(structRes, `Structures API error: ${structRes.status}`))
 
         const collectedTargets: DockingTarget[] = []
         // What the structures step left out of docking (sent in its "complete" event).
@@ -1289,7 +1290,7 @@ export default function Home() {
         }
       } else {
         setStatusMessage("")
-        addMessage("assistant", "Report generated but paper assembly failed. Try again.")
+        addMessage("assistant", `Report generated but paper assembly failed: ${await errorMessageFrom(paperRes, "try again.")}`)
       }
     } catch (error) {
       console.error("Report generation error:", error)
@@ -1417,7 +1418,7 @@ export default function Home() {
           } else {
             addMessage(
               "assistant",
-              "Sorry, I couldn't process that question. Try asking something else."
+              await errorMessageFrom(res, "Sorry, I couldn't process that question. Try asking something else.")
             )
           }
         } catch {

@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict"
 import { after, afterEach, before, beforeEach, describe, it } from "node:test"
-import { sql } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 
 import type { Db } from "../lib/db"
 import { dockJobs, dockingResults, runSteps, runs, chatMessages } from "../lib/db-schema"
@@ -57,6 +57,11 @@ describe("who can see a run", () => {
     const a1 = await createRun(db, "user_a", "asthma")
     const a2 = await createRun(db, "user_a", "gout")
     await createRun(db, "user_b", "migraine")
+    assert.deepEqual((await listRuns(db, "user_a")).map((r) => r.id), [a2, a1])
+    // Timestamps cannot decide (they tie within a millisecond, and servers' clocks differ): even when
+    // the older run carries the later timestamp, the list follows the order the runs were started in.
+    await db.update(runs).set({ createdAt: new Date("2026-01-01T00:00:01Z") }).where(eq(runs.id, a1))
+    await db.update(runs).set({ createdAt: new Date("2026-01-01T00:00:00Z") }).where(eq(runs.id, a2))
     assert.deepEqual((await listRuns(db, "user_a")).map((r) => r.id), [a2, a1])
     assert.equal((await listRuns(db, "user_a", 1)).length, 1)
     assert.deepEqual(await listRuns(db, "user_nobody"), [])
@@ -236,6 +241,10 @@ describe("chat", () => {
       { role: "assistant", content: "metformin" },
     ])
     await appendChat(db, id, [{ role: "user", content: "why?" }])
+    // Timestamps cannot decide: even when the first message carries the latest timestamp, the chat
+    // reads back in the order it was written.
+    await db.update(chatMessages).set({ createdAt: new Date("2026-01-01T00:00:00Z") })
+    await db.update(chatMessages).set({ createdAt: new Date("2026-01-01T00:00:05Z") }).where(eq(chatMessages.content, "which drug is best?"))
     const chat = (await getRunDetail(db, "user_a", id))!.chat
     assert.deepEqual(chat.map((m) => m.content), ["which drug is best?", "metformin", "why?"])
   })

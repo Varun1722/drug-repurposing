@@ -22,6 +22,8 @@ import { ExternalCallError, toWarning, type FailureWarning } from "./retry"
 import type { DockingResult } from "./types"
 
 export const DEFAULT_MAX_RUNS_PER_DAY = 10
+/** A full run is estimated (not measured) at 30 to 60 paid calls: review, structures, docking jobs, analyze, expand, report, paper, chat. */
+export const DEFAULT_MAX_CALLS_PER_RUN = 200
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DOCK_ROWS_PER_INSERT = 100
 
@@ -31,6 +33,12 @@ export const isRunId = (value: unknown): value is string => typeof value === "st
 export function maxRunsPerDay(): number {
   const n = Number(process.env.MAX_RUNS_PER_DAY)
   return Number.isInteger(n) && n > 0 ? n : DEFAULT_MAX_RUNS_PER_DAY
+}
+
+/** Paid route calls allowed per run (MAX_CALLS_PER_RUN, default 200). */
+export function maxCallsPerRun(): number {
+  const n = Number(process.env.MAX_CALLS_PER_RUN)
+  return Number.isInteger(n) && n > 0 ? n : DEFAULT_MAX_CALLS_PER_RUN
 }
 
 // ---------- runs ----------
@@ -71,7 +79,7 @@ export function listRuns(db: Db, ownerId: string, limit = 50) {
     })
     .from(runs)
     .where(eq(runs.ownerId, ownerId))
-    .orderBy(desc(runs.createdAt))
+    .orderBy(desc(runs.seq))
     .limit(limit)
 }
 
@@ -85,7 +93,7 @@ export async function getRunDetail(db: Db, ownerId: string, runId: string) {
   const [steps, docking, chat] = await Promise.all([
     db.select().from(runSteps).where(eq(runSteps.runId, runId)).orderBy(runSteps.startedAt),
     db.select().from(dockingResults).where(eq(dockingResults.runId, runId)).orderBy(desc(dockingResults.confidence)),
-    db.select().from(chatMessages).where(eq(chatMessages.runId, runId)).orderBy(chatMessages.createdAt),
+    db.select().from(chatMessages).where(eq(chatMessages.runId, runId)).orderBy(chatMessages.seq),
   ])
   return { run, steps, dockingResults: docking, chat }
 }
@@ -236,14 +244,46 @@ export async function appendChat(
   runId: string,
   messages: { role: "system" | "user" | "assistant"; content: string }[]
 ): Promise<void> {
-  const start = Date.now()
-  // Own timestamps, 1 ms apart: rows from one statement would share now() and lose their order.
-  await db
-    .insert(chatMessages)
-    .values(messages.map((m, i) => ({ runId, ...m, createdAt: new Date(start + i) })))
+  // seq numbers the rows in the order given, so the chat reads back in that order.
+  await db.insert(chatMessages).values(messages.map((m) => ({ runId, ...m })))
 }
 
 // ---------- for the pipeline routes ----------
+
+const runRefusal = (error: string, status: number) => Response.json({ error }, { status })
+
+/** The database could not be reached: a fixed message (its own text can name the host), the cause to the log. */
+export function storageUnavailable(error: unknown): Response {
+  console.error("[runs] database error:", error)
+  return runRefusal("Run storage is unavailable.", 503)
+}
+
+/**
+ * Called by every paid route before any outside call: the request must name a run of the caller's
+ * that still has budget. Spends one call (one atomic UPDATE, so parallel requests cannot overspend)
+ * and returns the run id, or a response to return as is: 400 no or bad run id, 404 not the caller's
+ * run, 429 budget used, 503 database unavailable. Without this, a signed-in user could skip
+ * POST /api/runs (and its daily cap) or reuse one run forever.
+ */
+export async function claimRunCall(ownerId: string, runId: unknown): Promise<{ runId: string } | Response> {
+  if (!isRunId(runId)) return runRefusal("A run id is required: start a run first.", 400)
+  const max = maxCallsPerRun()
+  try {
+    const db = getDb()
+    const claimed = await db
+      .update(runs)
+      .set({ calls: sql`${runs.calls} + 1` })
+      .where(and(eq(runs.id, runId), eq(runs.ownerId, ownerId), sql`${runs.calls} < ${max}`))
+      .returning({ id: runs.id })
+    if (claimed.length > 0) return { runId }
+    if (await ownsRun(db, ownerId, runId)) {
+      return runRefusal(`This run has used all ${max} of its calls. Start a new run.`, 429)
+    }
+    return runRefusal("Run not found.", 404)
+  } catch (error) {
+    return storageUnavailable(error)
+  }
+}
 
 /** A refusal with a message that is safe to show the user (not a database failure). */
 class RunSaveError extends Error {}
@@ -264,9 +304,9 @@ function saveWarning(error: unknown): FailureWarning {
 }
 
 /**
- * Run `write` against the caller's own run. Never throws: a run that cannot be saved must not stop
- * the research result reaching the user, so a failure comes back as a warning for the response (and
- * is logged). With no runId (the page could not create a run) nothing is saved and nothing is reported.
+ * Run `write` against the caller's own run, after the route's work (claimRunCall already checked the
+ * run before it). Never throws: a save that fails must not stop the research result reaching the
+ * user, so a failure comes back as a warning for the response (and is logged).
  */
 export async function saveForRun(
   ownerId: string,

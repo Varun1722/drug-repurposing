@@ -4,13 +4,19 @@
 // a docking run later, and it shows in the ranking as a binder for the wrong protein.
 
 import assert from "node:assert/strict"
-import { afterEach, beforeEach, describe, it } from "node:test"
+import { after, afterEach, before, beforeEach, describe, it } from "node:test"
 
 import { POST as structures } from "../app/api/structures/route"
 import { readSSEStream } from "../lib/sse"
 import type { DockingTarget, ReviewDrug } from "../lib/types"
 import { instantTimers, mockFetch, res } from "./_fetch"
-import "./_signed-in"
+import { testRun } from "./_run"
+
+// Paid routes need a run of the caller's (lib/runs.ts claimRunCall).
+let runId: string
+let closeRun: () => Promise<void>
+before(async () => void ({ runId, close: closeRun } = await testRun()))
+after(() => closeRun())
 
 let timers: ReturnType<typeof instantTimers>
 let http: ReturnType<typeof mockFetch>
@@ -38,7 +44,7 @@ const drug = (name: string, proteins: string[]): ReviewDrug => ({ drug: name, pr
 
 async function run(proteins: string[], drugs: ReviewDrug[]) {
   const response = await structures(
-    new Request("http://test/api/structures", { method: "POST", body: JSON.stringify({ proteins, drugs }) })
+    new Request("http://test/api/structures", { method: "POST", body: JSON.stringify({ proteins, drugs, runId }) })
   )
   const events: Record<string, unknown>[] = []
   await readSSEStream(response, (e) => void events.push(e))

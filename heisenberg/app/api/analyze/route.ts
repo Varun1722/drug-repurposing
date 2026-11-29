@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { requireUser } from "@/lib/auth"
-import { saveRunStep } from "@/lib/runs"
+import { claimRunCall, saveRunStep } from "@/lib/runs"
 import { queryPromptStructured, LLMOutputError } from "@/lib/openai"
 import { ReasoningDecisionSchema } from "@/lib/llm-schemas"
 import { errorPayload } from "@/lib/retry"
@@ -37,8 +37,12 @@ export async function POST(req: Request) {
       )
     }
 
+    // Spends one call of the caller's run before any paid work (lib/runs.ts).
+    const run = await claimRunCall(user.userId, runId)
+    if (run instanceof Response) return run
+
     const respond = async (decision: ReasoningDecision) => {
-      const saved = await saveRunStep(user.userId, runId, { step: "analyze", round, output: decision })
+      const saved = await saveRunStep(user.userId, run.runId, { step: "analyze", round, output: decision })
       return NextResponse.json(saved ? { ...decision, warnings: [saved] } : decision)
     }
 

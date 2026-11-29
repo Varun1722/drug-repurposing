@@ -13,7 +13,7 @@ import { createRun, getRunDetail } from "../lib/runs"
 import { readSSEStream } from "../lib/sse"
 import { newTestDb } from "./_db"
 import { mockFetch, res } from "./_fetch"
-import "./_signed-in"
+import { testRun } from "./_run"
 
 const CAP = 66
 const section = (tag: string, n: number) =>
@@ -62,7 +62,9 @@ function network(nA: number, nB: number, neverFits?: string) {
   })
 }
 
-async function runReview(runId?: string) {
+let listRunId: string
+
+async function runReview(runId: string = listRunId) {
   const response = await review(new Request("http://t/api/review", { method: "POST", body: JSON.stringify({ disease: "test disease", runId }) }))
   let complete: { drugs: { drug: string; mechanism: string }[]; warnings: { message: string; source?: string }[] } | undefined
   await readSSEStream(response, (event) => {
@@ -73,6 +75,11 @@ async function runReview(runId?: string) {
 }
 
 describe("/api/review drug list", () => {
+  // The route needs a run of the caller's (lib/runs.ts claimRunCall).
+  let closeRun: () => Promise<void>
+  before(async () => void ({ runId: listRunId, close: closeRun } = await testRun()))
+  after(() => closeRun())
+
   it("gives every drug when each section fits in one reply", async () => {
     network(30, 20)
     const out = await runReview()
@@ -134,12 +141,22 @@ describe("/api/review saving", () => {
     network(5, 5)
     const log = console.error
     console.error = () => {} // the route logs the failed save
-    setDb(null)
-    delete process.env.DATABASE_URL
-    const out = await runReview("3f2b8c1e-1c2d-4e5f-8a9b-0c1d2e3f4a5b")
-    assert.equal(out.reviewDrugs.length, 10)
-    assert.deepEqual(out.warnings.map((w) => w.source), ["database"])
-    console.error = log
+    const runId = await createRun(db, "user_test", "test disease")
+    // The run is claimed, then writing the finished review fails.
+    const { runSteps } = await import("../lib/db-schema")
+    const realInsert = db.insert.bind(db)
+    db.insert = ((table: unknown) => {
+      if (table === runSteps) throw new Error("database went away")
+      return realInsert(table as never)
+    }) as typeof db.insert
+    try {
+      const out = await runReview(runId)
+      assert.equal(out.reviewDrugs.length, 10)
+      assert.deepEqual(out.warnings.map((w) => w.source), ["database"])
+    } finally {
+      db.insert = realInsert
+      console.error = log
+    }
   })
 
   it("a review that fails is saved as a failed step and fails the run", async () => {

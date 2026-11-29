@@ -1,6 +1,6 @@
 import { searchPdb, pickBestStructure, downloadPdb } from "@/lib/pdb"
 import { requireUser } from "@/lib/auth"
-import { saveRunStep, withoutPdbText } from "@/lib/runs"
+import { claimRunCall, saveRunStep, withoutPdbText } from "@/lib/runs"
 import { stageLookup } from "@/lib/chembl"
 import { linkDrugsToProteins } from "@/lib/protein-match"
 import { lookupSmiles } from "@/lib/pubchem"
@@ -26,6 +26,10 @@ export async function POST(req: Request) {
         { status: 400, headers: { "Content-Type": "application/json" } }
       )
     }
+
+    // Spends one call of the caller's run before any paid work (lib/runs.ts).
+    const run = await claimRunCall(user.userId, runId)
+    if (run instanceof Response) return run
 
     const encoder = new TextEncoder()
     const stream = new ReadableStream({
@@ -194,7 +198,7 @@ export async function POST(req: Request) {
             }
           }
 
-          const saved = await saveRunStep(user.userId, runId, {
+          const saved = await saveRunStep(user.userId, run.runId, {
             step: "structures",
             output: {
               targets: withoutPdbText(targets),
@@ -217,7 +221,7 @@ export async function POST(req: Request) {
           })
         } catch (err) {
           const message = err instanceof Error ? err.message : "Unknown error"
-          await saveRunStep(user.userId, runId, { step: "structures", status: "failed", error: message, warnings })
+          await saveRunStep(user.userId, run.runId, { step: "structures", status: "failed", error: message, warnings })
           send({ type: "error", message })
         }
 

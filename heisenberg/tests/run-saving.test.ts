@@ -29,7 +29,7 @@ let db: Db
 let close: () => Promise<void>
 let http: ReturnType<typeof mockFetch>
 let timers: ReturnType<typeof instantTimers>
-const env = ["OPENAI_API_KEY", "GNINA_JOB_API_URL", "DATABASE_URL", "MAX_RUNS_PER_DAY"] as const
+const env = ["OPENAI_API_KEY", "GNINA_JOB_API_URL", "DATABASE_URL", "MAX_RUNS_PER_DAY", "MAX_CALLS_PER_RUN"] as const
 const savedEnv = Object.fromEntries(env.map((k) => [k, process.env[k]]))
 
 before(async () => void ({ db, close } = await newTestDb()))
@@ -151,46 +151,26 @@ describe("saving from the pipeline routes", () => {
     assert.equal((step.output as { action: string }).action, "proceed")
   })
 
-  it("analyze: another user's run id is not written; the result still comes back with a warning", async () => {
-    const theirs = await createRun(db, "user_b", "gout")
-    const out = await analyze(post("/api/analyze", analyzeBody(theirs)))
-    const body = (await out.json()) as { action: string; warnings: Saved }
-    assert.equal(body.action, "proceed")
-    assert.equal(body.warnings[0].source, "database")
-    assert.equal((await stepsOf("user_b", theirs)).length, 0)
-  })
-
-  it("analyze: no run id means nothing saved and no warning; a malformed one is a warning", async () => {
-    const none = (await (await analyze(post("/api/analyze", analyzeBody()))).json()) as { warnings?: unknown }
-    assert.equal(none.warnings, undefined)
-    const bad = (await (await analyze(post("/api/analyze", analyzeBody("not-a-uuid")))).json()) as { warnings: Saved }
-    assert.equal(bad.warnings[0].source, "database")
-  })
-
-  it("analyze: a database that is down costs the user a warning, not the result", async () => {
+  it("analyze: a save that fails after the work is a warning, not a lost result", async () => {
     const runId = await createRun(db, "user_a", "asthma")
-    setDb(null)
-    delete process.env.DATABASE_URL
-    const out = await analyze(post("/api/analyze", analyzeBody(runId)))
-    assert.equal(out.status, 200)
-    const body = (await out.json()) as { action: string; warnings: Saved }
-    assert.equal(body.action, "proceed")
-    assert.deepEqual(body.warnings.map((w) => [w.source, w.kind]), [["database", "not_configured"]])
-  })
-
-  it("analyze: a database error's own text never reaches the browser (it can name the host)", async () => {
-    const runId = await createRun(db, "user_a", "asthma")
-    setDb({
-      select() {
-        throw new Error("connect ECONNREFUSED ep-cool-1234.us-east-2.aws.neon.tech:5432")
-      },
-    } as unknown as Db)
-    const body = (await (await analyze(post("/api/analyze", analyzeBody(runId)))).json()) as {
-      warnings: { kind: string; message: string }[]
+    const { runSteps } = await import("../lib/db-schema")
+    // The run is claimed, then its step cannot be written: the decision must still come back.
+    const realInsert = db.insert.bind(db)
+    db.insert = ((table: unknown) => {
+      if (table === runSteps) throw new Error("connect ECONNREFUSED ep-cool-1234.us-east-2.aws.neon.tech:5432")
+      return realInsert(table as never)
+    }) as typeof db.insert
+    try {
+      const out = await analyze(post("/api/analyze", analyzeBody(runId)))
+      assert.equal(out.status, 200)
+      const body = (await out.json()) as { action: string; warnings: { kind: string; message: string }[] }
+      assert.equal(body.action, "proceed")
+      assert.deepEqual(body.warnings.map((w) => w.kind), ["unexpected"])
+      assert.equal(body.warnings[0].message, "Run storage is temporarily unavailable.")
+      assert.doesNotMatch(JSON.stringify(body), /neon\.tech|ECONNREFUSED/, "the database's own text can name the host")
+    } finally {
+      db.insert = realInsert
     }
-    assert.deepEqual(body.warnings.map((w) => w.kind), ["unexpected"])
-    assert.equal(body.warnings[0].message, "Run storage is temporarily unavailable.")
-    assert.doesNotMatch(JSON.stringify(body), /neon\.tech|ECONNREFUSED/)
   })
 
   it("chat: saves the question and the answer, in that order", async () => {
@@ -260,13 +240,6 @@ describe("saving from the pipeline routes", () => {
     assert.equal(saved.protein, "EGFR")
     assert.equal("pdbContentB64" in saved, false)
 
-    http.restore()
-    http = network()
-    const other = await createRun(db, "user_b", "gout") // not user_a's
-    const refused = await run(other)
-    assert.equal(refused.targets.length, 1, "the structures still come back")
-    assert.equal(refused.warnings[0].source, "database")
-    assert.equal((await stepsOf("user_b", other)).length, 0)
   })
 
   it("expand: saves the round's decision and new targets, without the existing PDB text", async () => {
@@ -317,14 +290,50 @@ describe("docking jobs", () => {
     assert.deepEqual(await findOwnedDockJob(db, "user_a", "job-1"), { jobId: "job-1", runId, round: 2, status: "running" })
   })
 
-  it("submit: a run that is not the caller's is a warning, and the job is already running", async () => {
+  it("submit: a run that is not the caller's is refused with 404 before any job starts", async () => {
     http.restore()
     http = mockFetch({ "gnina.test/submit": res(200, { jobId: "job-1" }) })
     const theirs = await createRun(db, "user_b", "gout")
     const out = await dockSubmit(post("/api/dock/submit", { targets: [{ protein: "EGFR", pdbId: null, pdbContentB64: null, ligands: [] }], runId: theirs }))
-    const body = (await out.json()) as { jobId: string; warnings: Saved }
-    assert.equal(body.jobId, "job-1")
-    assert.equal(body.warnings[0].source, "database")
+    assert.equal(out.status, 404)
+    assert.equal(http.calls.length, 0, "Modal was never asked")
+  })
+
+  it("submit: a job over the worker's limits is refused with 400 before Modal is asked or the budget spent", async () => {
+    http.restore()
+    http = mockFetch({ "gnina.test/submit": res(200, { jobId: "job-1" }) })
+    const runId = await createRun(db, "user_a", "asthma")
+    const ligand = (i: number) => ({ name: `d${i}`, smiles: "C" })
+    const tooMany = Array.from({ length: 11 }, (_, i) => ({ protein: `P${i}`, pdbId: null, pdbContentB64: null, ligands: [ligand(i)] }))
+    const tooManyPairs = [{ protein: "EGFR", pdbId: null, pdbContentB64: null, ligands: Array.from({ length: 51 }, (_, i) => ligand(i)) }]
+    for (const targets of [tooMany, tooManyPairs]) {
+      const out = await dockSubmit(post("/api/dock/submit", { targets, runId }))
+      assert.equal(out.status, 400)
+      assert.match(((await out.json()) as { error: string }).error, /at most 10 targets and 50/)
+    }
+    assert.equal(http.calls.length, 0)
+    assert.equal((await getRunDetail(db, "user_a", runId))!.run.calls, 0)
+  })
+
+  it("submit: if the job cannot be recorded, the caller is told at once (its results could never be collected)", async () => {
+    http.restore()
+    http = mockFetch({ "gnina.test/submit": res(200, { jobId: "job-1" }) })
+    const runId = await createRun(db, "user_a", "asthma")
+    const { dockJobs } = await import("../lib/db-schema")
+    const realInsert = db.insert.bind(db)
+    db.insert = ((table: unknown) => {
+      if (table === dockJobs) throw new Error("connect ECONNREFUSED ep-cool-1234.us-east-2.aws.neon.tech:5432")
+      return realInsert(table as never)
+    }) as typeof db.insert
+    try {
+      const out = await dockSubmit(post("/api/dock/submit", { targets: [{ protein: "EGFR", pdbId: null, pdbContentB64: null, ligands: [] }], runId }))
+      assert.equal(out.status, 503)
+      const text = await out.text()
+      assert.match(text, /could not be recorded/)
+      assert.doesNotMatch(text, /neon\.tech|ECONNREFUSED/)
+    } finally {
+      db.insert = realInsert
+    }
   })
 
   it("status: while the job runs nothing is saved and Modal is asked once", async () => {
@@ -366,13 +375,14 @@ describe("docking jobs", () => {
     assert.equal((await getRunDetail(db, "user_a", runId))!.dockingResults.length, 2)
   })
 
-  it("status: another user polling the job saves nothing into the run", async () => {
+  it("status: another user polling the job gets 404, Modal is not asked, and nothing is saved", async () => {
     const runId = await createRun(db, "user_a", "asthma")
     await createDockJob(db, runId, "job-1", 1)
     http.restore()
     http = modal([complete(2)])
     const out = await poll("user_b")
-    assert.equal(out.status, 200)
+    assert.equal(out.status, 404)
+    assert.equal(http.calls.length, 0)
     assert.equal((await getRunDetail(db, "user_a", runId))!.dockingResults.length, 0)
     const { findOwnedDockJob } = await import("../lib/runs")
     assert.equal((await findOwnedDockJob(db, "user_a", "job-1"))!.status, "running")
@@ -404,11 +414,89 @@ describe("docking jobs", () => {
     assert.equal((await getRunDetail(db, "user_a", runId))!.dockingResults.length, 0)
   })
 
-  it("status: a job nobody saved a row for (no run) just passes through", async () => {
+  it("status: a job that belongs to no run is 404, and a database that is down is 503, both without asking Modal", async () => {
     http.restore()
     http = modal([complete(2)])
-    const out = await poll()
-    assert.equal(out.status, 200)
-    assert.equal(((await out.json()) as { warnings?: unknown }).warnings, undefined)
+    assert.equal((await poll()).status, 404)
+    setDb(null)
+    delete process.env.DATABASE_URL
+    const down = await poll()
+    assert.equal(down.status, 503)
+    assert.deepEqual(await down.json(), { error: "Run storage is unavailable." })
+    assert.equal(http.calls.length, 0)
   })
 })
+
+describe("paid routes need a run of the caller's, and spend its budget", () => {
+  const target = { protein: "EGFR", pdbId: null, pdbContentB64: null, ligands: [] }
+  const drug = { drug: "metformin", proteins: ["EGFR"], mechanism: "m", fdaStatus: "", category: "mainstream" }
+  const decision = { action: "expand_class", rationale: "r", hypothesis: "h", drugClass: "c", drugNames: ["metformin"] }
+  // Each paid route with a body that would otherwise do real (network) work.
+  const calls: [string, (runId: unknown) => Promise<Response>][] = [
+    ["review", async (runId) => (await import("../app/api/review/route")).POST(post("/api/review", { disease: "asthma", runId }))],
+    ["structures", (runId) => structures(post("/api/structures", { proteins: ["EGFR"], drugs: [drug], runId }))],
+    ["analyze", (runId) => analyze(post("/api/analyze", { disease: "asthma", dockingResults: ONE_RESULT, round: 1, runId }))],
+    ["expand", (runId) => expand(post("/api/expand", { decision, proteins: ["EGFR"], existingTargets: [], runId, round: 2 }))],
+    ["report", (runId) => report(post("/api/report", { disease: "asthma", allResults: ONE_RESULT, targets: [], runId }))],
+    ["paper", (runId) => paper(post("/api/paper", { reviewMd: "r", resultsMd: "r", runId }))],
+    ["chat", (runId) => chat(post("/api/chat", { question: "q", context: {}, runId }))],
+    ["dock/submit", (runId) => dockSubmit(post("/api/dock/submit", { targets: [target], runId }))],
+  ]
+
+  for (const [name, call] of calls) {
+    it(`${name}: no run id or a malformed one is 400, another user's or a missing run is 404, all without a network call`, async () => {
+      const theirs = await createRun(db, "user_b", "gout")
+      for (const [runId, status] of [
+        [undefined, 400],
+        ["", 400],
+        ["not-a-uuid", 400],
+        [theirs, 404],
+        ["3f2b8c1e-1c2d-4e5f-8a9b-0c1d2e3f4a5b", 404],
+      ] as const) {
+        const out = await call(runId)
+        assert.equal(out.status, status, `runId ${String(runId)}`)
+        assert.match(((await out.json()) as { error: string }).error, /run/i)
+      }
+      assert.equal(http.calls.length, 0)
+    })
+
+    it(`${name}: a database that is down is 503 with a fixed message, before any network call`, async () => {
+      const runId = await createRun(db, "user_a", "asthma")
+      setDb(null)
+      delete process.env.DATABASE_URL
+      const out = await call(runId)
+      assert.equal(out.status, 503)
+      assert.deepEqual(await out.json(), { error: "Run storage is unavailable." })
+      assert.equal(http.calls.length, 0)
+    })
+  }
+
+  it("a run that has used its budget is refused with 429 before the work, and the budget is per run", async () => {
+    process.env.MAX_CALLS_PER_RUN = "2"
+    const runId = await createRun(db, "user_a", "asthma")
+    const call = () => analyze(post("/api/analyze", analyzeLike(runId)))
+    assert.equal((await call()).status, 200)
+    assert.equal((await call()).status, 200)
+    const third = await call()
+    assert.equal(third.status, 429)
+    assert.match(((await third.json()) as { error: string }).error, /used all 2 of its calls/)
+    const fresh = await createRun(db, "user_a", "asthma")
+    assert.equal((await analyze(post("/api/analyze", analyzeLike(fresh)))).status, 200)
+  })
+
+  it("a database error's own text never reaches the browser when the claim fails (it can name the host)", async () => {
+    const runId = await createRun(db, "user_a", "asthma")
+    setDb({
+      update() {
+        throw new Error("connect ECONNREFUSED ep-cool-1234.us-east-2.aws.neon.tech:5432")
+      },
+    } as unknown as Db)
+    const out = await analyze(post("/api/analyze", analyzeLike(runId)))
+    assert.equal(out.status, 503)
+    assert.doesNotMatch(await out.text(), /neon\.tech|ECONNREFUSED/)
+  })
+})
+
+// analyze at the last round decides "proceed" without calling the model.
+const ONE_RESULT = [{ name: "a", confidenceScore: 0.5, proteinTarget: "EGFR", mechanism: "m", fdaStatus: "", source: "", pdbId: "", round: 1, confidenceRaw: 0 }]
+const analyzeLike = (runId: string) => ({ disease: "asthma", dockingResults: ONE_RESULT, round: MAX_DOCKING_ROUND, runId })

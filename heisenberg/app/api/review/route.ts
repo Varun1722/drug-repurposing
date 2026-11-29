@@ -1,6 +1,6 @@
 import { queryPrompt, queryPromptStructured, LLMOutputError } from "@/lib/openai"
 import { requireUser } from "@/lib/auth"
-import { saveRunStep } from "@/lib/runs"
+import { claimRunCall, saveRunStep } from "@/lib/runs"
 import { ProteinListSchema } from "@/lib/llm-schemas"
 import { extractDrugMap } from "@/lib/drug-map"
 import { webSearch, formatSearchResultsForPrompt } from "@/lib/exa"
@@ -308,6 +308,10 @@ export async function POST(req: Request) {
       )
     }
 
+    // Spends one call of the caller's run before any paid work (lib/runs.ts).
+    const run = await claimRunCall(user.userId, runId)
+    if (run instanceof Response) return run
+
     const encoder = new TextEncoder()
     const stream = new ReadableStream({
       async start(controller) {
@@ -481,7 +485,7 @@ export async function POST(req: Request) {
           send({ type: "drugs", drugs: allDrugs })
 
           // Saved before "complete", so a failed save can be reported in it.
-          const saved = await saveRunStep(user.userId, runId, {
+          const saved = await saveRunStep(user.userId, run.runId, {
             step: "review",
             output: {
               proteins,
@@ -505,7 +509,7 @@ export async function POST(req: Request) {
           })
         } catch (err) {
           const message = err instanceof Error ? err.message : "Unknown error"
-          await saveRunStep(user.userId, runId, { step: "review", status: "failed", error: message, warnings })
+          await saveRunStep(user.userId, run.runId, { step: "review", status: "failed", error: message, warnings })
           send({ type: "error", message })
         }
 

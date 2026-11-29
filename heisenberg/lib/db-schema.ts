@@ -44,10 +44,14 @@ export const runs = pgTable(
     /** Prompt file versions used (promptVersions() in lib/prompts.ts), merged in as steps finish. */
     promptVersions: jsonb("prompt_versions").$type<Record<string, string>>().notNull().default({}),
     model: text("model"),
+    /** Paid route calls made for this run, capped by MAX_CALLS_PER_RUN (claimRunCall in lib/runs.ts). */
+    calls: integer("calls").notNull().default(0),
+    /** Creation order. Timestamps can tie, so lists sort on this. */
+    seq: integer("seq").generatedAlwaysAsIdentity(),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("runs_owner_created_idx").on(t.ownerId, t.createdAt.desc())]
+  (t) => [index("runs_owner_seq_idx").on(t.ownerId, t.seq.desc())]
 )
 
 export const runSteps = pgTable(
@@ -119,7 +123,9 @@ export const chatMessages = pgTable(
       .references(() => runs.id, { onDelete: "cascade" }),
     role: text("role", { enum: CHAT_ROLES }).notNull(),
     content: text("content").notNull(),
+    /** Write order. Timestamps can tie, so the chat sorts on this. */
+    seq: integer("seq").generatedAlwaysAsIdentity(),
     createdAt: createdAt(),
   },
-  (t) => [index("chat_messages_run_created_idx").on(t.runId, t.createdAt)]
+  (t) => [index("chat_messages_run_seq_idx").on(t.runId, t.seq)]
 )

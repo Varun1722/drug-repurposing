@@ -5,14 +5,20 @@
 
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { afterEach, beforeEach, describe, it } from "node:test"
+import { after, afterEach, before, beforeEach, describe, it } from "node:test"
 
 import { POST as expand } from "../app/api/expand/route"
 import { POST as structures } from "../app/api/structures/route"
 import { readSSEStream } from "../lib/sse"
 import type { DockingTarget, ReviewDrug } from "../lib/types"
 import { instantTimers, mockFetch, res } from "./_fetch"
-import "./_signed-in"
+import { testRun } from "./_run"
+
+// Paid routes need a run of the caller's (lib/runs.ts claimRunCall).
+let runId: string
+let closeRun: () => Promise<void>
+before(async () => void ({ runId, close: closeRun } = await testRun()))
+after(() => closeRun())
 
 type Recorded = { key: string; molecule: unknown }
 const recorded: Record<string, Recorded> = JSON.parse(
@@ -64,7 +70,7 @@ const reviewDrug = (drug: string, category: string, fdaStatus = "Phase 2 trial i
 
 async function runStructures(drugs: ReviewDrug[], proteins = ["EGFR"]) {
   const response = await structures(
-    new Request("http://test/api/structures", { method: "POST", body: JSON.stringify({ proteins, drugs }) })
+    new Request("http://test/api/structures", { method: "POST", body: JSON.stringify({ proteins, drugs, runId }) })
   )
   const events: Record<string, unknown>[] = []
   await readSSEStream(response, (e) => void events.push(e))
@@ -122,7 +128,7 @@ describe("/api/expand", () => {
     const response = await expand(
       new Request("http://test/api/expand", {
         method: "POST",
-        body: JSON.stringify({ decision, proteins: ["EGFR"], existingTargets: [existing] }),
+        body: JSON.stringify({ decision, proteins: ["EGFR"], existingTargets: [existing], runId }),
       })
     )
     return (await response.json()) as { newTargets: DockingTarget[]; warnings: { source: string }[] }

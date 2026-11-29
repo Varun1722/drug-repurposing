@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { requireUser } from "@/lib/auth"
-import { appendChat, saveForRun } from "@/lib/runs"
+import { appendChat, claimRunCall, saveForRun } from "@/lib/runs"
 import { queryPrompt } from "@/lib/openai"
 import { errorPayload } from "@/lib/retry"
 
@@ -34,6 +34,10 @@ export async function POST(req: Request) {
       )
     }
 
+    // Spends one call of the caller's run before any paid work (lib/runs.ts).
+    const run = await claimRunCall(user.userId, runId)
+    if (run instanceof Response) return run
+
     let contextStr = ""
     if (context.disease) {
       contextStr += `Disease: ${context.disease}\n`
@@ -56,7 +60,7 @@ export async function POST(req: Request) {
       question,
     }, { maxTotalMs: 50_000 })
 
-    const saved = await saveForRun(user.userId, runId, (db, id) =>
+    const saved = await saveForRun(user.userId, run.runId, (db, id) =>
       appendChat(db, id, [
         { role: "user", content: question },
         { role: "assistant", content: answer },

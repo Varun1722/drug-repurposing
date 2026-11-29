@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { requireUser } from "@/lib/auth"
-import { saveRunStep } from "@/lib/runs"
+import { claimRunCall, saveRunStep } from "@/lib/runs"
 import { queryPrompt } from "@/lib/openai"
 import { promptVersions } from "@/lib/prompts"
 import { errorPayload, routeBudget } from "@/lib/retry"
@@ -24,6 +24,10 @@ export async function POST(req: Request) {
         { status: 400 }
       )
     }
+
+    // Spends one call of the caller's run before any paid work (lib/runs.ts).
+    const run = await claimRunCall(user.userId, runId)
+    if (run instanceof Response) return run
 
     // The four calls share one deadline, so retries cannot outlast maxDuration.
     const budget = routeBudget(285_000)
@@ -59,7 +63,7 @@ export async function POST(req: Request) {
       "paper/results",
       "paper/conclusion_from_full_text",
     ])
-    const saved = await saveRunStep(user.userId, runId, {
+    const saved = await saveRunStep(user.userId, run.runId, {
       step: "paper",
       output: { paperMd },
       promptVersions: versions,
