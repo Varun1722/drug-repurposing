@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "drug-repurposing-dev",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "heisenberg", "dev"],
+      "port": 3000
+    }
+  ]
+}
