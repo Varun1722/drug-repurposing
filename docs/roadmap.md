@@ -52,7 +52,7 @@ The pipeline mechanism is already disease-agnostic (query building just interpol
   - Handles PubMed's structured abstracts (multiple `<AbstractText Label="...">` elements per article — concatenated, not just the first) and citation-only records with no abstract (skipped).
   - Optional `NCBI_API_KEY` / `NCBI_CONTACT_EMAIL` env vars added — raise the rate limit from 3 req/sec to 10 req/sec and follow NCBI's courtesy identification policy; not required for this pipeline's low request volume.
 
-## 8. Platform: auth, run storage, observability — 8.1 and 8.2 built (branch `feat/clerk-auth`, not committed or merged); 8.3 to 8.5 specified
+## 8. Platform: auth, run storage, observability — 8.1 and 8.2 built (PR #13 into `develop`, open); 8.3 to 8.5 specified; 8.6 idea
 Decided 2026-10-16, with the app deployed on Vercel. The limits below were read from each vendor's own pricing page that day and change over time, so re-check one before relying on it. Build order: 8.1 → 8.2 → 8.3 → 8.4 (8.3 does not depend on the others). One branch and one PR per item. The test suite stays network-free: with no keys set Sentry and Langfuse do nothing, and the database tests use an in-process Postgres.
 
 | Service | Free allowance | What spends it here | Guard |
@@ -71,7 +71,16 @@ Goal: only signed-in users reach the API, and every run belongs to one user. Thi
 - [x] `lib/api-fetch.ts` `apiFetch`, used for every `/api` call in `app/page.tsx`: a 401 shows "Your session expired. Sign in again." instead of "Review API error: 401".
 - [x] `tests/auth.test.ts` lists `app/api/**/route.ts`, fails if a handler does not call `requireUser()` first, and calls every handler signed out (401, no network call). The test seam is `setAuthResolver`, because `node:test` on Node 20 cannot mock modules; the route tests import `tests/_signed-in.ts`.
 - [x] Env: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` in `.env.example`. **Still to do by hand:** put the keys in `heisenberg/.env` and in Vercel (Production and Preview). A build needs the publishable key.
-- Out of scope: organisations, roles, sharing a run with another user, Clerk webhooks (see the follow-up in 8.2).
+- Out of scope: organisations, roles, sharing a run with another user. (The `user.deleted` webhook is built: see 8.2.)
+- **Clerk dashboard updates** (reviewed 2026-11-30 on the development instance; production gets its own copy to decide again):
+  - *Annual-only billing plans*: skip. Clerk Billing is not used, and the update cannot be reverted.
+  - *Passkeys as a second factor on the web*: safe for this app (Clerk's components load from Clerk's CDN, so the
+    required `@clerk/ui` 1.41.0+ comes automatically; no "cannot be reverted" note). Optional; worth turning on with
+    multi-factor sign-in before real users arrive, since every account can spend the OpenAI and Modal budget.
+  - *Require reverification to delete an organization*: skip while Organizations are unused; apply if they are added.
+- **Before production:** the Vercel env vars above plus `DATABASE_URL`, `DATABASE_URL_UNPOOLED` and
+  `CLERK_WEBHOOK_SIGNING_SECRET` (previews on a separate Neon branch), and the webhook endpoint `/api/webhooks/clerk`
+  for `user.deleted` in the Clerk dashboard.
 
 ### 8.2 Run storage: Neon Postgres + Drizzle — backend built, UI not
 Built: the schema and migration, `lib/runs.ts`, the `runs` routes, every pipeline route saving its step, the page creating a run and sending its id, and (2026-11-30) the "My runs" list with reopen and export as JSON. Built 2026-11-30: the Clerk `user.deleted` webhook (`app/api/webhooks/clerk/route.ts`). **Still to do by hand:** create the Neon project, set `DATABASE_URL` and `DATABASE_URL_UNPOOLED` (in `.env` and Vercel), run `pnpm db:migrate`. Where the build differs from the first spec it is marked *changed* or *new* below.
@@ -122,6 +131,22 @@ Goal: see every LLM call of a run (prompt, reply, `finish_reason`, tokens, cost,
 
 ### 8.5 AI gateway: decided not now
 All LLM calls go to one provider through one function, `lib/retry.ts` already retries, and 8.4 gives per-call logs, cost and latency, so a gateway adds nothing yet. Revisit if a second LLM provider is added, repeated identical calls become worth caching (for example re-running one disease while developing), or a provider-side rate limit is needed. If revisited: Cloudflare AI Gateway (core features free, your own provider key, no markup), by changing `OPENAI_API_URL` in `lib/openai.ts`, with the gateway's authentication turned on. Its log limits depend on when the first gateway was created: on or after 2026-09-24, Workers Logs rules apply (200,000 events a day kept 3 days; from 2026-12-01, 0.5 GB a day kept 7 days); before that date, 100,000 logs in total. Either way it is not a run history.
+
+### 8.6 Spending budget per account — idea, not started (discussed 2026-11-30)
+Goal: every account starts with a fixed allowance, say $20 (`STARTING_CREDIT_CENTS=2000`), so nobody can run up the
+OpenAI, Exa and Modal bills; more can be granted by hand (and later bought).
+- **Not Clerk Billing.** It handles subscriptions only: "Does Clerk Billing support usage-based/metered billing today?
+  Not yet" (clerk.com/billing, checked 2026-11-30). Its account credits only reduce subscription charges; they cannot
+  stop spending. Stripe credit grants apply to metered paid subscriptions only: too much for a free allowance.
+- **Design:** a ledger table in Neon (who spent how much, when, on which run), checked in `claimRunCall`
+  (`lib/runs.ts`), which already guards every paid call. Over the allowance: refuse with a clear message.
+- **What it costs, per call:** OpenAI from the token counts every reply carries (not read today); Exa per search
+  (check whether its reply reports the cost); Modal docking is CPU-only GNINA, so CPU-seconds times Modal's rate (the
+  worker would report job time). PubChem, ChEMBL and RCSB are free.
+- **Before building:** real prices from the OpenAI, Exa and Modal pricing pages or invoices, kept in one table; never
+  guessed. A call's cost is known only after it, so an account can go slightly over on its last call; the per-run
+  and size limits keep that small.
+- **Later:** selling top-ups with Stripe Checkout; Clerk Billing only if monthly plans are wanted.
 
 ## Completed: Replaced Perplexity with OpenAI + Exa
 Swapped every LLM/search call site in both stacks — Perplexity (LLM + built-in web search) → **OpenAI** (`gpt-5.6-terra` by default, via `lib/openai.ts` / the `query_openai` helper in each Python script) for writing/extraction/reasoning, and **Exa** (`lib/exa.ts` / `web_search_exa`) for the calls that actually need live web grounding (Perplexity's browsing had no OpenAI equivalent):
