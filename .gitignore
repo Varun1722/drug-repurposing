@@ -3,8 +3,9 @@
 .idea/
 .vscode/
 
-# Local tool state (Claude Code launch configs, scheduled-task locks)
-.claude/
+# Local Claude Code state; .claude/skills/ is tracked
+.claude/*
+!.claude/skills/
 
 # Secrets: only the *.example files are tracked
 .env
