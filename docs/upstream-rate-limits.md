@@ -76,7 +76,16 @@ Where it lives: `lib/lookups.ts` (resolvers), `lib/lookup-cache.ts` (cache), `li
 `tests/structures-matching.test.ts`, `tests/stage-routes.test.ts`, `tests/chembl.test.ts`.
 
 **Trade-offs to know.**
-- PubChem receives the name as written; the cache key is the lowercased name (so `CID_2244` keeps its CID lookup).
+- The cache key is the name NFKC-normalized, trimmed, lowercased, with spacing collapsed, and PubChem is sent
+  exactly that key (its name search and the `CID_` check ignore case). Every spelling that shares a key must get
+  the same answer, because a cached answer is shared by all users: otherwise the first spelling to arrive would
+  decide it for everyone (the 2026-11-30 security reviews found this with `cid_2244` versus `CID_2244` and with
+  Unicode case folding; fixed and tested).
+- **Accepted risk (timing):** a cached name answers faster, so a user could infer that *someone* looked up a given
+  drug name in the last 30 days. Nothing else leaks: not who, nor which run or disease, and the cached data is
+  PubChem's public record. Padding cache hits to the uncached time would remove it but make every warm run as slow
+  as a cold one; scoping the cache per user would remove the sharing that is the point. Revisit if the app ever
+  holds confidential compound names (for example a company's own pipeline): then cache per organisation.
 - A failed ChEMBL batch call costs every drug in that batch its stage (they stay in the run as "unknown", with a
   warning); after one failed batch no more are sent in that request. A failed withdrawal check costs only its drug.
 - Pacing is per request: many users at once can still exceed PubChem's limit together. That is layer 2.

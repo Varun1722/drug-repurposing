@@ -136,6 +136,32 @@ describe("resolveCompounds", () => {
     assert.equal(http.count("compound/name/"), 0)
   })
 
+  it("names that share a cache key get the same answer: a lowercase cid_ name cannot store 'not found' for CID_", async () => {
+    http.restore()
+    http = mockFetch({
+      "compound/cid/2244/": res(200, { PropertyTable: { Properties: [props("aspirin", 2244)] } }),
+      "compound/name/": pubchem([]),
+    })
+    const first = await resolveCompounds(["cid_2244"]) // sent first, by anyone
+    assert.equal((first.get("cid_2244") as { value: { cid: number } }).value.cid, 2244)
+    const later = await resolveCompounds(["CID_2244"])
+    assert.equal((later.get("CID_2244") as { value: { cid: number } }).value.cid, 2244)
+    assert.equal(http.count("compound/name/"), 0)
+  })
+
+  it("PubChem is sent exactly the cache key, so no spelling can store an answer that another spelling of the key would not get", async () => {
+    http.restore()
+    // Answers only the exact key; any other spelling sent to it would come back "not found" and be cached for everyone.
+    http = mockFetch({
+      "compound/name/": ({ url }) =>
+        decodeURIComponent(url.split("compound/name/")[1].split("/")[0]) === "metformin"
+          ? res(200, { PropertyTable: { Properties: [props("metformin", 4091)] } })
+          : res(404, { Fault: { Code: "PUGREST.NotFound" } }),
+    })
+    const first = await resolveCompounds(["  METFORMIN  "])
+    assert.equal((first.get("  METFORMIN  ") as { value: { cid: number } }).value.cid, 4091)
+  })
+
   it("still works with the database down (no cache, live lookups)", async () => {
     setDb(null)
     delete process.env.DATABASE_URL

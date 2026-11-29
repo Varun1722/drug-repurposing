@@ -23,7 +23,9 @@ const PUBCHEM_MIN_MS = 750
 // shortcut: pacing is per request; requests from many users together can still exceed PubChem's limit.
 // Layer 2 of docs/upstream-rate-limits.md (one shared limiter) fixes that.
 
-const nameKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ")
+// Compatibility-normalized first, so look-alike characters (a full-width letter, the Kelvin sign) fold to
+// the plain form before lowercasing; the result is both the cache key and the name sent to PubChem.
+const nameKey = (name: string) => name.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ")
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 /** At most `slots` of the wrapped calls run at a time. */
@@ -55,12 +57,14 @@ export function compoundResolver(): CompoundResolver {
   const known = new Map<string, Promise<Lookup<PubChemCompound | null>>>()
   const slot = limiter(PUBCHEM_SLOTS)
 
-  async function live(name: string, key: string): Promise<Lookup<PubChemCompound | null>> {
+  async function live(key: string): Promise<Lookup<PubChemCompound | null>> {
     return slot(async () => {
       const started = Date.now()
       try {
-        // The name as written: lookupSmiles reads CID_123 and its spelling variants from it.
-        const value = await lookupSmiles(name.trim())
+        // Exactly the key, never the spelling as sent: a cached answer is shared by all users, so every
+        // spelling that maps to this key must get the same answer (case folding, odd Unicode, spacing).
+        // PubChem name search and lookupSmiles's CID_ check both ignore case.
+        const value = await lookupSmiles(key)
         await writeCache("pubchem-name", [{ key, value, ttlDays: value ? FOUND_DAYS : NOT_FOUND_DAYS }])
         return { value }
       } catch (error) {
@@ -77,7 +81,7 @@ export function compoundResolver(): CompoundResolver {
     let found = known.get(key)
     if (!found) {
       found = readCache<PubChemCompound | null>("pubchem-name", [key]).then((hits) =>
-        hits.has(key) ? { value: hits.get(key) ?? null } : live(name, key)
+        hits.has(key) ? { value: hits.get(key) ?? null } : live(key)
       )
       known.set(key, found)
     }
