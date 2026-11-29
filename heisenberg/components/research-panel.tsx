@@ -10,6 +10,9 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import type { ChatMessage, ChatAction } from "@/lib/types"
 
+/** Same limit as the chat route's MAX_QUESTION_CHARS. */
+const MAX_MESSAGE_CHARS = 4_000
+
 interface ResearchPanelProps {
   messages: ChatMessage[]
   onSendMessage: (message: string) => void
@@ -143,8 +146,16 @@ export function ResearchPanel({
             placeholder={inputPlaceholder}
             disabled={!isInputEnabled}
             rows={2}
+            // The chat route refuses longer questions (app/api/chat/route.ts).
+            maxLength={MAX_MESSAGE_CHARS}
+            aria-describedby={inputValue.length > MAX_MESSAGE_CHARS * 0.8 ? "message-length" : undefined}
             className="w-full resize-none bg-transparent p-3 pb-8 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground/50 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           />
+          {inputValue.length > MAX_MESSAGE_CHARS * 0.8 && (
+            <span id="message-length" className="absolute bottom-2 left-3 text-[10px] text-muted-foreground" aria-live="polite">
+              {inputValue.length.toLocaleString()} / {MAX_MESSAGE_CHARS.toLocaleString()}
+            </span>
+          )}
           <div className="absolute bottom-2 right-3">
             <button
               type="button"

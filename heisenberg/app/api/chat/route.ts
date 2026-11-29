@@ -6,6 +6,11 @@ import { errorPayload } from "@/lib/retry"
 
 export const maxDuration = 60
 
+// OWASP LLM10 (unbounded consumption): bound what reaches the model. A question is a sentence or a
+// pasted abstract; the page's context (top 10 results, proteins, 2,000 characters of review) is about 5,000.
+const MAX_QUESTION_CHARS = 4_000
+const MAX_CONTEXT_CHARS = 20_000
+
 export async function POST(req: Request) {
   const user = await requireUser()
   if (user instanceof Response) return user
@@ -32,6 +37,12 @@ export async function POST(req: Request) {
         { error: "question is required" },
         { status: 400 }
       )
+    }
+    if (typeof question !== "string" || question.length > MAX_QUESTION_CHARS) {
+      return NextResponse.json({ error: "A question can be at most 4,000 characters." }, { status: 400 })
+    }
+    if (JSON.stringify(context ?? {}).length > MAX_CONTEXT_CHARS) {
+      return NextResponse.json({ error: "The chat context is over 20,000 characters." }, { status: 400 })
     }
 
     // Spends one call of the caller's run before any paid work (lib/runs.ts).

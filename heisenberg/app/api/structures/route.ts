@@ -9,6 +9,11 @@ import type { ReviewDrug, DockingTarget, Ligand, Stage } from "@/lib/types"
 
 export const maxDuration = 120
 
+// Every protein and drug becomes RCSB, PubChem and ChEMBL lookups from this server's IP, and PubChem
+// blocks a client that keeps exceeding 5 requests/s. Real reviews peaked at 31 proteins and 151 drugs.
+const MAX_PROTEINS = 100
+const MAX_DRUGS = 500
+
 export async function POST(req: Request) {
   const user = await requireUser()
   if (user instanceof Response) return user
@@ -24,6 +29,12 @@ export async function POST(req: Request) {
       return new Response(
         JSON.stringify({ error: "proteins array is required" }),
         { status: 400, headers: { "Content-Type": "application/json" } }
+      )
+    }
+    if (proteins.length > MAX_PROTEINS || (drugs?.length ?? 0) > MAX_DRUGS) {
+      return Response.json(
+        { error: `One structure lookup takes at most ${MAX_PROTEINS} proteins and ${MAX_DRUGS} drugs.` },
+        { status: 400 }
       )
     }
 

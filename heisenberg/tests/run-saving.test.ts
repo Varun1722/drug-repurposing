@@ -498,5 +498,50 @@ describe("paid routes need a run of the caller's, and spend its budget", () => {
 })
 
 // analyze at the last round decides "proceed" without calling the model.
+describe("size limits: one call cannot buy unbounded outside work", () => {
+  const drug = (i: number) => ({ drug: `d${i}`, proteins: ["EGFR"], mechanism: "m", fdaStatus: "", category: "mainstream" })
+  const proteins = (n: number) => Array.from({ length: n }, (_, i) => `P${i}`)
+  const drugs = (n: number) => Array.from({ length: n }, (_, i) => drug(i))
+  const callsSpent = async (runId: string) => (await getRunDetail(db, "user_a", runId))!.run.calls
+
+  it("structures: over 100 proteins or 500 drugs is 400, before any lookup or budget is spent", async () => {
+    const runId = await createRun(db, "user_a", "asthma")
+    for (const body of [{ proteins: proteins(101), drugs: drugs(1) }, { proteins: proteins(1), drugs: drugs(501) }]) {
+      const out = await structures(post("/api/structures", { ...body, runId }))
+      assert.equal(out.status, 400)
+      assert.match(((await out.json()) as { error: string }).error, /at most 100 proteins and 500 drugs/)
+    }
+    assert.equal(http.calls.length, 0)
+    assert.equal(await callsSpent(runId), 0)
+  })
+
+  it("structures: exactly 100 proteins and 500 drugs is accepted", async () => {
+    const runId = await createRun(db, "user_a", "asthma")
+    const out = await structures(post("/api/structures", { proteins: proteins(100), drugs: drugs(500), runId }))
+    assert.equal(out.status, 200)
+    await out.body?.cancel() // the lookups are not under test here
+  })
+
+  it("chat: a question over 4,000 characters or a context over 20,000 is 400, before the model or the budget", async () => {
+    const runId = await createRun(db, "user_a", "asthma")
+    const big = { disease: "asthma", reviewSummary: "x".repeat(20_000) }
+    for (const body of [{ question: "q".repeat(4_001), context: {} }, { question: "why?", context: big }]) {
+      const out = await chat(post("/api/chat", { ...body, runId }))
+      assert.equal(out.status, 400)
+      assert.match(((await out.json()) as { error: string }).error, /4,000|20,000/)
+    }
+    assert.equal(http.calls.length, 0)
+    assert.equal(await callsSpent(runId), 0)
+  })
+
+  it("chat: exactly 4,000 characters of question is accepted", async () => {
+    http.restore()
+    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "ok" } }] }) })
+    const runId = await createRun(db, "user_a", "asthma")
+    const out = await chat(post("/api/chat", { question: "q".repeat(4_000), context: { disease: "asthma" }, runId }))
+    assert.equal(out.status, 200)
+  })
+})
+
 const ONE_RESULT = [{ name: "a", confidenceScore: 0.5, proteinTarget: "EGFR", mechanism: "m", fdaStatus: "", source: "", pdbId: "", round: 1, confidenceRaw: 0 }]
 const analyzeLike = (runId: string) => ({ disease: "asthma", dockingResults: ONE_RESULT, round: MAX_DOCKING_ROUND, runId })
