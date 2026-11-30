@@ -10,6 +10,7 @@
 // failure still throws, so an outage is not read as "no drugs".
 
 import { DrugProteinMapSchema, type DrugProteinMap } from "./llm-schemas"
+import { reportError } from "./observability"
 import { LLMOutputError, queryPromptStructured, type OpenAICallOptions } from "./openai"
 import type { FailureWarning } from "./retry"
 import { shortenDrugName, type ReviewDrug } from "./types"
@@ -112,7 +113,7 @@ async function extractPiece(
     }
     // Keep the pipeline going without this piece's drugs (bioactive compounds are
     // still found per target), but make the gap visible.
-    console.error(`Drug map: unusable LLM output for the ${label} section:`, error.kind, error.message)
+    reportError("drug-map", error, { level: "warning", extra: { section: label } })
     return {
       drugs: [],
       warnings: [

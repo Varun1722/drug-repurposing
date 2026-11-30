@@ -5,12 +5,13 @@ import { getDb } from "@/lib/db"
 import { claimRunCall, createDockJob } from "@/lib/runs"
 import { errorPayload } from "@/lib/retry"
 import type { DockingTarget } from "@/lib/types"
+import { reportError, traced } from "@/lib/observability"
 
 // Just kicks off the Modal job and returns — no need for the 600s budget
 // the old blocking route needed.
 export const maxDuration = 30
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const user = await requireUser()
   if (user instanceof Response) return user
 
@@ -45,7 +46,7 @@ export async function POST(req: Request) {
     try {
       await createDockJob(getDb(), run.runId, jobId, round)
     } catch (error) {
-      console.error("[dock/submit] job started but not recorded:", jobId, error)
+      reportError("dock-submit", error, { extra: { jobId } })
       return Response.json(
         { error: "The docking job started but could not be recorded to your run, so its results cannot be collected. Try again." },
         { status: 503 }
@@ -57,3 +58,5 @@ export async function POST(req: Request) {
     return Response.json(body, { status })
   }
 }
+
+export const POST = traced("dock-submit", handlePost, { llm: false })

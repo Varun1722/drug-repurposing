@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth"
 import { appendChat, claimRunCall, saveForRun } from "@/lib/runs"
 import { queryPrompt } from "@/lib/openai"
 import { errorPayload } from "@/lib/retry"
+import { reportError, traced } from "@/lib/observability"
 
 export const maxDuration = 60
 
@@ -11,7 +12,7 @@ export const maxDuration = 60
 const MAX_QUESTION_CHARS = 4_000
 const MAX_CONTEXT_CHARS = 20_000
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const user = await requireUser()
   if (user instanceof Response) return user
 
@@ -79,8 +80,10 @@ export async function POST(req: Request) {
     )
     return NextResponse.json({ answer, ...(saved ? { warnings: [saved] } : {}) })
   } catch (error) {
-    console.error("Chat API error:", error)
+    reportError("chat", error)
     const { status, body } = errorPayload(error)
     return NextResponse.json(body, { status })
   }
 }
+
+export const POST = traced("chat", handlePost)
