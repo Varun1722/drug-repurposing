@@ -10,6 +10,7 @@ Sentry.init({
   tracesSampleRate: sentryTracesSampleRate,
   dataCollection: sentryDataCollection,
   beforeSend: scrubEvent,
+  beforeBreadcrumb: scrubEvent,
 })
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart

@@ -12,6 +12,7 @@ export async function register() {
     tracesSampleRate: sentryTracesSampleRate,
     dataCollection: sentryDataCollection,
     beforeSend: scrubEvent,
+    beforeBreadcrumb: scrubEvent,
   })
 
   if (process.env.NEXT_RUNTIME === "nodejs") {

@@ -25,24 +25,21 @@ export const sentryDataCollection = {
 export const sentryTracesSampleRate = 1.0
 
 /**
- * Sentry `beforeSend`: hide anything key-shaped (see scrub in lib/retry.ts) in
- * the event's error messages, message and breadcrumbs. Our own ExternalCallError
- * text is scrubbed already; this covers every other error, e.g. a fetch failure
- * whose message quotes a PubMed URL with its api_key.
+ * Sentry `beforeSend` and `beforeBreadcrumb`: hide anything key-shaped (see
+ * scrub in lib/retry.ts) in every string of the event, wherever it sits: error
+ * messages, breadcrumb URLs (a fetch breadcrumb keeps the full PubMed URL with
+ * its api_key), request data, extras. Our own ExternalCallError text is
+ * scrubbed already; this covers everything else.
  */
-export function scrubEvent<E extends ScrubbableEvent>(event: E): E {
-  for (const exception of event.exception?.values ?? []) {
-    if (exception.value) exception.value = scrub(exception.value)
-  }
-  if (event.message) event.message = scrub(event.message)
-  for (const crumb of event.breadcrumbs ?? []) {
-    if (crumb.message) crumb.message = scrub(crumb.message)
-  }
-  return event
+export function scrubEvent<E>(event: E): E {
+  return deepScrub(event, new WeakSet()) as E
 }
 
-interface ScrubbableEvent {
-  message?: string
-  exception?: { values?: { value?: string }[] }
-  breadcrumbs?: { message?: string }[]
+function deepScrub(value: unknown, seen: WeakSet<object>): unknown {
+  if (typeof value === "string") return scrub(value)
+  if (!value || typeof value !== "object" || seen.has(value)) return value
+  seen.add(value)
+  const record = value as Record<string, unknown>
+  for (const key of Object.keys(record)) record[key] = deepScrub(record[key], seen)
+  return value
 }
