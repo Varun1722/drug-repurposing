@@ -25,7 +25,8 @@ export const sentryDataCollection = {
 export const sentryTracesSampleRate = 1.0
 
 /**
- * Sentry `beforeSend` and `beforeBreadcrumb`: hide anything key-shaped (see
+ * Sentry `beforeSend`, `beforeSendTransaction` and `beforeBreadcrumb` (span
+ * attributes such as url.full carry the same URLs): hide anything key-shaped (see
  * scrub in lib/retry.ts) in every string of the event, wherever it sits: error
  * messages, breadcrumb URLs (a fetch breadcrumb keeps the full PubMed URL with
  * its api_key), request data, extras. Our own ExternalCallError text is
@@ -35,8 +36,11 @@ export function scrubEvent<E>(event: E): E {
   return deepScrub(event, new WeakSet()) as E
 }
 
+// The NCBI contact email rides in PubMed URLs: personal data, not a key.
+const EMAIL_PARAM = /([?&](?:email|tool)=)[^&\s"']+/gi
+
 function deepScrub(value: unknown, seen: WeakSet<object>): unknown {
-  if (typeof value === "string") return scrub(value)
+  if (typeof value === "string") return scrub(value).replace(EMAIL_PARAM, "$1[redacted]")
   if (!value || typeof value !== "object" || seen.has(value)) return value
   seen.add(value)
   const record = value as Record<string, unknown>

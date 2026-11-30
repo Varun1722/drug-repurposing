@@ -197,13 +197,13 @@ describe("Sentry scrubbing", () => {
       exception: { values: [{ value: "fetch https://eutils.ncbi.nlm.nih.gov/esearch.fcgi?term=x&api_key=0123456789abcdef failed" }] },
       breadcrumbs: [
         { message: "Authorization: Bearer abcdef123456" },
-        { category: "fetch", data: { url: "https://eutils.ncbi.nlm.nih.gov/efetch.fcgi?id=1&api_key=fedcba9876543210" } },
+        { category: "fetch", data: { url: "https://eutils.ncbi.nlm.nih.gov/efetch.fcgi?id=1&api_key=fedcba9876543210&email=me@example.org" } },
       ],
       request: { query_string: "api_key=aaaabbbbccccdddd" },
       extra: { nested: [{ note: "rk-live-zzzzzz999" }] },
     })
     const sent = JSON.stringify(event)
-    const secrets = ["sk-proj-abc123def456", "0123456789abcdef", "abcdef123456", "fedcba9876543210", "aaaabbbbccccdddd", "rk-live-zzzzzz999"]
+    const secrets = ["sk-proj-abc123def456", "0123456789abcdef", "abcdef123456", "fedcba9876543210", "aaaabbbbccccdddd", "rk-live-zzzzzz999", "me@example.org"]
     for (const secret of secrets) assert.ok(!sent.includes(secret), sent)
     assert.match(sent, /\[redacted\]/)
   })

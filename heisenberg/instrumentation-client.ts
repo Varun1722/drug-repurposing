@@ -11,6 +11,7 @@ Sentry.init({
   dataCollection: sentryDataCollection,
   beforeSend: scrubEvent,
   beforeBreadcrumb: scrubEvent,
+  beforeSendTransaction: scrubEvent,
 })
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart
