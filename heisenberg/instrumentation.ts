@@ -3,7 +3,7 @@
 // every route that calls a model runs on Node). See docs/observability-plan.md.
 
 import * as Sentry from "@sentry/nextjs"
-import { sentryDataCollection, sentryTracesSampleRate } from "./lib/sentry-options"
+import { scrubEvent, sentryDataCollection, sentryTracesSampleRate } from "./lib/sentry-options"
 
 export async function register() {
   Sentry.init({
@@ -11,6 +11,7 @@ export async function register() {
     environment: process.env.VERCEL_ENV ?? "development",
     tracesSampleRate: sentryTracesSampleRate,
     dataCollection: sentryDataCollection,
+    beforeSend: scrubEvent,
   })
 
   if (process.env.NEXT_RUNTIME === "nodejs") {

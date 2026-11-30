@@ -10,6 +10,7 @@ import { DrugNameListSchema } from "../lib/llm-schemas"
 import { LLMOutputError, queryPrompt, queryPromptStructured } from "../lib/openai"
 import { registerLangfuse, sentryGrouping, setRunContext, traced, unregisterLangfuse } from "../lib/observability"
 import { ExternalCallError } from "../lib/retry"
+import { scrubEvent } from "../lib/sentry-options"
 import { mockFetch, res } from "./_fetch"
 
 const RUN_ID = "4f9c6a1e-2b3d-4e5f-8a7b-9c0d1e2f3a4b"
@@ -186,5 +187,18 @@ describe("Sentry grouping", () => {
 
   it("leaves any other error to Sentry's own grouping", () => {
     assert.deepEqual(sentryGrouping("runs.database", new Error("connection refused")), { tags: { where: "runs.database" } })
+  })
+})
+
+describe("Sentry scrubbing", () => {
+  it("hides keys in any error's message before the event is sent", () => {
+    const event = scrubEvent({
+      message: "failed with sk-proj-abc123def456",
+      exception: { values: [{ value: "fetch https://eutils.ncbi.nlm.nih.gov/esearch.fcgi?term=x&api_key=0123456789abcdef failed" }] },
+      breadcrumbs: [{ message: "Authorization: Bearer abcdef123456" }],
+    })
+    const sent = JSON.stringify(event)
+    for (const secret of ["sk-proj-abc123def456", "0123456789abcdef", "abcdef123456"]) assert.ok(!sent.includes(secret), sent)
+    assert.match(sent, /\[redacted\]/)
   })
 })

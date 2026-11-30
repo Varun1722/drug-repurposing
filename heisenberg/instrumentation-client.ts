@@ -2,13 +2,14 @@
 // No session replay: it would record research content and use quota.
 
 import * as Sentry from "@sentry/nextjs"
-import { sentryDataCollection, sentryTracesSampleRate } from "./lib/sentry-options"
+import { scrubEvent, sentryDataCollection, sentryTracesSampleRate } from "./lib/sentry-options"
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   environment: process.env.NEXT_PUBLIC_VERCEL_ENV ?? "development",
   tracesSampleRate: sentryTracesSampleRate,
   dataCollection: sentryDataCollection,
+  beforeSend: scrubEvent,
 })
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart

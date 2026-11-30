@@ -8,6 +8,8 @@
 // and contact email). Keep all of it out: prompts belong in Langfuse, and the
 // user is identified by Clerk id only (setRunContext in lib/observability.ts).
 
+import { scrub } from "./retry"
+
 export const sentryDataCollection = {
   userInfo: false,
   cookies: false,
@@ -21,3 +23,26 @@ export const sentryDataCollection = {
 
 // Low traffic for now: keep every trace. Lower this if the Sentry quota runs short.
 export const sentryTracesSampleRate = 1.0
+
+/**
+ * Sentry `beforeSend`: hide anything key-shaped (see scrub in lib/retry.ts) in
+ * the event's error messages, message and breadcrumbs. Our own ExternalCallError
+ * text is scrubbed already; this covers every other error, e.g. a fetch failure
+ * whose message quotes a PubMed URL with its api_key.
+ */
+export function scrubEvent<E extends ScrubbableEvent>(event: E): E {
+  for (const exception of event.exception?.values ?? []) {
+    if (exception.value) exception.value = scrub(exception.value)
+  }
+  if (event.message) event.message = scrub(event.message)
+  for (const crumb of event.breadcrumbs ?? []) {
+    if (crumb.message) crumb.message = scrub(crumb.message)
+  }
+  return event
+}
+
+interface ScrubbableEvent {
+  message?: string
+  exception?: { values?: { value?: string }[] }
+  breadcrumbs?: { message?: string }[]
+}
