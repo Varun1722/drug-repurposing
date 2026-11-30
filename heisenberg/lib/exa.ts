@@ -1,6 +1,7 @@
 // Exa web search client — replaces Perplexity's built-in web search for
 // steps that need live grounding (e.g. broad repurposing-candidate discovery).
 
+import { observe } from "./observability"
 import { fetchWithRetry, responseJson } from "./retry"
 
 const EXA_SEARCH_URL = "https://api.exa.ai/search"
@@ -11,10 +12,14 @@ export interface ExaSearchResult {
   text: string
 }
 
-export async function webSearch(
-  query: string,
-  numResults: number = 10
-): Promise<ExaSearchResult[]> {
+export function webSearch(query: string, numResults: number = 10): Promise<ExaSearchResult[]> {
+  return observe("exa.search", { input: { query, numResults } }, () => exaSearch(query, numResults), {
+    asType: "retriever",
+    describe: (results) => results.map(({ title, url }) => ({ title, url })),
+  })
+}
+
+async function exaSearch(query: string, numResults: number): Promise<ExaSearchResult[]> {
   const apiKey = process.env.EXA_API_KEY
   if (!apiKey) throw new Error("EXA_API_KEY not set")
 

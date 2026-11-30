@@ -1,6 +1,6 @@
 # Observability plan: Langfuse + Sentry
 
-Status: draft, not started. Branch `feat/observability-plan`.
+Status: slices 0-2 implemented in code (web app: Sentry + Langfuse); not yet run against real Sentry/Langfuse projects. Slices 3-4 not started. Branch `feat/observability-plan`. What was decided while building it is in [Implementation notes](#implementation-notes) at the end.
 
 ## Why
 
@@ -115,3 +115,33 @@ Both tools must be optional: with no keys set, local dev and tests run exactly a
 3. Separate Sentry projects for web and docking worker, or one project with tags? (Suggest two.)
 4. On user deletion, do we delete their Langfuse traces too?
 5. Should Python `services/stage1` (offline data prep) get Sentry now, or wait until it runs as a service?
+
+## Implementation notes
+
+Decisions made while building slices 0-2 (Nov 2026).
+
+**Versions** (checked on npm, pinned): `@sentry/nextjs` 11.20.0, `@langfuse/tracing` and `@langfuse/otel` 6.1.1, OpenTelemetry `api` 1.9.1 / `core`, `sdk-trace-base`, `sdk-trace-node` 2.12.1 / exporters 0.223.2. The newest OpenTelemetry releases (`api` 1.10, `core` 3.x, exporters 0.301) are outside the peer ranges of Langfuse and the 2.12 trace SDK, so the OTel packages are pinned exactly; bump them together when Langfuse widens its ranges.
+
+**OpenTelemetry setup:** Langfuse runs on its own `NodeTracerProvider` (`setLangfuseTracerProvider`), not registered globally; Sentry keeps the global one. This is the setup Langfuse's docs recommend next to Sentry ([existing Sentry setup](https://langfuse.com/faq/all/existing-sentry-setup)): Sentry's sampling never drops an LLM trace, and infrastructure spans never reach Langfuse (they would count against its quota). How `lib/observability.ts` handles the consequences:
+- Parent spans are tracked with our own `AsyncLocalStorage` and passed to Langfuse explicitly, not through the global OpenTelemetry context. That context is Sentry's when Sentry is on, and missing when it is off (a first version relied on it, and with Sentry off every span became its own trace; a test caught it).
+- Langfuse spans start from a fresh root context, or they would hang off Sentry's request span (in the other provider) and show as orphaned. Trade-off: the OpenAI, Exa and PubMed calls made inside a Langfuse span don't show as children of Sentry's request transaction. Errors, tags and the run context are unaffected.
+- A route's trace is created by its first model call or search, not when the request arrives. A request refused before any paid work (signed out, over budget) leaves no trace, so junk requests can't use up the Langfuse quota.
+
+**Sentry 11 data collection:** `sendDefaultPii` is gone; `dataCollection` replaces it, and its defaults collect request/response bodies, headers, query strings and stack-frame local variables. Here that would send prompts and replies, the OpenAI key (a local in `lib/openai.ts`) and the NCBI key and contact email (PubMed query strings). All of it is switched off in `lib/sentry-options.ts`; the user is the Clerk id, set explicitly.
+
+**Where things are:**
+| File | Role |
+|---|---|
+| `instrumentation.ts`, `instrumentation-client.ts` | Sentry init (server, browser); Langfuse registration; `onRequestError` for uncaught route errors. |
+| `next.config.mjs` | `withSentryConfig` (from `@sentry/nextjs/config` in v11) for source-map upload. |
+| `lib/observability.ts` | `traced(step, handler)` per route, `setRunContext` (called by `claimRunCall`), `observe` / `observeGeneration` spans, `reportError` for Sentry. |
+| `lib/openai.ts` | Every chat completion is a generation (model, messages, reply, token usage incl. reasoning tokens); each prompt file is a span with its id and hash; a re-ask is a second generation with `attempt: 2`. |
+| `lib/exa.ts`, `app/api/review/route.ts` | Exa and PubMed searches as retriever spans (query in, titles/URLs/PMIDs out). |
+| `app/global-error.tsx` | Reports a crash in the root layout. |
+| `tests/observability.test.ts` | Reads the real spans from an in-memory exporter. |
+
+Routes `structures` and `dock/submit` make no model calls: `traced(..., { llm: false })` gives them Sentry run context but no Langfuse trace. The two streaming routes previously dropped a failed stream without logging it; they now report it.
+
+**Not verified yet:** no Sentry or Langfuse project was connected, so nothing has been seen arriving in either. In particular unverified on Vercel: that `after()` ends a streaming route's trace after the stream closes and the flush completes before the function freezes, and source-map upload. A local dev run was blocked by a macOS folder-permission error, so the app was checked by `next build`, type check and tests only.
+
+**Turning it on:** set the variables in `heisenberg/.env.example` (Sentry DSN for server and browser; Langfuse public/secret key and base URL) in Vercel and locally; `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` only for source maps.

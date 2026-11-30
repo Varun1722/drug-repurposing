@@ -8,10 +8,11 @@ import { search3dSimilar } from "@/lib/pubchem"
 import type { ReasoningDecision, DockingTarget, DockingResult, Ligand, Stage } from "@/lib/types"
 import { shortenDrugName } from "@/lib/types"
 import { errorPayload, toWarning, type FailureWarning } from "@/lib/retry"
+import { reportError, traced } from "@/lib/observability"
 
 export const maxDuration = 120
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const user = await requireUser()
   if (user instanceof Response) return user
 
@@ -133,7 +134,7 @@ export async function POST(req: Request) {
           if (!(error instanceof LLMOutputError)) throw error
           // No names -> no new ligands -> the route returns an empty
           // newTargets list; the warning tells the UI why.
-          console.error("Expand: unusable LLM output:", error.kind, error.message)
+          reportError("expand", error, { level: "warning" })
           warnings.push({ source: "openai", kind: error.kind, message: `Drug-name reply unusable: ${error.message}` })
         }
       }
@@ -205,8 +206,10 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ newTargets, warnings })
   } catch (error) {
-    console.error("Expand API error:", error)
+    reportError("expand", error)
     const { status, body } = errorPayload(error)
     return NextResponse.json(body, { status })
   }
 }
+
+export const POST = traced("expand", handlePost)

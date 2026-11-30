@@ -4,10 +4,11 @@ import { claimRunCall, saveRunStep } from "@/lib/runs"
 import { queryPrompt } from "@/lib/openai"
 import { promptVersions } from "@/lib/prompts"
 import { errorPayload, routeBudget } from "@/lib/retry"
+import { reportError, traced } from "@/lib/observability"
 
 export const maxDuration = 300
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const user = await requireUser()
   if (user instanceof Response) return user
 
@@ -70,8 +71,10 @@ export async function POST(req: Request) {
     })
     return NextResponse.json({ paperMd, promptVersions: versions, ...(saved ? { warnings: [saved] } : {}) })
   } catch (error) {
-    console.error("Paper API error:", error)
+    reportError("paper", error)
     const { status, body } = errorPayload(error)
     return NextResponse.json(body, { status })
   }
 }
+
+export const POST = traced("paper", handlePost)

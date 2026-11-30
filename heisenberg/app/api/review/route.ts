@@ -15,6 +15,7 @@ import {
 import type { OpenAICallOptions } from "@/lib/openai"
 import type { ReviewDrug } from "@/lib/types"
 import { shortenDrugName } from "@/lib/types"
+import { observe, reportError, traced } from "@/lib/observability"
 
 export const maxDuration = 300 // 5 min — lit review makes several OpenAI + Exa calls
 
@@ -44,9 +45,16 @@ function ncbiParams(extra: Record<string, string>): URLSearchParams {
   return params
 }
 
-async function searchPubmed(
+function searchPubmed(query: string, maxResults: number = 15): Promise<PubmedPaper[]> {
+  return observe("pubmed.search", { input: { query, maxResults } }, () => fetchPubmed(query, maxResults), {
+    asType: "retriever",
+    describe: (papers) => papers.map(({ pmid, title }) => ({ pmid, title })),
+  })
+}
+
+async function fetchPubmed(
   query: string,
-  maxResults: number = 15
+  maxResults: number
 ): Promise<PubmedPaper[]> {
   const esearchParams = ncbiParams({
     db: "pubmed",
@@ -219,7 +227,7 @@ async function extractProteinsFromText(
   } catch (error) {
     if (!(error instanceof LLMOutputError)) throw error
     // Empty list -> the caller retries via extractProteinsFallback.
-    console.error("Protein extraction: unusable LLM output:", error.kind, error.message)
+    reportError("review.protein-extraction", error, { level: "warning" })
     return []
   }
 }
@@ -257,7 +265,7 @@ async function extractProteinsFallback(
     return cleanNames(result.proteins)
   } catch (error) {
     if (!(error instanceof LLMOutputError)) throw error
-    console.error("Protein fallback: unusable LLM output:", error.kind, error.message)
+    reportError("review.protein-fallback", error, { level: "warning" })
     return []
   }
 }
@@ -295,7 +303,7 @@ async function discoverRepurposingCandidates(
 
 // ---------- Route handler (SSE streaming) ----------
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const user = await requireUser()
   if (user instanceof Response) return user
 
@@ -508,6 +516,7 @@ export async function POST(req: Request) {
             warnings,
           })
         } catch (err) {
+          reportError("review", err)
           const message = err instanceof Error ? err.message : "Unknown error"
           await saveRunStep(user.userId, run.runId, { step: "review", status: "failed", error: message, warnings })
           send({ type: "error", message })
@@ -532,3 +541,5 @@ export async function POST(req: Request) {
     })
   }
 }
+
+export const POST = traced("review", handlePost)

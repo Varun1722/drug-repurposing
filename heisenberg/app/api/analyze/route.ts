@@ -6,10 +6,11 @@ import { ReasoningDecisionSchema } from "@/lib/llm-schemas"
 import { errorPayload } from "@/lib/retry"
 import { MAX_DOCKING_ROUND, mayExpandAfter } from "@/lib/rounds"
 import type { DockingResult, ReasoningDecision } from "@/lib/types"
+import { reportError, traced } from "@/lib/observability"
 
 export const maxDuration = 60
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const user = await requireUser()
   if (user instanceof Response) return user
 
@@ -103,7 +104,7 @@ export async function POST(req: Request) {
       if (!(error instanceof LLMOutputError)) throw error
       // The reply was unusable (refusal, truncation, ...). Don't expand on a
       // guess, and say why in the rationale so it shows up in the history.
-      console.error("Analyze: unusable LLM output:", error.kind, error.message)
+      reportError("analyze", error, { level: "warning" })
       decision = {
         action: "proceed",
         rationale: `(Reasoning step produced no usable result: ${error.kind}. Proceeding to synthesis.)`,
@@ -113,8 +114,10 @@ export async function POST(req: Request) {
 
     return respond(decision)
   } catch (error) {
-    console.error("Analyze API error:", error)
+    reportError("analyze", error)
     const { status, body } = errorPayload(error)
     return NextResponse.json(body, { status })
   }
 }
+
+export const POST = traced("analyze", handlePost)

@@ -5,6 +5,7 @@ import { compoundResolver, stageResolver } from "@/lib/lookups"
 import { linkDrugsToProteins, uniqueProteins } from "@/lib/protein-match"
 import { errorPayload, toWarning, type FailureWarning } from "@/lib/retry"
 import type { ReviewDrug, DockingTarget, Ligand, Stage } from "@/lib/types"
+import { reportError, traced } from "@/lib/observability"
 
 export const maxDuration = 120
 
@@ -15,7 +16,7 @@ const MAX_DRUGS = 500
 // The real fan-out: one drug may list every protein (docs/upstream-rate-limits.md). Real peak: 147.
 const MAX_PAIRS = 1_000
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const user = await requireUser()
   if (user instanceof Response) return user
 
@@ -235,6 +236,7 @@ export async function POST(req: Request) {
             drugsWithoutProtein: links.drugsWithoutProtein,
           })
         } catch (err) {
+          reportError("structures", err)
           const message = err instanceof Error ? err.message : "Unknown error"
           await saveRunStep(user.userId, run.runId, { step: "structures", status: "failed", error: message, warnings })
           send({ type: "error", message })
@@ -259,3 +261,5 @@ export async function POST(req: Request) {
     })
   }
 }
+
+export const POST = traced("structures", handlePost, { llm: false })

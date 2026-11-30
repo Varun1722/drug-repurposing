@@ -18,6 +18,7 @@ import {
   type RunSummary,
   type StepStatus,
 } from "./db-schema"
+import { reportError, setRunContext } from "./observability"
 import { ExternalCallError, toWarning, type FailureWarning } from "./retry"
 import type { DockingResult } from "./types"
 
@@ -260,7 +261,7 @@ const runRefusal = (error: string, status: number) => Response.json({ error }, {
 
 /** The database could not be reached: a fixed message (its own text can name the host), the cause to the log. */
 export function storageUnavailable(error: unknown): Response {
-  console.error("[runs] database error:", error)
+  reportError("runs.database", error)
   return runRefusal("Run storage is unavailable.", 503)
 }
 
@@ -281,7 +282,10 @@ export async function claimRunCall(ownerId: string, runId: unknown): Promise<{ r
       .set({ calls: sql`${runs.calls} + 1` })
       .where(and(eq(runs.id, runId), eq(runs.ownerId, ownerId), sql`${runs.calls} < ${max}`))
       .returning({ id: runs.id })
-    if (claimed.length > 0) return { runId }
+    if (claimed.length > 0) {
+      setRunContext(ownerId, runId)
+      return { runId }
+    }
     if (await ownsRun(db, ownerId, runId)) {
       return runRefusal(`This run has used all ${max} of its calls. Start a new run.`, 429)
     }
@@ -300,7 +304,7 @@ class RunSaveError extends Error {}
  * our own refusals and the docking API's errors (already stripped of its address, see dock-jobs.ts).
  */
 function saveWarning(error: unknown): FailureWarning {
-  console.error("[runs] save failed:", error)
+  reportError("runs.save", error, { level: "warning" })
   if (error instanceof ExternalCallError) return toWarning(error)
   if (error instanceof RunSaveError) return { source: "database", kind: "refused", message: error.message }
   if (error instanceof DatabaseNotConfiguredError) {

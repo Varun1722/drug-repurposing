@@ -45,6 +45,23 @@ const routeFiles = readdirSync(apiDir, { recursive: true, encoding: "utf8" })
 const SIGNED_ROUTES = ["webhooks/clerk/route.ts"]
 const userRoutes = routeFiles.filter((f) => !SIGNED_ROUTES.includes(f))
 
+/**
+ * Where each HTTP handler's body starts. A handler is either `export async function POST(` or
+ * wrapped for tracing, `export const POST = traced("step", handlePost)`: then the body checked is
+ * that of `async function handlePost(`. match[1] is the method either way.
+ */
+function routeHandlers(source: string): RegExpMatchArray[] {
+  const handlers = [...source.matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)\(/g)]
+  for (const [, method, inner] of source.matchAll(/export const (GET|POST|PUT|PATCH|DELETE) = traced\("[^"]+", (\w+)/g)) {
+    const definitions = [...source.matchAll(new RegExp(`async function ${inner}\\(`, "g"))]
+    assert.equal(definitions.length, 1, `${method}: the function it wraps, ${inner}, is not defined exactly once`)
+    const definition = definitions[0]
+    definition[1] = method
+    handlers.push(definition)
+  }
+  return handlers
+}
+
 describe("API routes", () => {
   it("finds the routes (guards the list below against an empty glob)", () => {
     assert.ok(userRoutes.length >= 9, `found ${routeFiles.join(", ")}`)
@@ -54,7 +71,7 @@ describe("API routes", () => {
   for (const file of SIGNED_ROUTES) {
     it(`${file}: every handler verifies the signature before doing anything, and rejects an unsigned request`, async () => {
       const source = readFileSync(new URL(file, apiDir), "utf8")
-      const handlers = [...source.matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)\(/g)]
+      const handlers = routeHandlers(source)
       assert.ok(handlers.length > 0, "no handler found")
       for (const handler of handlers) {
         const start = handler.index! + handler[0].length
@@ -83,7 +100,7 @@ describe("API routes", () => {
   for (const file of userRoutes) {
     it(`${file}: every handler calls requireUser before doing anything`, () => {
       const source = readFileSync(new URL(file, apiDir), "utf8")
-      const handlers = [...source.matchAll(/export async function (GET|POST|PUT|PATCH|DELETE)\(/g)]
+      const handlers = routeHandlers(source)
       assert.ok(handlers.length > 0, "no handler found")
       for (const handler of handlers) {
         const start = handler.index!

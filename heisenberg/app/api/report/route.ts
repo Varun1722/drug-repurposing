@@ -6,6 +6,7 @@ import { promptVersions } from "@/lib/prompts"
 import { errorPayload, routeBudget } from "@/lib/retry"
 import { STAGE_LABELS, classifyCompound } from "@/lib/stage"
 import type { DockingResult, DockingTarget } from "@/lib/types"
+import { reportError, traced } from "@/lib/observability"
 
 export const maxDuration = 180
 
@@ -47,7 +48,7 @@ function toTitleCase(text: string): string {
   return text.replace(/\b\p{L}/gu, (letter) => letter.toUpperCase())
 }
 
-export async function POST(req: Request) {
+async function handlePost(req: Request) {
   const user = await requireUser()
   if (user instanceof Response) return user
 
@@ -151,8 +152,10 @@ export async function POST(req: Request) {
     })
     return NextResponse.json({ resultsMd, promptVersions: versions, ...(saved ? { warnings: [saved] } : {}) })
   } catch (error) {
-    console.error("Report API error:", error)
+    reportError("report", error)
     const { status, body } = errorPayload(error)
     return NextResponse.json(body, { status })
   }
 }
+
+export const POST = traced("report", handlePost)

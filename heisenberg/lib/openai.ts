@@ -16,6 +16,7 @@
 
 import { z } from "zod/v4"
 import { SCHEMAS } from "./llm-schemas"
+import { observe, observeGeneration, type GenerationResult } from "./observability"
 import { PromptError, renderPrompt, type PromptValue } from "./prompts"
 import { compactError, ExternalCallError, fetchWithRetry, type RetryPolicy } from "./retry"
 import { toStrictJsonSchema } from "./strict-schema"
@@ -46,56 +47,78 @@ const OPENAI_POLICY: RetryPolicy = {
   maxRetryAfterMs: 20_000,
 }
 
-async function postChatCompletion(
+const REASONING_EFFORT = "medium"
+
+/**
+ * One chat completion, traced as a Langfuse generation (model, messages,
+ * reply, token usage). `read` turns the reply into the caller's result; it
+ * runs inside the trace, so a reply it rejects shows up as a failed generation.
+ */
+async function postChatCompletion<T>(
   extra: Record<string, unknown>,
   systemPrompt: string,
   userPrompt: string,
-  options: OpenAICallOptions = {}
-): Promise<ChatChoice | undefined> {
+  options: OpenAICallOptions,
+  read: (choice: ChatChoice) => T,
+  metadata: Record<string, unknown> = {}
+): Promise<T> {
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) throw new Error("OPENAI_API_KEY not set")
 
-  // A chat completion has no side effects, so repeating it is safe.
-  const res = await fetchWithRetry(
-    OPENAI_API_URL,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || DEFAULT_MODEL,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        // No custom temperature — some models (e.g. gpt-5.6-terra) only
-        // support the default (1) and reject any other value.
-        // No max_completion_tokens: hidden reasoning counts toward it, and once the model spent all
-        // 8,000 tokens on reasoning and wrote no reply (finish_reason "length"). The route's time
-        // budget bounds a call instead. A model without reasoning rejects reasoning_effort (HTTP 400).
-        reasoning_effort: "medium",
-        ...extra,
-      }),
-    },
-    {
-      source: "openai",
-      policy: { ...OPENAI_POLICY, ...(options.maxTotalMs ? { maxTotalMs: options.maxTotalMs } : {}) },
+  const model = process.env.OPENAI_MODEL || DEFAULT_MODEL
+  const messages = [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt },
+  ]
+
+  return observeGeneration(
+    { model, input: messages, modelParameters: { reasoning_effort: REASONING_EFFORT }, metadata },
+    async (generation) => {
+      // A chat completion has no side effects, so repeating it is safe.
+      const res = await fetchWithRetry(
+        OPENAI_API_URL,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model,
+            messages,
+            // No custom temperature — some models (e.g. gpt-5.6-terra) only
+            // support the default (1) and reject any other value.
+            // No max_completion_tokens: hidden reasoning counts toward it, and once the model spent all
+            // 8,000 tokens on reasoning and wrote no reply (finish_reason "length"). The route's time
+            // budget bounds a call instead. A model without reasoning rejects reasoning_effort (HTTP 400).
+            reasoning_effort: REASONING_EFFORT,
+            ...extra,
+          }),
+        },
+        {
+          source: "openai",
+          policy: { ...OPENAI_POLICY, ...(options.maxTotalMs ? { maxTotalMs: options.maxTotalMs } : {}) },
+        }
+      )
+
+      let data: { choices?: ChatChoice[]; usage?: GenerationResult["usage"] }
+      try {
+        data = await res.json()
+      } catch {
+        throw new ExternalCallError("openai", "bad_response", "openai: response was not valid JSON")
+      }
+      const choice = data.choices?.[0]
+      if (!choice) {
+        throw new ExternalCallError("openai", "bad_response", "openai: response had no choices[0]")
+      }
+      generation.record({
+        output: choice.message?.content ?? choice.message?.refusal ?? null,
+        usage: data.usage,
+        finishReason: choice.finish_reason,
+      })
+      return read(choice)
     }
   )
-
-  let data: { choices?: ChatChoice[] }
-  try {
-    data = await res.json()
-  } catch {
-    throw new ExternalCallError("openai", "bad_response", "openai: response was not valid JSON")
-  }
-  const choice = data.choices?.[0]
-  if (!choice) {
-    throw new ExternalCallError("openai", "bad_response", "openai: response had no choices[0]")
-  }
-  return choice
 }
 
 export async function queryOpenAI(
@@ -103,8 +126,7 @@ export async function queryOpenAI(
   userPrompt: string,
   options: OpenAICallOptions = {}
 ): Promise<string> {
-  const choice = await postChatCompletion({}, systemPrompt, userPrompt, options)
-  return choice?.message?.content ?? ""
+  return postChatCompletion({}, systemPrompt, userPrompt, options, (choice) => choice.message?.content ?? "")
 }
 
 export type LLMOutputErrorKind =
@@ -179,7 +201,7 @@ export async function queryOpenAIStructured<T extends z.ZodType>(
   for (let attempt = 1; ; attempt++) {
     try {
       const remaining = Math.max(1, deadline - Date.now())
-      return await structuredOnce(systemPrompt, prompt, schema, name, { maxTotalMs: remaining })
+      return await structuredOnce(systemPrompt, prompt, schema, name, { maxTotalMs: remaining }, attempt)
     } catch (error) {
       if (!(error instanceof LLMOutputError)) throw error
       error.attempts = attempt
@@ -197,9 +219,10 @@ async function structuredOnce<T extends z.ZodType>(
   userPrompt: string,
   schema: T,
   name: string,
-  options: OpenAICallOptions
+  options: OpenAICallOptions,
+  attempt: number
 ): Promise<z.infer<T>> {
-  const choice = await postChatCompletion(
+  return postChatCompletion(
     {
       response_format: {
         type: "json_schema",
@@ -208,9 +231,14 @@ async function structuredOnce<T extends z.ZodType>(
     },
     systemPrompt,
     userPrompt,
-    options
+    options,
+    (choice) => readStructured(choice, schema),
+    { schema: name, attempt }
   )
+}
 
+/** The reply as a validated `schema` value, or LLMOutputError saying why it is unusable. */
+function readStructured<T extends z.ZodType>(choice: ChatChoice, schema: T): z.infer<T> {
   const message = choice?.message
   if (message?.refusal) {
     throw new LLMOutputError("refusal", `Model refused: ${message.refusal}`)
@@ -257,7 +285,18 @@ export async function queryPrompt(
       `${id} declares output.schema '${prompt.outputSchema}'; call queryPromptStructured instead`
     )
   }
-  return queryOpenAI(prompt.system, prompt.user, options)
+  return observePrompt(prompt, () => queryOpenAI(prompt.system, prompt.user, options))
+}
+
+/**
+ * A span per prompt file, so a trace reads as "which prompts ran", with the
+ * prompt's content hash to tie a reply to the exact prompt text (the reply
+ * itself is on the generation inside it).
+ */
+function observePrompt<T>(prompt: { id: string; hash: string }, fn: () => Promise<T>): Promise<T> {
+  return observe(prompt.id, { metadata: { promptId: prompt.id, promptHash: prompt.hash } }, fn, {
+    describe: () => undefined,
+  })
 }
 
 /**
@@ -281,5 +320,7 @@ export async function queryPromptStructured<T extends z.ZodType>(
         `but was called with a different schema`
     )
   }
-  return queryOpenAIStructured(prompt.system, prompt.user, schema, prompt.outputSchema!, options)
+  return observePrompt(prompt, () =>
+    queryOpenAIStructured(prompt.system, prompt.user, schema, prompt.outputSchema!, options)
+  )
 }
