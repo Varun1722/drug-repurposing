@@ -18,8 +18,8 @@ import { dockMetricsByDrug } from "./run-conversation";
 /**
  * One live research run, driven from the browser: the literature review, the structure lookup,
  * docking rounds, the reasoning step with its expansion approval, the report and follow-up
- * questions. The same steps and API calls as the original page (app/legacy/page.tsx), moved out of
- * React so they can be tested against a fake network and survive navigating between pages.
+ * questions. Kept out of React so it can be tested against a fake network and survive navigating
+ * between pages.
  *
  * The UI reads `getSnapshot()` (a new object on every change) and calls the action methods. The
  * results panel and the thread are both drawn from the snapshot, so they cannot disagree.

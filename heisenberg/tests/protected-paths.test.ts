@@ -9,7 +9,7 @@ import { isProtectedPath } from "../lib/protected-paths"
 
 describe("isProtectedPath", () => {
   it("protects the app pages and anything below them", () => {
-    for (const p of ["/chat", "/chat/abc", "/shared-chats", "/research-center", "/binder-runs", "/papers", "/legacy", "/results-preview"]) {
+    for (const p of ["/chat", "/chat/abc", "/shared-chats", "/research-center", "/binder-runs", "/papers"]) {
       assert.equal(isProtectedPath(p), true, p)
     }
   })
@@ -22,12 +22,10 @@ describe("isProtectedPath", () => {
 
   it("does not match a path that only starts with a protected name", () => {
     assert.equal(isProtectedPath("/chatter"), false)
-    assert.equal(isProtectedPath("/legacy-notes"), false)
   })
 
   it("leaves static files open, even under a protected name", () => {
     assert.equal(isProtectedPath("/chat/2FHA.pdb"), false)
-    assert.equal(isProtectedPath("/legacy/logo.svg"), false)
   })
 
   it("leaves API routes to their own check", () => {
@@ -48,6 +46,4 @@ describe("every page of the logged-in app is protected", () => {
   for (const page of pages) {
     it(`/${page}`, () => assert.equal(isProtectedPath(`/${page}`), true))
   }
-
-  it("/legacy", () => assert.equal(isProtectedPath("/legacy"), true))
 })

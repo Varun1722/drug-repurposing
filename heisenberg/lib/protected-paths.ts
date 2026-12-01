@@ -10,10 +10,6 @@ const PROTECTED_PAGES = [
   "/research-center",
   "/binder-runs",
   "/papers",
-  // Review page for the results panel; remove with it.
-  "/results-preview",
-  // The original three-column app, until the new UI replaces it.
-  "/legacy",
 ]
 
 /**

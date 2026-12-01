@@ -174,7 +174,7 @@ function finalize(m: Message): Message {
 export function hydrateFromStorage() {
   if (typeof window === "undefined") return;
   if (state.loaded) {
-    // Back in the app after a while (e.g. from /legacy): pick up runs made in the meantime.
+    // Back in the app after a while (e.g. from another tab): pick up runs made in the meantime.
     if (state.runsLoaded && Date.now() - lastRunsFetch > RUNS_REFRESH_MS) void loadRuns();
     return;
   }

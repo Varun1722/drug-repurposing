@@ -2,6 +2,8 @@
 
 30 November 2026 · No code changed · Written from a read of `heisenberg/` at `develop` (d50dd4b) and `~/Desktop/Experiments/ui-design/clone`
 
+> **Update 2026-12-01:** the old single-page UI (`/legacy`) and the `/results-preview` review page were removed, with their components. Sections 10 to 15 describe them as they were when written.
+
 **Governing constraint (your instruction):** nothing from the `ui-design` folder is dropped or deleted. The design is the specification. The backend grows to meet it. Where the backend has nothing to offer a screen, that is a question for you, not a licence to cut the screen.
 
 This is a proposal. Section 7 lists what I need from you before any of it starts.
