@@ -2,7 +2,7 @@
 slice: 007-evidence-records
 status: pending
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 007. Add typed evidence and run records
@@ -11,23 +11,29 @@ updated: 2026-12-01
 
 Give runs a place to keep their evidence, so nothing is lost to truncation or reformatting.
 
-## Readiness Notes
+## Planned pull requests
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S1a). Not yet grilled; the contract is written when this slice is prepared.
+Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
 
-- Milestone: B (v1 extended: the rest of the disease-first workflow, tested)
-- Depends on: 006
-- Relative size: medium
+### 007a
 
-Draft scope:
+**Save one reproducible candidate.** Requires 006.
 
-- Postgres tables and TypeScript types for `RunManifest`, `EvidenceRecord`, `ClaimRecord`, `StageResult` and `DecisionRecord` (house-md-v2-plan.md section 5.1).
-- Additive drizzle migration. Raw data and normalized data stored separately.
+Store a minimal run manifest and a candidate snapshot for one recorded development case using an additive Postgres migration. Reuse the same example in 007–009.
 
-Draft done-when:
+**Review and test.** Round-trip the record in PGlite. A missing manifest reference fails and older saved runs still open.
 
-- Records round-trip in the PGlite test setup.
-- A claim cannot be saved without an evidence id or an `unverified` label.
+### 007b
+
+**Trace one claim to evidence.** Requires 007a.
+
+Attach one recorded public observation, raw artifact reference and normalized evidence to the example candidate. Give the claim a source pointer or an explicit unverified state.
+
+**Review and test.** Follow the claim to its original field or passage. A dangling reference fails validation. Add stage and decision record fields in the later PR that first writes them.
+
+## Design reference
+
+Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S1a).
 
 ## Implementation Notes
 

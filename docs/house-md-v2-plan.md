@@ -234,7 +234,7 @@ Run old and new paths on the same frozen cases and budgets for at least one full
 
 ## 7. Delivery plan and acceptance artifacts
 
-Estimates below are relative size and dependencies, not calendar commitments. A slice is complete when its artifacts and checks are reviewable. All scientific data acquisition remains public and within source terms.
+The S-numbers below identify design scope. Follow the [rolling-wave PR delivery order](rolling-wave/heisenberg/project.md#delivery-order) to implement it. Original v1 has two evaluation gates, followed by target-first v2 (S6) and its evaluation. Drug-first (S5) and additional biological evidence (S7) are optional after that decision. Estimates below are relative sizes and design dependencies. A slice is complete when its artifacts and checks are reviewable. All scientific data acquisition remains public and within source terms.
 
 | Slice | User outcome and changes | Acceptance artifact | Dependency / size |
 |---|---|---|---|

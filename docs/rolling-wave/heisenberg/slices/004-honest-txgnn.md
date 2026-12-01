@@ -2,7 +2,7 @@
 slice: 004-honest-txgnn
 status: pending
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 004. Validate the TxGNN checkpoint and flag low-confidence rankings
@@ -11,27 +11,29 @@ updated: 2026-12-01
 
 Settle what the TxGNN model actually is, what it may have seen in training, and where it can and cannot be trusted.
 
-## Readiness Notes
+## Planned pull requests
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S2b). Not yet grilled; the contract is written when this slice is prepared.
+Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
 
-- Milestone: A (v1 candidate generation, tested)
-- Depends on: 003
-- Relative size: medium
+### 004a
 
-Draft scope:
+**Identify the TxGNN checkpoint.** Requires 003a.
 
-- Validate the checkpoint config and settle seed and split (the smoke script defaults to `complex_disease` seed 42; the spec describes `full_graph` seed 1; slice 002 records this as open).
-- Record the checkpoint's training cutoff and overlap with the test data. Label contamination risk. A scorer whose provenance cannot be established stays an exploratory source and is excluded from any comparison that claims clean temporal generalization.
-- Restrict to the curated drug list by default, with the raw view still available.
-- Add `n_known_indications`, `borrow_weight` and a low-confidence flag.
-- Compare models on the common eligible universe and on full native coverage, and report what mapping and filtering removed.
+Record graph, split, seed evidence, weights hash and model version. Reconcile the smoke-script defaults with the checkpoint evidence. Record uncertainty and eligibility for historical evaluation.
 
-Draft done-when:
+**Review and test.** A conflicting configuration is flagged. An unverifiable model remains exploratory and can be excluded from a clean temporal comparison.
 
-- A checkpoint manifest with hashes.
-- A contamination label for each scorer.
-- Candidate tables that show what was dropped and why.
+### 004b
+
+**Explain TxGNN coverage.** Requires 004a.
+
+Use one frozen development score table to apply curated-drug eligibility and report merged nodes, native and shared coverage, known indication count and borrowing weight.
+
+**Review and test.** Inspect a covered and a zero-edge disease. Every omitted row has a reason and missing scores remain null. Show why a merged-node prediction cannot identify a subtype.
+
+## Design reference
+
+Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S2b).
 
 ## Implementation Notes
 

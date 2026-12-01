@@ -2,7 +2,7 @@
 slice: 013-whole-workflow-evaluation
 status: pending
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 013. Evaluate the full disease-first workflow and decide whether v1 earns promotion
@@ -11,24 +11,29 @@ updated: 2026-12-01
 
 Answer the second v1 test: can a researcher inspect the shortlist, trace its evidence and see its limits, and does the full path beat the candidate table alone?
 
-## Readiness Notes
+## Planned pull requests
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S4 (full path)). Not yet grilled; the contract is written when this slice is prepared.
+Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
 
-- Milestone: B (v1 extended: the rest of the disease-first workflow, tested)
-- Depends on: 005, 006, 012
-- Relative size: medium
+### 013a
 
-Draft scope:
+**Audit the complete v1 dossier.** Requires 011b, 012b, 006.
 
-- Run the full path and the candidate table alone on the same frozen cases and budgets for at least one full cycle. Keep the simpler path if the added complexity shows no measured value.
-- Independent review of a stratified public-record set for evidence extraction (negation, combinations, ambiguous entities, adverse outcomes, withdrawn products, assay units), with the acceptable error threshold set before evaluation. Until independent annotations exist, claim only structural traceability and automated integrity.
-- Fault injection: interrupt at each stage, fail each source, cancel, and hit the budget. Missingness and completed jobs must survive.
+Lock a separate public-record review set, adjudication rubric, error threshold and budget before reading evaluation outputs. Compare dossier and candidate table on the same cases for decisions supported by source evidence.
 
-Draft done-when:
+**Review and test.** Measure whether reviewers detect unsupported claims, contradictions and exposure gaps, and record denominator and errors. Without independent annotations report only the checks actually completed.
 
-- A reproducible evaluation package.
-- A written decision: promote, retain or reject.
+### 013b
+
+**Decide whether disease-first is ready.** Requires 013a.
+
+Exercise the full run under interruptions, source failure, cancellation and budget exhaustion. Combine those results with the independent audit in the gate B decision.
+
+**Review and test.** Replay the fault cases. Missingness and completed jobs survive. Record promote, retain or reject and the rationale before beginning milestone C.
+
+## Design reference
+
+Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S4 (full path)).
 
 ## Implementation Notes
 

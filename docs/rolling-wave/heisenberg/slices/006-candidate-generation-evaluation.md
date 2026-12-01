@@ -2,7 +2,7 @@
 slice: 006-candidate-generation-evaluation
 status: pending
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 006. Evaluate candidate generation against simpler methods and choose the default models
@@ -11,24 +11,21 @@ updated: 2026-12-01
 
 Answer the first v1 test: does candidate generation add useful information beyond simpler methods?
 
-## Readiness Notes
+## Planned pull requests
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S4 (T7, candidate generation)). Not yet grilled; the contract is written when this slice is prepared.
+Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
 
-- Milestone: A (v1 candidate generation, tested)
-- Depends on: 005
-- Relative size: medium
+### 006
 
-Draft scope:
+**Decide which candidate method to use.** Requires 005b, 002c, 002d.
 
-- T7 for candidate generation: MATRIX raw, MATRIX transformed, TxGNN on the eligible universe and optional reciprocal-rank fusion, against the random, popularity and similar-disease baselines, on the frozen benchmark (W2 for both models, W1 for TxGNN alone).
-- Per-disease Recall@10/50/100 and MRR with paired bootstrap intervals at the split's grouping unit, stratified by data density, rare versus common and drug popularity. Small strata are described, not tested.
-- The mapping audit result and an error analysis.
+Run the locked comparison on eligible W2 and W1 cohorts. Compare MATRIX raw/transformed, eligible TxGNN and prespecified fusion against baselines. Report coverage, Recall@10/50/100, MRR and intervals by split group.
 
-Draft done-when:
+**Review and test.** Record the gate A decision with error analysis and density, rarity and popularity strata. Show the paired Recall@50 difference and interval. Retain a baseline or record insufficient evidence when warranted.
 
-- A reproducible evaluation package.
-- A written decision: which model combination becomes the default, or that none beats the baselines. Provisional rule: a positive lower bound on the Recall@50 improvement over the locked baseline; with too little data, report the uncertainty and make no superiority claim.
+## Design reference
+
+Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S4 (T7, candidate generation)).
 
 ## Implementation Notes
 

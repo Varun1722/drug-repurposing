@@ -2,7 +2,7 @@
 slice: 012-exposure-and-safety
 status: pending
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 012. Show approval, exposure and safety status for each candidate
@@ -11,25 +11,29 @@ updated: 2026-12-01
 
 Say what is known about whether the drug reaches the disease at a useful dose and what it is known to do to patients.
 
-## Readiness Notes
+## Planned pull requests
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan section 4.5). Not yet grilled; the contract is written when this slice is prepared.
+Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
 
-- Milestone: B (v1 extended: the rest of the disease-first workflow, tested)
-- Depends on: 010
-- Relative size: medium to large
+### 012a
 
-Draft scope:
+**Verify indication and label risks.** Requires 010c.
 
-- Observed human pharmacokinetics and labels before any predicted ADMET. Match route, formulation, active moiety and population.
-- Separate states for observed hazard, predicted alert, lack of evidence and a contraindication in a particular context.
-- Approval and withdrawal by jurisdiction and date. The default shortlist excludes ineligible or withdrawn products by policy but keeps the evidence and the reason.
-- An exposure-versus-potency comparison only where the quantities are compatible and the inputs shown; otherwise mark exposure unresolved. Predicted ADMET fills a named gap only, with endpoint, units, provenance, applicability and uncertainty.
+Own label retrieval here. Reuse the ChEMBL stage adapter and consult jurisdiction-specific approval evidence. Record form, jurisdiction, date, withdrawal and context-specific contraindications.
 
-Draft done-when:
+**Review and test.** Inspect a withdrawal or conflicting market status. A label with no verified approval record leaves approval unresolved. Preserve each policy exclusion and reason.
 
-- Each shortlisted candidate shows approval status by jurisdiction and date, label contraindications, and exposure either compared with justified inputs or marked unresolved.
-- Exclusions keep their reason.
+### 012b
+
+**Compare exposure with measured activity.** Requires 012a.
+
+Use public human PK and assay data for a named formulation, route and active moiety. Preserve units, free or total concentration, tissue, and exposure assumptions. Modelled ADMET may fill a named gap only with its domain and uncertainty recorded.
+
+**Review and test.** Inspect one compatible comparison and one mismatched or missing measurement. The latter yields unresolved and a predicted alert is distinguishable from an observed hazard.
+
+## Design reference
+
+Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan section 4.5).
 
 ## Implementation Notes
 
