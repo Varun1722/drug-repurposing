@@ -1,3 +1,4 @@
+import type { Drug } from "@/lib/display-types";
 import type { RunStatus, RunSummary } from "@/lib/db-schema";
 import { MAX_DOCKING_ROUND } from "@/lib/rounds";
 import { runToView, type SavedRun } from "@/lib/run-view";
@@ -146,27 +147,36 @@ const SAVED_LABEL: Record<RunStatus, string> = {
   running: "Saved run (not finished)",
 };
 
-/**
- * Read-only results panel props for a saved run. A drug's pose score and affinity come from its
- * best docking result (the table shows one row per drug name).
- */
-export function savedRunToPanelProps(saved: SavedRun): ResultsPanelProps {
-  const view = runToView(saved);
-  const best = new Map<string, { poseScore: number; affinity: number | null }>();
-  for (const r of saved.dockingResults) {
-    const key = r.drug.toLowerCase();
+/** A drug's docking numbers come from its best result: the table has one row per drug name. */
+export function dockMetricsByDrug(
+  drugs: readonly Drug[],
+  results: readonly { name: string; poseScore: number; affinity: number | null }[],
+): { metrics: Record<string, DockMetrics>; statuses: Record<string, DockStatus> } {
+  const best = new Map<string, DockMetrics>();
+  for (const r of results) {
+    const key = r.name.toLowerCase();
     const cur = best.get(key);
-    if (!cur || r.confidence > cur.poseScore) best.set(key, { poseScore: r.confidence, affinity: r.affinity });
+    if (!cur || r.poseScore > cur.poseScore) best.set(key, { poseScore: r.poseScore, affinity: r.affinity });
   }
   const metrics: Record<string, DockMetrics> = {};
-  const dockStatuses: Record<string, DockStatus> = {};
-  for (const d of view.drugs) {
+  const statuses: Record<string, DockStatus> = {};
+  for (const d of drugs) {
     const m = best.get(d.name.toLowerCase());
     if (m) {
       metrics[d.id] = m;
-      dockStatuses[d.id] = "complete";
+      statuses[d.id] = "complete";
     }
   }
+  return { metrics, statuses };
+}
+
+/** Read-only results panel props for a saved run. */
+export function savedRunToPanelProps(saved: SavedRun): ResultsPanelProps {
+  const view = runToView(saved);
+  const { metrics, statuses: dockStatuses } = dockMetricsByDrug(
+    view.drugs,
+    saved.dockingResults.map((r) => ({ name: r.drug, poseScore: r.confidence, affinity: r.affinity })),
+  );
   return {
     phase: view.dockingResults.length > 0 ? "complete" : "ready",
     round: view.round,

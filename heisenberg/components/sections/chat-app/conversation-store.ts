@@ -243,6 +243,20 @@ export async function loadRuns(): Promise<void> {
   }
 }
 
+/** Put a run that was just started in this tab at the top of the list. Its thread is live (run-sessions.ts), so nothing is fetched for it. */
+export function addRunConversation(item: { id: string; disease: string }) {
+  const now = Date.now();
+  const conversation: Conversation = {
+    id: item.id,
+    title: item.disease,
+    createdAt: now,
+    favorite: false,
+    messages: [],
+    run: { status: "running", stage: null, summary: {}, updatedAt: now, loaded: true },
+  };
+  setState({ ...state, order: [item.id, ...state.order.filter((o) => o !== item.id)], byId: { ...state.byId, [item.id]: conversation } });
+}
+
 const opening = new Set<string>();
 
 /** Fetch one saved run in full and build its thread and results panel. `retry` clears an earlier error. */

@@ -16,6 +16,7 @@ import { MessageThread } from "./MessageThread";
 import { ResearchView } from "./ResearchView";
 import { ResultsPanel } from "./results";
 import { savedRunToPanelProps } from "./run-conversation";
+import { sessionToPanelProps, useRunSession } from "./run-sessions";
 import { TargetPanel } from "./target/TargetPanel";
 
 /** Distance from the bottom (px) that still counts as "at the bottom". */
@@ -32,6 +33,9 @@ export function ConversationView({ id }: { id: string }) {
   const router = useRouter();
   const store = useConversationStore();
   const conversation = store.byId[id];
+  // A run started in this tab is live: its thread and panel come from its session, not from the store or the server.
+  const live = useRunSession(id);
+  const thread = conversation && live ? { ...conversation, messages: live.state.messages } : conversation;
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [atBottom, setAtBottom] = useState(true);
@@ -64,10 +68,10 @@ export function ConversationView({ id }: { id: string }) {
   }, []);
 
   // Follow growth (new messages, streamed text, trace steps) while stuck to the bottom.
-  const last = conversation?.messages[conversation.messages.length - 1];
-  const signature = conversation
+  const last = thread?.messages[thread.messages.length - 1];
+  const signature = thread
     ? [
-        conversation.messages.length,
+        thread.messages.length,
         last?.role === "assistant" ? last.text.length : 0,
         last?.role === "assistant" ? last.trace.length : 0,
         last?.role === "assistant" ? last.phase : "",
@@ -78,7 +82,7 @@ export function ConversationView({ id }: { id: string }) {
   }, [signature, scrollToBottom]);
 
   // A message the user just sent always scrolls into view.
-  const lastUserId = [...(conversation?.messages ?? [])].reverse().find((m) => m.role === "user")?.id;
+  const lastUserId = [...(thread?.messages ?? [])].reverse().find((m) => m.role === "user")?.id;
   useEffect(() => {
     stick.current = true;
     scrollToBottom(true);
@@ -114,7 +118,7 @@ export function ConversationView({ id }: { id: string }) {
               )}
             </div>
           ) : (
-            <MessageThread conversation={conversation} />
+            <MessageThread conversation={thread ?? conversation} />
           )}
         </div>
         {!atBottom && (
@@ -134,19 +138,29 @@ export function ConversationView({ id }: { id: string }) {
 
       <div className="px-4 py-4 sm:px-6">
         <div className="mx-auto max-w-3xl">
-          {run ? (
+          {run && !live ? (
             <p className="text-center text-muted-foreground text-xs">Follow-up questions on saved runs arrive with the live pipeline.</p>
           ) : (
             <Composer
               variant="conversation"
-              busy={isBusy(conversation)}
-              onSend={(text, mode) => sendMessage(conversation.id, text, mode)}
+              busy={live ? live.state.asking || live.state.phase === "loading" : isBusy(conversation)}
+              onSend={(text, mode) => (live ? void live.session.ask(text) : sendMessage(conversation.id, text, mode))}
             />
           )}
         </div>
       </div>
     </>
   );
+
+  // A live run gets its results panel beside the thread, with the pipeline's actions.
+  if (live) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>
+        <ResultsPanel {...sessionToPanelProps(live.session, live.state, { onViewReport: () => scrollToBottom(true) })} />
+      </div>
+    );
+  }
 
   // A saved run gets its results panel beside the thread, read-only.
   if (run?.saved) {

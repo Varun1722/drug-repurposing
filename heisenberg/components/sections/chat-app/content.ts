@@ -159,6 +159,7 @@ export const CHAT_APP = {
       { label: "Fast", icon: "IconBubble2" },
       { label: "Deep Research", icon: "IconSparklesTwo" },
       { label: "Scientific Report", icon: "IconFileText" },
+      { label: "Drug Repurposing", icon: "IconLab" },
     ] as const satisfies readonly ChatMenuItem[],
     defaultMode: "Fast",
     databases: { label: "Biomedical databases", icon: "IconServer" },
@@ -183,6 +184,14 @@ export const CHAT_APP = {
       placeholder: "Describe your research goals in detail...",
       helper:
         "Searches the literature and creates a cited research document. Ask follow-up questions to refine it.",
+      pills: false,
+    },
+    // The real pipeline (not a mock): see run-session.ts.
+    "Drug Repurposing": {
+      icon: "IconLab",
+      placeholder: "Enter a disease or condition, e.g. systemic lupus erythematosus…",
+      helper:
+        "Reviews the literature, finds protein targets and candidate drugs, and docks them. You choose the drugs and approve each expansion.",
       pills: false,
     },
     "Scientific Report": {

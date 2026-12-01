@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Composer } from "./Composer";
 import { CHAT_APP } from "./content";
 import { createConversation, createMdConversation, createTargetConversation } from "./conversation-store";
+import { startDiseaseRun } from "./run-sessions";
 import { CentralIcon } from "./icons";
 import { NotificationsPopover } from "./NotificationsPopover";
 import { PlanningFlow } from "./PlanningFlow";
@@ -14,7 +15,9 @@ import { cancelPlanning, startPlanning, usePlanning } from "./research-store";
 /**
  * `/chat` — the empty "new chat" state (heading, composer, tool chips, bell).
  * Sending creates a mock conversation and opens `/chat/[id]`, where the reply
- * streams in; the source does a full page load to the same URL.
+ * streams in; the source does a full page load to the same URL. The exception
+ * is the Drug Repurposing mode: it creates a real saved run and starts the
+ * pipeline (run-sessions.ts).
  *
  * Scientific Report is different (docs/specs/chat-research-flow.spec.md): Send
  * stays on `/chat`, locks the composer under a toast while the query is
@@ -24,6 +27,9 @@ import { cancelPlanning, startPlanning, usePlanning } from "./research-store";
 export function NewChat() {
   const router = useRouter();
   const planning = usePlanning();
+  // A real run is being created (the Drug Repurposing mode); an error from that stays under the composer.
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
 
   // Leaving `/chat` abandons a plan that was never accepted.
   useEffect(() => cancelPlanning, []);
@@ -57,8 +63,18 @@ export function NewChat() {
             <div className="w-full max-w-3xl">
               <div className="flex flex-col">
                 <Composer
-                  pending={planning?.phase === "analyzing"}
+                  pending={planning?.phase === "analyzing" || starting}
                   onSend={(text, mode, research, tool) => {
+                    // The one real mode: it creates a saved run and opens it while the pipeline starts.
+                    if (mode === "Drug Repurposing") {
+                      setStartError(null);
+                      setStarting(true);
+                      startDiseaseRun(text)
+                        .then((id) => router.push(`/chat/${id}`))
+                        .catch((error) => setStartError(error instanceof Error ? error.message : "The run could not start."))
+                        .finally(() => setStarting(false));
+                      return "keep";
+                    }
                     if (mode === "Scientific Report") {
                       startPlanning(text, research.depth, research.autonomy);
                       return "keep";
@@ -75,6 +91,11 @@ export function NewChat() {
                     router.push(`/chat/${id}`);
                   }}
                 />
+                {startError && (
+                  <p role="alert" className="mt-3 text-center text-destructive text-sm">
+                    {startError}
+                  </p>
+                )}
               </div>
             </div>
           </div>
