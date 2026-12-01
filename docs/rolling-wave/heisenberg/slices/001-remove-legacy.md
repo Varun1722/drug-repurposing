@@ -52,7 +52,7 @@ Take out code nothing live uses, so later slices start from a repo that matches 
 ### Scope Boundaries
 
 - Included: `legacy/python-pipeline/`; `app/legacy` and the seven components only it used (`app-header`, `research-panel`, `data-panel`, `drug-detail-panel`, `report-panel`, `runs-panel`, `molecule-viewer`); the `/results-preview` route, example data and demo hook; the `dock` endpoint in `services/docking/gnina_worker.py`; matching entries in `lib/protected-paths.ts` and its test; docs and comments that referenced them.
-- Excluded: the docking code and structure routes (kept for target-first, slice 011); any change to the new chat's behaviour.
+- Excluded: the docking code and structure routes (kept for target-first, slice 014); any change to the new chat's behaviour.
 
 ### Risks
 
@@ -61,13 +61,14 @@ Take out code nothing live uses, so later slices start from a repo that matches 
 
 ### User-Facing Decisions
 
-- The drug detail view has no screen in the new design and is removed until slice 009 rebuilds it. Decided 2026-12-01.
-- No unattended CLI run until the durable workflow in slice 004 exists. Decided 2026-12-01.
+- The drug detail view has no screen in the new design and is removed until slice 010 rebuilds it. Decided 2026-12-01.
+- No unattended CLI run until the durable workflow in slice 008 exists. Decided 2026-12-01.
 
 ## Readiness Notes
 
 - Deletion list proposed with evidence for each item and approved by the user on 2026-12-01.
 - Slice numbering follows delivery order; plan id S-numbers are kept in each slice's notes.
+- Milestone: A (v1 candidate generation). Cross-references to other slices were renumbered on 2026-12-01 when the roadmap was regrouped into milestones.
 
 ## Implementation Notes
 
@@ -88,7 +89,7 @@ Take out code nothing live uses, so later slices start from a repo that matches 
 
 ## Completion Learnings
 
-- **Git history is now the reference for removed behaviour.** Roadmap items for SMILES canonicalization, CIF-to-PDB and PubMed XML parsing cite commit `f60f892`. Slices 009 and 011 should read the old code and its tests from there, not rewrite from memory.
+- **Git history is now the reference for removed behaviour.** Roadmap items for SMILES canonicalization, CIF-to-PDB and PubMed XML parsing cite commit `f60f892`. Slices 010 and 014 should read the old code and its tests from there, not rewrite from memory.
 - **Docking scores are still named `confidenceScore` in code.** The worker's job events and the `api/analyze`, `api/report`, `api/expand` and `api/chat` routes all use that field name, so fixing only the user-facing wording would leave the misleading name in the data. This widens slice 002.
 - **The worker's job events do not say which binding-site tier was used.** The old README implied they did. Slice 002's "log the actual docking parameters" should include the box method.
 - **The removed `dock` endpoint is still reachable on Modal** until the worker is redeployed. It is the only open item from this slice.

@@ -1,11 +1,11 @@
 ---
-slice: 009-first-evidence-dossier
+slice: 010-evidence-and-counter-evidence-dossier
 status: pending
 created: 2026-12-01
 updated: 2026-12-01
 ---
 
-# 009. Show evidence and counter-evidence for the top candidates, without docking
+# 010. Show evidence and counter-evidence for the top candidates, without docking
 
 ## Purpose
 
@@ -15,15 +15,16 @@ Let a researcher inspect why each candidate might work, what argues against it, 
 
 Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S3). Not yet grilled; the contract is written when this slice is prepared.
 
-- Depends on: 005, 008
+- Milestone: B (v1 extended: the rest of the disease-first workflow, tested)
+- Depends on: 009
 - Relative size: large
 
 Draft scope:
 
 - Top 10 dossiers for one disease, built from structured sources: ChEMBL (exists), Open Targets, ClinicalTrials.gov, openFDA, PubMed with a real XML parser instead of regexes, and Exa for gaps.
-- A counter-evidence pass for every candidate; typed missing states (`not_found`, `not_queried`, `unavailable`, `ambiguous`, `unsupported`); cited prose limited to retrieved evidence.
+- A counter-evidence pass for every candidate, with the actual reason for any stopped trial; typed missing states (`not_found`, `not_queried`, `unavailable`, `ambiguous`, `unsupported`); cited prose limited to retrieved evidence.
 - The results panel shows the dossier. The drug detail view removed in 001 is rebuilt here with named scores.
-- LLM candidate suggestions become a separately labelled exploratory channel. Docking stops being the default path but stays in the code for 011.
+- LLM candidate suggestions become a separately labelled exploratory channel. Docking stops being the default path but stays in the code for 014.
 
 Draft done-when:
 
