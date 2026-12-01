@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, Geist, Red_Hat_Mono, Space_Grotesk } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
+import { AFTER_SIGN_IN_URL, SIGN_IN_URL } from "@/lib/auth-urls";
 import "./globals.css";
 
 // Matches the source's own --bios-font-sans stack.
@@ -38,7 +39,13 @@ export const metadata: Metadata = {
 // The design's root layout, wrapped in ClerkProvider (the backend's auth).
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <ClerkProvider>
+    <ClerkProvider
+      appearance={{ cssLayerName: "clerk" }}
+      signInUrl={SIGN_IN_URL}
+      signUpUrl={SIGN_IN_URL}
+      signInFallbackRedirectUrl={AFTER_SIGN_IN_URL}
+      signUpFallbackRedirectUrl={AFTER_SIGN_IN_URL}
+    >
       <html
         lang="en"
         className={`${geistSans.variable} ${redHatMono.variable} ${spaceGrotesk.variable} ${fraunces.variable} h-full antialiased`}

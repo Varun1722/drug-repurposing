@@ -157,3 +157,11 @@ The right-hand panel for the old middle column's behaviour, drafted in the desig
 - **States covered:** reviewing literature, ready to dock, docking a round, reviewing results, needs approval, searching compounds, round complete, saved run (read-only), warnings and empty.
 - **Choices made:** the old positional "confidence" bars are gone; drugs show the real GNINA pose score (0 to 1) and Vina affinity (kcal/mol) with their proper names; selection is locked while a round runs; "Search similar" is hidden on the last round.
 - **Not built:** the drug detail view (clicking a docked row only logs an action in the preview), and any wiring to `/api/*`.
+
+## 13. Slice 2 status: sign-in (uncommitted until reviewed)
+
+- **Protected pages:** every page of the design's app (`/chat`, `/chat/*`, `/shared-chats`, `/research-center`, `/binder-runs`, `/papers`), `/results-preview` and `/legacy`. The list is `lib/protected-paths.ts`; a test fails if a page is added under `app/(chat-app)/` without being protected. Static files such as the login page's `/chat/2FHA.pdb` stay public. API routes keep their own `requireUser()` check.
+- **Login:** `/login` keeps the design's layout, heading and molecule, with Clerk's sign-in box (Google and GitHub) restyled to match in place of the inert buttons and email form. Hash routing, so it stays one page.
+- **After sign-in:** people land on `/chat`; a signed-in visitor opening `/login` is sent to `/chat`. The sign-in and landing URLs are set in code (`lib/auth-urls.ts`, `ClerkProvider`, `proxy.ts`), so Vercel needs no new environment variables.
+- **User menu:** shows the Clerk user's name and initial, and Sign out works. The plan label and `$20.00` balance stay placeholders.
+- **Design files edited:** `chat-auth/LoginPanel.tsx` (inert controls replaced), `chat-app/UserMenu.tsx` (real user, sign out), and `app/globals.css` (one more line: the layer order Clerk's styles need). `chat-auth/ClerkSignIn.tsx` is new.

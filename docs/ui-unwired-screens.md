@@ -17,7 +17,7 @@ The UI came from the `ui-design` clone and is ahead of the backend. These screen
 | Papers (Specimens) | `/papers` | Static empty state | None | Undecided what it should hold | keep / build / remove |
 | Shared Research | `/shared-chats` | Static empty state | None | Shareable run links (public read route) | keep / build / remove |
 | Share popover | inside a research conversation | Private / link toggle, copy | Local UI state only | Same as Shared Research | keep / build / remove |
-| Balance and user | sidebar user menu | `$20.00 USD` and a placeholder user | `content.ts` constants | Real user from Clerk (slice 2). Balance stays a display; per-run cap is the real limit | decided |
+| Balance and plan | sidebar user menu | `$20.00 USD` and "Free Trial Plan" | `content.ts` constants (the name and sign out are real Clerk since slice 2) | Balance stays a display; the per-run cap is the real limit | decided |
 | Notifications bell | `/chat` | Popover | Placeholder content | Undecided | keep / build / remove |
 | Segment Anything, Track Video tools | `/chat` tools menu | Tool chips | Chips only, no flow behind them (to verify) | Not on any roadmap | keep / build / remove |
 

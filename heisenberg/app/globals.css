@@ -1,3 +1,6 @@
+/* Clerk's sign-in styles sit between base and utilities, so Tailwind classes in its `appearance` win. */
+@layer theme, base, clerk, components, utilities;
+
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";

@@ -1,5 +1,6 @@
 "use client";
 
+import { useClerk, useUser } from "@clerk/nextjs";
 import { DropdownMenu } from "radix-ui";
 import { useChatShell } from "./ChatShellProvider";
 import { CHAT_APP } from "./content";
@@ -22,11 +23,17 @@ const BTN_BASE =
  * Upgrade), then Usage · Activity · Settings, a divider, Invite & Earn ·
  * Community · Sign out. Radix DropdownMenu, `side=top align=start`, 8px above
  * the button. Everything is inert (placeholder account, no backend) — items
- * just close the menu. Amount and name are placeholders.
+ * just close the menu, except Sign out. The name comes from the signed-in Clerk user;
+ * the plan and the amount are still placeholders.
  */
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { portalContainer } = useChatShell();
   const { user, userMenu } = CHAT_APP;
+  const { user: account } = useUser();
+  const { signOut } = useClerk();
+  // Until Clerk has loaded the user there is nothing to show but the initial's placeholder.
+  const name = account?.fullName || account?.primaryEmailAddress?.emailAddress || "";
+  const initial = (name[0] ?? "·").toUpperCase();
 
   return (
     <DropdownMenu.Root>
@@ -34,12 +41,12 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
         {compact ? (
           <button
             type="button"
-            aria-label={user.name}
+            aria-label={name || "Account"}
             className={`inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-all cursor-pointer disabled:pointer-events-none disabled:opacity-50 ${BTN_BASE} size-9 hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 h-8 w-8 rounded-full sm:h-9 sm:w-9`}
           >
             <span className="relative flex size-8 shrink-0 overflow-hidden rounded-full h-7 w-7 sm:h-8 sm:w-8">
               <span className="flex size-full items-center justify-center rounded-full bg-primary font-medium text-[10px] text-primary-foreground sm:text-xs">
-                {user.initial}
+                {initial}
               </span>
             </span>
           </button>
@@ -50,11 +57,11 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           >
             <span className="relative flex size-8 shrink-0 overflow-hidden rounded-full h-8 w-8">
               <span className="flex size-full items-center justify-center rounded-full bg-primary font-medium text-primary-foreground text-sm">
-                {user.initial}
+                {initial}
               </span>
             </span>
             <div className="min-w-0 flex-1 text-left">
-              <p className="truncate font-medium text-sm">{user.name}</p>
+              <p className="truncate font-medium text-sm">{name}</p>
               <p className="text-muted-foreground text-xs">{user.plan}</p>
             </div>
           </button>
@@ -131,7 +138,13 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
 
           <div className="p-2">
             {userMenu.secondary.map((item) => (
-              <DropdownMenu.Item key={item.label} className={USER_MENU_ITEM}>
+              <DropdownMenu.Item
+                key={item.label}
+                className={USER_MENU_ITEM}
+                onSelect={() => {
+                  if (item.label === "Sign out") void signOut({ redirectUrl: "/login" });
+                }}
+              >
                 <CentralIcon
                   name={item.icon}
                   className={
