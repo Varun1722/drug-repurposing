@@ -9,7 +9,7 @@ A drug repurposing agent. Given a disease, it finds existing FDA-approved or pre
 | [`heisenberg/`](heisenberg/) | The web app and the pipeline orchestrator (Next.js, TypeScript). Literature search, protein and drug extraction, structure retrieval, the reasoning loop, docking submission, report and paper. |
 | [`services/docking/`](services/docking/) | GNINA molecular docking on Modal (Python). Async submit/poll HTTP API used by the web app. |
 | [`services/stage1/`](services/stage1/) | Stage 1, candidate generation (Python): MATRIX score store, disease lookup, PrimeKG crosswalk, and the TxGNN scorer container. Large data lives in `services/stage1/data/` and is gitignored. |
-| [`docs/`](docs/) | Problem statement, Stage 1 spec, model survey, BIOS research, and the [roadmap](docs/roadmap.md). |
+| [`docs/`](docs/) | Problem statement, Stage 1 spec, model survey, BIOS research, the [roadmap](docs/roadmap.md), and the slice plan in [`docs/rolling-wave/heisenberg/`](docs/rolling-wave/heisenberg/project.md). |
 
 ## Architecture
 
