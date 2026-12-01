@@ -2,7 +2,7 @@
 slice: 011-mechanism-plausibility
 status: pending
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 011. Check whether each candidate's mechanism fits the disease
@@ -11,25 +11,29 @@ updated: 2026-12-01
 
 Separate a model's explanation from a therapeutic mechanism, and make contradictions visible.
 
-## Readiness Notes
+## Planned pull requests
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan section 4.4). Not yet grilled; the contract is written when this slice is prepared.
+Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
 
-- Milestone: B (v1 extended: the rest of the disease-first workflow, tested)
-- Depends on: 010
-- Relative size: medium
+### 011a
 
-Draft scope:
+**Check mechanism direction.** Requires 010c.
 
-- For each supported path, record the direction of modulation, species, tissue or cell context and the sign of the disease effect.
-- Corroborate with curated drug mechanisms (ChEMBL) and genetic or functional evidence (Open Targets). A drug that inhibits a target whose loss worsens the disease shows a visible contradiction, not a line in prose.
-- TxGNN explanation paths, generated with the corrected neighbour selection from Stage 1 spec section 10 and labelled as model explanations (resemblance), not mechanism.
+Join ChEMBL mechanism records to Open Targets disease evidence with target, species, tissue and effect direction. Own these structured mechanism adapters here.
 
-Draft done-when:
+**Review and test.** Display a supported path and a contradiction fixture. Missing direction yields unresolved, with the source visible.
 
-- Each shortlisted candidate has a mechanism record or a typed `unresolved` state.
-- A contradiction fixture is surfaced in the dossier.
-- Recovery of curated mechanism paths reported as a rate (DrugMechDB; its licence is unchecked).
+### 011b
+
+**Distinguish explanation from mechanism.** Requires 011a.
+
+Display available TxGNN resemblance paths using the corrected neighbour selection. Check curated path recovery against a held-out DrugMechDB subset after terms review.
+
+**Review and test.** Count recovered and missed curated paths with a denominator. A shared side-effect path remains a model explanation, and candidates lacking a path remain visible.
+
+## Design reference
+
+Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan section 4.4).
 
 ## Implementation Notes
 

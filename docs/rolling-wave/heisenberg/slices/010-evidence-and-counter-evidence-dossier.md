@@ -2,7 +2,7 @@
 slice: 010-evidence-and-counter-evidence-dossier
 status: pending
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 010. Show evidence and counter-evidence for the top candidates, without docking
@@ -11,26 +11,37 @@ updated: 2026-12-01
 
 Let a researcher inspect why each candidate might work, what argues against it, and what is still unknown.
 
-## Readiness Notes
+## Planned pull requests
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S3). Not yet grilled; the contract is written when this slice is prepared.
+Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
 
-- Milestone: B (v1 extended: the rest of the disease-first workflow, tested)
-- Depends on: 009
-- Relative size: large
+### 010a
 
-Draft scope:
+**Trace a trial finding.** Requires 009.
 
-- Top 10 dossiers for one disease, built from structured sources: ChEMBL (exists), Open Targets, ClinicalTrials.gov, openFDA, PubMed with a real XML parser instead of regexes, and Exa for gaps.
-- A counter-evidence pass for every candidate, with the actual reason for any stopped trial; typed missing states (`not_found`, `not_queried`, `unavailable`, `ambiguous`, `unsupported`); cited prose limited to retrieved evidence.
-- The results panel shows the dossier. The drug detail view removed in 001 is rebuilt here with named scores.
-- LLM candidate suggestions become a separately labelled exploratory channel. Docking stops being the default path but stays in the code for 014.
+Connect ClinicalTrials.gov for one candidate and condition. Preserve the study, intervention, status, outcome and actual stopping reason as evidence.
 
-Draft done-when:
+**Review and test.** Inspect one stopped trial and its source. Recruitment failure must not become a negative efficacy finding. A timeout is distinguishable from zero matches.
 
-- Complete source lineage for each of the ten.
-- Unavailable sources shown as unresolved, never as safe or inactive.
-- A claim set a reviewer can audit independently.
+### 010b
+
+**Trace a literature claim.** Requires 010a.
+
+Parse PubMed XML with a maintained parser and index passages by PMID. Use Exa to locate primary records for gaps. Store an unresolved state when a source cannot substantiate the claim.
+
+**Review and test.** Round-trip a structured abstract including a negated finding. Two discovery links to the same study do not count as independent observations.
+
+### 010c
+
+**Inspect ten disease-first dossiers.** Requires 010b.
+
+Use the gate A selector and bounded retrieval for ten eligible candidates where available. Expose supporting evidence, counter-evidence and missingness in the result and drug detail views. Keep any LLM suggestions in a labelled exploratory group.
+
+**Review and test.** Complete one disease run with no structure or docking job. Open a candidate, trace its claims and inspect the status of an unavailable source. A short candidate list retains its actual count.
+
+## Design reference
+
+Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S3).
 
 ## Implementation Notes
 

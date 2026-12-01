@@ -2,7 +2,7 @@
 slice: 015-drug-first-discovery
 status: pending
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 015. Return candidate indications for an existing medicine
@@ -11,21 +11,29 @@ updated: 2026-12-01
 
 An optional extension. Run only when a need is shown.
 
-## Readiness Notes
+## Planned pull requests
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S5). Not yet grilled; the contract is written when this slice is prepared.
+Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
 
-- Milestone: D (Extensions, selectively)
-- Depends on: 013
-- Relative size: medium
+### 015a
 
-Draft scope:
+**Reverse the candidate query if needed.** Requires 014d.
 
-- Reverse candidate query, disease-aware ranking and a separate indication benchmark.
+After gate C, document the research need, resolve an existing drug and return eligible diseases with known indications separately.
 
-Draft done-when:
+**Review and test.** Trace a disease rank back to its drug-specific source ranking. Ambiguous drug forms and uncovered drugs return explicit states.
 
-- Frozen drug-first cases, exclusions and comparable dossiers. No assumption that disease-first calibration transfers.
+### 015b
+
+**Evaluate drug-first rankings.** Requires 015a.
+
+Freeze a drug-first cohort and comparator before selecting ranking variants. Reuse the evidence dossier for this indication query.
+
+**Review and test.** Record a retain, promote or defer decision from held-out drug-first cases, including coverage and known-use exclusions.
+
+## Design reference
+
+Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S5).
 
 ## Implementation Notes
 

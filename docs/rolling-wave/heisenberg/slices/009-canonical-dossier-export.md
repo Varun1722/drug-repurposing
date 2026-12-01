@@ -2,7 +2,7 @@
 slice: 009-canonical-dossier-export
 status: pending
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 009. Export one canonical dossier per run
@@ -11,22 +11,21 @@ updated: 2026-12-01
 
 Make the stored records the single source for every report view.
 
-## Readiness Notes
+## Planned pull requests
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S1c). Not yet grilled; the contract is written when this slice is prepared.
+Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
 
-- Milestone: B (v1 extended: the rest of the disease-first workflow, tested)
-- Depends on: 008
-- Relative size: small to medium
+### 009
 
-Draft scope:
+**Export the recorded dossier.** Requires 008c.
 
-- One JSON dossier per run, plus a rendered view built from it.
-- Reports render from stored records; a refreshed analysis is a new run.
+Render canonical JSON and a readable view from the saved candidate and claim. Pin ordering and timestamps to the run.
 
-Draft done-when:
+**Review and test.** Export the recorded run twice with network access disabled. Compare JSON bytes and follow the evidence link from the rendered view.
 
-- A recorded run exports the same dossier twice, byte for byte.
+## Design reference
+
+Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S1c).
 
 ## Implementation Notes
 

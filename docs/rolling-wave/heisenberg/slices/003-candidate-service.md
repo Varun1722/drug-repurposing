@@ -2,7 +2,7 @@
 slice: 003-candidate-service
 status: pending
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 003. Serve ranked drug candidates for a disease from MATRIX and TxGNN
@@ -11,24 +11,37 @@ updated: 2026-12-01
 
 Finish Stage 1 task T4: resolve a disease safely and return ranked candidates with each model's own scores, known-treatment flags and provenance.
 
-## Readiness Notes
+## Planned pull requests
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S2a). Not yet grilled; the contract is written when this slice is prepared.
+Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
 
-- Milestone: A (v1 candidate generation, tested)
-- Depends on: 002
-- Relative size: medium
+### 003a
 
-Draft scope:
+**Trace a MATRIX candidate.** Requires 002a.
 
-- Disease intake: resolve to MONDO keeping the original text, matched synonym, mapping method and ambiguity. Never silently choose the first close match. A disease missing from a model is a coverage result, not a reason to substitute another one.
-- `generate_candidates` in `services/stage1` with per-model score, rank and percentile, class probabilities where a model gives them, and known-pair flags. Known treatments are hidden by default and kept as controls. Snapshot ids give each row its provenance.
-- An async submit/poll HTTP API and a TypeScript adapter, using the same pattern as the docking service. The durable workflow in 008 takes over orchestration later.
+Use the existing MONDO resolver and MATRIX store locally. For rheumatoid arthritis as a development example, return drug identity, score variant, within-disease rank, eligibility, known-use flags and snapshot ID. Keep known controls separately.
 
-Draft done-when:
+**Review and test.** Trace one row back to the pinned data. Exercise five development inputs including a normal query, synonym, ambiguous name, merged node and uncovered disease. Return choices for ambiguity and a coverage result for no matches.
 
-- Five development diseases, including an ambiguous one, a merged-node one and one no model covers, return full tables.
-- The default view hides known pairs; each row carries its snapshot ids; a missing prediction is never shown as a zero score.
+### 003b
+
+**Combine the candidate tables.** Requires 003a, 004b.
+
+Join by normalized drug and disease identifiers and retain each method’s own scores, ranks, percentiles, flags and versions. Support the MATRIX-only case.
+
+**Review and test.** Trace a shared candidate to both inputs. A drug covered by only one model survives the join and known controls stay separate.
+
+### 003c
+
+**Serve the candidate table.** Requires 003b.
+
+Expose the settled Python contract through async submit/poll and a thin TypeScript adapter. Preserve the local function as the scientific reference.
+
+**Review and test.** Submit one disease via the adapter and compare the returned table with local output. An unknown job or failed scorer returns an explicit status.
+
+## Design reference
+
+Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S2a).
 
 ## Implementation Notes
 

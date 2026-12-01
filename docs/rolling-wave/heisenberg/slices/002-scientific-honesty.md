@@ -2,7 +2,7 @@
 slice: 002-scientific-honesty
 status: pending
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # 002. Make scores and status labels mean what they say
@@ -11,7 +11,49 @@ updated: 2026-12-01
 
 Stop the app from implying certainty it does not have, before any new evidence is built on top of it. Outcome: a researcher reading any screen, chat answer or report can tell what each docking number measures, which binding-site method produced it, and what stage each compound is really in, and nothing the app says claims more than the numbers show.
 
-## Original Slice Contract
+## Planned pull requests
+
+Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
+
+### 002a
+
+**Read one saved docking score.** Requires 001.
+
+Read legacy database rows and summary JSON through a compatibility reader. Give the pose score its scientific name from saved run through view, chat context and report. Remove the unused positional protein confidence and misleading deck percentage.
+
+**Review and test.** Reopen a recorded run and compare its value before and after rendering. An absent affinity stays absent. Assert that the deterministic inputs to chat and reports contain no confidence percentage.
+
+### 002b
+
+**Preserve the three worker scores.** Requires 002a.
+
+Introduce named pose score, CNN affinity and Vina affinity fields through the worker event, typed reader and storage. Verify units against GNINA documentation. Prefer an additive migration and dual-read rollout pending the storage decision.
+
+**Review and test.** Round-trip fixed worker output through empty and populated databases. Old and new payloads yield the same historical pose score. A missing score remains unknown.
+
+### 002c
+
+**Explain how a pose was produced.** Requires 002b.
+
+Carry the binding-site method, box, exhaustiveness, requested and returned pose counts, CNN mode, seed and engine version through one job into a saved result.
+
+**Review and test.** Replay a recorded job through save and reopen. The displayed pocket method matches the worker and a legacy result with missing settings displays unknown.
+
+### 002d
+
+**Classify compound status in reports.** Requires 002a.
+
+Distinguish investigational, withdrawn, unknown and other stages. Qualify regulator and indication wording. Correct prompts and stale documentation with the related behavior change.
+
+**Review and test.** Exercise every Stage with mainstream, other and absent categories. Inspect deterministic report inputs for unsupported implications. Unknown and withdrawn compounds never enter a repurposing block by default.
+
+## Preparation notes
+
+The earlier draft below records the affected files, migration risks, six open decisions and verification commands. Its W1–W5 ordering and combined acceptance criteria describe the original umbrella proposal. Use the PRs above for delivery. Resolve compatibility and release sequencing before changing the wire or stored format, and decide parameter placement in 002c and compound categories in 002d.
+
+<details>
+<summary>Original preparation record (1 December 2026)</summary>
+
 
 Prepared 2026-12-01. Six decisions (D1 to D6, under User-Facing Decisions) are open; the contract below assumes the recommended answer to each and is marked where it depends on one.
 
@@ -105,6 +147,8 @@ Recommended answers first. None is settled until the user says so.
   - Of the five stale doc statements, two are narrower in the docs than the plan says. `stage1-spec.md:201` already limits the "does not generalise" claim to five zero-edge diseases; the edit is a rewording, not a retraction. The TxGNN smoke script defaults to `complex_disease`, seed 42, while `similar_diseases.py` and the spec use `full_graph`, seed 1; this slice records that as open.
   - `/deck` is a public page showing "Confidence 87%" beside a drug name.
 - Ambition check: outcome stated; the judge is a test suite and recorded fixtures, not a model; GNINA's definitions and units are checked against its documentation during W1, not assumed; no replacement of a ranking or report format beyond labels, so a side-by-side of deterministic output is enough.
+
+</details>
 
 ## Implementation Notes
 
