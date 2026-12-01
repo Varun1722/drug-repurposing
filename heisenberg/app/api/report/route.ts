@@ -11,7 +11,7 @@ import { reportError, traced } from "@/lib/observability"
 export const maxDuration = 180
 
 const CATEGORY_TABLE_HEADER =
-  "| Rank | Compound | Confidence | Mechanism | Stage (ChEMBL) | Source |\n" +
+  "| Rank | Compound | Pose score | Mechanism | Stage (ChEMBL) | Source |\n" +
   "|------|----------|------------|-----------|------------|--------|\n"
 
 /**
@@ -101,12 +101,13 @@ async function handlePost(req: Request) {
     let overviewText = `## Docking Overview\n\n`
     overviewText += `- Disease: ${disease}\n`
     overviewText += `- Total compounds docked: ${allResults.length}\n`
-    overviewText += `- Protein targets: ${targets.map((t) => t.protein).join(", ")}\n\n`
+    overviewText += `- Protein targets: ${targets.map((t) => t.protein).join(", ")}\n`
+    overviewText += `- Pose score: GNINA CNN pose score, 0 to 1, of the best pose generated for each drug and protein. It rates the docked pose, not whether the drug works.\n\n`
 
     for (const target of targets) {
       const results = resultsByProtein[target.protein] || []
       overviewText += `### ${target.protein} (PDB: ${target.pdbId || "N/A"})\n\n`
-      overviewText += `| Rank | Drug | Score | Stage (ChEMBL) | Mechanism |\n`
+      overviewText += `| Rank | Drug | Pose score | Stage (ChEMBL) | Mechanism |\n`
       overviewText += `|------|------|-------|------------|------------|\n`
       for (const [i, r] of results.slice(0, 15).entries()) {
         overviewText += `| ${i + 1} | ${r.name} | ${r.confidenceScore.toFixed(4)} | ${STAGE_LABELS[r.stage ?? "unknown"]} | ${r.mechanism.slice(0, 60)} |\n`

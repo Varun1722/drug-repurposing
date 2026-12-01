@@ -25,7 +25,11 @@ export interface RunSummary {
   proteins?: number
   drugs?: number
   docked?: number
-  top?: { drug: string; protein: string; confidence: number }[]
+  /**
+   * The best three by pose score. Written as `poseScore`; summaries saved before 002a say `confidence`
+   * for the same number. Read them with readSummary (lib/saved-scores.ts).
+   */
+  top?: { drug: string; protein: string; poseScore?: number; confidence?: number }[]
 }
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
@@ -105,7 +109,10 @@ export const dockingResults = pgTable(
     pdbId: text("pdb_id"),
     stage: text("stage", { enum: STAGES }),
     category: text("category"),
-    /** GNINA CNN score of the best pose (DockingResult.confidenceScore). */
+    /**
+     * GNINA CNN pose score (0 to 1) of the best pose (DockingResult.confidenceScore). Not a confidence:
+     * the column keeps this name until 002b. Read it with readSavedScores (lib/saved-scores.ts).
+     */
     confidence: real("confidence").notNull(),
     /** Vina affinity of the best pose (DockingResult.confidenceRaw). */
     affinity: real("affinity"),

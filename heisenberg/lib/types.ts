@@ -44,8 +44,10 @@ export interface DockingTarget {
 
 export interface DockingResult {
   name: string
+  /** GNINA CNN pose score of the best pose, 0 to 1. The worker's name for it; not a confidence (renamed in 002b). */
   confidenceScore: number
-  confidenceRaw: number
+  /** Vina affinity of that pose, kcal/mol. Null when a reopened saved run has none (renamed in 002b). */
+  confidenceRaw: number | null
   mechanism: string
   fdaStatus: string
   source: string

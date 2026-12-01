@@ -9,7 +9,6 @@ export interface Protein {
   gene: string
   pdbId: string | null
   role: string
-  confidence: number
   pathwayInvolvement: string
 }
 
@@ -24,7 +23,8 @@ export interface Drug {
   category: string
   smiles: string | null
   source: string | null
-  confidenceScore: number | null
+  /** GNINA CNN pose score of the drug's best pose, 0 to 1; null until it is docked. */
+  poseScore: number | null
   proteinTarget: string | null
   round: number
   trialStatusForTargets?: string

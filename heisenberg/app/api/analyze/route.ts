@@ -63,7 +63,7 @@ async function handlePost(req: Request) {
       .slice(0, 30)
       .map((r) => ({
         name: r.name,
-        score: Math.round(r.confidenceScore * 10000) / 10000,
+        pose_score: Math.round(r.confidenceScore * 10000) / 10000,
         mechanism: (r.mechanism || "").slice(0, 100),
         fda_status: (r.fdaStatus || "").slice(0, 60),
         protein: r.proteinTarget || "",

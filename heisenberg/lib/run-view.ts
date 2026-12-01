@@ -4,9 +4,10 @@
 
 import type { Drug, Protein } from "./display-types"
 import type { RunStatus, RunSummary } from "./db-schema"
+import { readSavedScores } from "./saved-scores"
 import type { ChatMessage, DockingResult, DockingTarget, ReasoningDecision, ReviewDrug } from "./types"
 
-/** One row per drug name: target proteins merged, best confidence kept. */
+/** One row per drug name: target proteins merged, best pose score kept. */
 export function mergeDuplicateDrugs(drugs: Drug[]): Drug[] {
   const map = new Map<string, Drug>()
   for (const d of drugs) {
@@ -19,13 +20,13 @@ export function mergeDuplicateDrugs(drugs: Drug[]): Drug[] {
         ...d.targetProteins,
       ])
       existing.targetProteins = [...allTargets]
-      // Keep best confidence score
+      // Keep best pose score
       if (
-        d.confidenceScore !== null &&
-        (existing.confidenceScore === null ||
-          d.confidenceScore > existing.confidenceScore)
+        d.poseScore !== null &&
+        (existing.poseScore === null ||
+          d.poseScore > existing.poseScore)
       ) {
-        existing.confidenceScore = d.confidenceScore
+        existing.poseScore = d.poseScore
       }
       // Merge proteinTarget display
       if (d.proteinTarget && !existing.proteinTarget?.includes(d.proteinTarget)) {
@@ -52,7 +53,7 @@ export function reviewDrugToDisplay(drug: ReviewDrug, index: number): Drug {
     category: drug.category || "",
     smiles: null,
     source: null,
-    confidenceScore: null,
+    poseScore: null,
     proteinTarget: null,
     round: 0,
     trialStatusForTargets: drug.trialStatusForTargets,
@@ -70,7 +71,7 @@ export function dockingResultToDisplay(result: DockingResult, index: number): Dr
     category: "",
     smiles: null,
     source: result.source,
-    confidenceScore: result.confidenceScore,
+    poseScore: result.confidenceScore,
     proteinTarget: result.proteinTarget,
     round: result.round,
   }
@@ -84,7 +85,6 @@ export function reviewProteinsToDisplay(names: string[]): Protein[] {
     gene: name,
     pdbId: null,
     role: "Identified target",
-    confidence: 90 - i * 5,
     pathwayInvolvement: "",
   }))
 }
@@ -159,6 +159,7 @@ export interface SavedRun {
     pdbId: string | null
     stage: DockingResult["stage"] | null
     category: string | null
+    /** The stored name of the pose score (see lib/saved-scores.ts). */
     confidence: number
     affinity: number | null
     mechanism: string | null
@@ -206,20 +207,23 @@ export function runToView(saved: SavedRun): RunView {
     targets = mergeTargets(targets, added.map((t) => ({ ...t, pdbContentB64: null })))
   }
 
-  const dockingResults: DockingResult[] = saved.dockingResults.map((r) => ({
-    name: r.drug,
-    proteinTarget: r.protein,
-    confidenceScore: r.confidence,
-    confidenceRaw: r.affinity ?? 0,
-    mechanism: r.mechanism ?? "",
-    fdaStatus: r.fdaStatus ?? "",
-    source: r.source ?? "",
-    pdbId: r.pdbId ?? "",
-    round: r.round,
-    allPoses: r.poses ?? undefined,
-    stage: r.stage ?? undefined,
-    category: r.category ?? undefined,
-  }))
+  const dockingResults: DockingResult[] = saved.dockingResults.map((r) => {
+    const { poseScore, affinity } = readSavedScores(r)
+    return {
+      name: r.drug,
+      proteinTarget: r.protein,
+      confidenceScore: poseScore,
+      confidenceRaw: affinity,
+      mechanism: r.mechanism ?? "",
+      fdaStatus: r.fdaStatus ?? "",
+      source: r.source ?? "",
+      pdbId: r.pdbId ?? "",
+      round: r.round,
+      allPoses: r.poses ?? undefined,
+      stage: r.stage ?? undefined,
+      category: r.category ?? undefined,
+    }
+  })
 
   const pdbIds = new Map(targets.map((t) => [t.protein, t.pdbId]))
   return {

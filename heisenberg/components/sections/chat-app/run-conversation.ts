@@ -2,6 +2,7 @@ import type { Drug } from "@/lib/display-types";
 import type { RunStatus, RunSummary } from "@/lib/db-schema";
 import { MAX_DOCKING_ROUND } from "@/lib/rounds";
 import { runToView, type SavedRun } from "@/lib/run-view";
+import { readSavedScores, readSummary } from "@/lib/saved-scores";
 import type { AssistantMessage, Conversation, Message, TraceStep } from "./conversation-store";
 import type { DockMetrics, DockStatus, ResultsPanelProps } from "./results";
 
@@ -34,7 +35,7 @@ export function listItemToConversation(item: RunListItem): Conversation {
     createdAt: Date.parse(item.createdAt),
     favorite: item.favorite,
     messages: [],
-    run: { status: item.status, stage: item.stage, summary: item.summary, updatedAt: Date.parse(item.updatedAt), loaded: false },
+    run: { status: item.status, stage: item.stage, summary: readSummary(item.summary), updatedAt: Date.parse(item.updatedAt), loaded: false },
   };
 }
 
@@ -175,7 +176,7 @@ export function savedRunToPanelProps(saved: SavedRun): ResultsPanelProps {
   const view = runToView(saved);
   const { metrics, statuses: dockStatuses } = dockMetricsByDrug(
     view.drugs,
-    saved.dockingResults.map((r) => ({ name: r.drug, poseScore: r.confidence, affinity: r.affinity })),
+    saved.dockingResults.map((r) => ({ name: r.drug, ...readSavedScores(r) })),
   );
   return {
     phase: view.dockingResults.length > 0 ? "complete" : "ready",

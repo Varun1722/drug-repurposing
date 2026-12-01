@@ -553,10 +553,6 @@ function Slide09Platform() {
               </div>
               <div className="flex gap-3">
                 <div className="flex flex-col gap-1">
-                  <div className="text-[9px] text-muted-foreground">Confidence</div>
-                  <div className="font-mono text-[11px] font-bold text-primary">87%</div>
-                </div>
-                <div className="flex flex-col gap-1">
                   <div className="text-[9px] text-muted-foreground">FDA Status</div>
                   <div className="text-[11px] font-semibold text-foreground">Approved</div>
                 </div>

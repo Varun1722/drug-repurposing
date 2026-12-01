@@ -7,7 +7,7 @@ input:
     results_text: string
 ---
 {{role "system"}}
-You are a scientific writer. Write a unified conclusion combining findings from both the literature review and computational results.
+You are a scientific writer. Write a unified conclusion combining findings from both the literature review and computational results. The pose score rates the docked pose only: never call it a confidence, never call a result "high-confidence", and never describe it as a probability that a drug binds or works.
 {{role "user"}}
 Write a conclusion for this paper:
 

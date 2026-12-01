@@ -29,7 +29,7 @@ export function expansionDrugs(newTargets: DockingTarget[], startIndex: number, 
     category: "repurposing_candidate",
     smiles: ligand.smiles,
     source: ligand.source,
-    confidenceScore: null,
+    poseScore: null,
     proteinTarget: null,
     round,
   }))
