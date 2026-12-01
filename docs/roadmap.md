@@ -2,7 +2,7 @@
 
 Open work for the repo, and the decisions already made. Repo layout is in the [root README](../README.md). Items marked ~~struck through~~ are done and kept for the reasoning.
 
-The proposed [House MD plan revision 2](house-md-v2-plan.md) reconciles the sketch, current implementation and six external sources into a public-data-only delivery plan. Its [source review](house-md-v2-source-review.md) records what to adopt and the evidence limits. It preserves disease-first priority and the TypeScript/Python boundary; it does not mark the older target-first v2 milestone complete.
+The proposed [House MD plan revision 2](house-md-v2-plan.md) reconciles the sketch, current implementation and six external sources into a public-data-only delivery plan. Its [source review](house-md-v2-source-review.md) records what to adopt and the evidence limits. It preserves disease-first priority and the TypeScript/Python boundary; it does not mark the older target-first v2 milestone complete. The work is split into slices tracked in [rolling-wave/heisenberg/](rolling-wave/heisenberg/project.md).
 
 ## 1. ~~Decide the primary pipeline implementation~~ — decided
 **TypeScript orchestrates; Python provides model and chemistry services.**
