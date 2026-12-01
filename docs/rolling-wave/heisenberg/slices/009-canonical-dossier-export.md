@@ -1,11 +1,11 @@
 ---
-slice: 005-canonical-dossier-export
+slice: 009-canonical-dossier-export
 status: pending
 created: 2026-12-01
 updated: 2026-12-01
 ---
 
-# 005. Export one canonical dossier per run
+# 009. Export one canonical dossier per run
 
 ## Purpose
 
@@ -15,7 +15,8 @@ Make the stored records the single source for every report view.
 
 Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S1c). Not yet grilled; the contract is written when this slice is prepared.
 
-- Depends on: 004
+- Milestone: B (v1 extended: the rest of the disease-first workflow, tested)
+- Depends on: 008
 - Relative size: small to medium
 
 Draft scope:

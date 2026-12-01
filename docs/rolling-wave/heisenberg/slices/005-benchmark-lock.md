@@ -1,21 +1,22 @@
 ---
-slice: 008-benchmark-lock
+slice: 005-benchmark-lock
 status: pending
 created: 2026-12-01
 updated: 2026-12-01
 ---
 
-# 008. Build the ground truth and baselines, then freeze the benchmark
+# 005. Build the ground truth and baselines, then freeze the benchmark
 
 ## Purpose
 
-Fix the test before anyone looks at results, so the evaluation in 010 means something.
+Fix the test before anyone looks at results, so the evaluations in 006 and 013 mean something.
 
 ## Readiness Notes
 
 Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S2c). Not yet grilled; the contract is written when this slice is prepared.
 
-- Depends on: 007
+- Milestone: A (v1 candidate generation, tested)
+- Depends on: 004
 - Relative size: medium
 
 Draft scope:

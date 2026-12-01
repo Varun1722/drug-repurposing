@@ -1,11 +1,11 @@
 ---
-slice: 011-target-first-branch
+slice: 014-target-first-branch
 status: pending
 created: 2026-12-01
 updated: 2026-12-01
 ---
 
-# 011. Return a controlled structural shortlist for a specified target
+# 014. Return a controlled structural shortlist for a specified target
 
 ## Purpose
 
@@ -15,7 +15,8 @@ The original v2: protein, sequence or structure in, candidate drugs out, on the 
 
 Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S6). Not yet grilled; the contract is written when this slice is prepared.
 
-- Depends on: 003, 010
+- Milestone: C (v2 target-first)
+- Depends on: 007, 013
 - Relative size: large
 
 Draft scope:
@@ -26,7 +27,7 @@ Draft scope:
 Draft done-when:
 
 - A target-specific control report and pose artifacts.
-- A baseline comparison and cost accounting.
+- A baseline comparison (random, ligand similarity, Vina, current GNINA ranking) and cost accounting.
 - Unsupported structural claims rejected.
 
 ## Implementation Notes

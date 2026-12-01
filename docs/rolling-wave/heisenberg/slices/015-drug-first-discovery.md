@@ -1,11 +1,11 @@
 ---
-slice: 012-drug-first-discovery
+slice: 015-drug-first-discovery
 status: pending
 created: 2026-12-01
 updated: 2026-12-01
 ---
 
-# 012. Return candidate indications for an existing medicine
+# 015. Return candidate indications for an existing medicine
 
 ## Purpose
 
@@ -15,7 +15,8 @@ An optional extension. Run only when a need is shown.
 
 Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S5). Not yet grilled; the contract is written when this slice is prepared.
 
-- Depends on: 010
+- Milestone: D (Extensions, selectively)
+- Depends on: 013
 - Relative size: medium
 
 Draft scope:

@@ -32,7 +32,7 @@ Prepared 2026-12-01. Six decisions (D1 to D6, under User-Facing Decisions) are o
 - An exhaustive table test covers all seven `Stage` values with "mainstream", other and no category. Withdrawn and unknown never land in a candidate block of the report input.
 - A pytest (local) covers the worker's result shaping: the three scores and the full parameter set come out of fixed GNINA output, with no Modal or `gnina` needed.
 - The migration applies to an empty database and to a copy that has saved runs, and keeps their score values.
-- The docs search for the old phrases comes back empty, and the TxGNN checkpoint discrepancy is recorded as open for slice 007.
+- The docs search for the old phrases comes back empty, and the TxGNN checkpoint discrepancy is recorded as open for slice 004.
 - `pnpm test`, `npx next typegen`, `npx tsc --noEmit` and `pnpm build` pass.
 
 ### Verification
@@ -69,7 +69,7 @@ Prepared 2026-12-01. Six decisions (D1 to D6, under User-Facing Decisions) are o
 ### Scope Boundaries
 
 - Included: `services/docking/gnina_worker.py` and its first test; the 20 TypeScript files that name the docking score (about 47 lines, 8 of them tests); `lib/db-schema.ts` plus one migration; `lib/stage.ts` and the report input; the prompts that mention docking scores, confidence or clinical implications; `app/deck/page.tsx` (public page, mock "Confidence 87%"); `docs/problem-statement.md`, `docs/stage1-spec.md`.
-- Excluded: any change to how docking results are ranked (stays by pose score, now labelled; ranking comparison is slice 011); typed evidence and missingness records (003); validating the TxGNN checkpoint (007); checking indications against real data, so "mainstream" stays a literature label until 009; the binder-design pages, whose "structural confidence" means named metrics (pLDDT, ipTM); a Python CI job (see D6).
+- Excluded: any change to how docking results are ranked (stays by pose score, now labelled; ranking comparison is slice 014); typed evidence and missingness records (007); validating the TxGNN checkpoint (004); checking indications against real data, so "mainstream" stays a literature label until 010; the binder-design pages, whose "structural confidence" means named metrics (pLDDT, ipTM); a Python CI job (see D6).
 
 ### Risks
 
@@ -87,7 +87,7 @@ Recommended answers first. None is settled until the user says so.
 
 - D1. Stored data: rename the database columns and back-fill the saved-run JSON (recommended), keep the column names behind a mapping, or add new columns and drop the old ones later.
 - D2. Rollout: accept a short break window with a fixed order, or let the TypeScript reader accept both field names for one release (recommended for the Modal to web wire).
-- D3. Where run parameters live: on each docking result in a new nullable column plus the job event (recommended), or only in the event, or wait for 003's manifest. And whether blind-site results get a visible "lower trust" flag.
+- D3. Where run parameters live: on each docking result in a new nullable column plus the job event (recommended), or only in the event, or wait for 007's manifest. And whether blind-site results get a visible "lower trust" flag.
 - D4. Compound classes: six in the classifier and four report sections (recommended), or fewer. How "mainstream" and "any regulator" are labelled.
 - D5. Report claims: replace "Clinical Implications" with "What these numbers do not show", drop the model's own "confidence level" column, and add a warn-only scan of the generated report (recommended), or change the prompts only.
 - D6. Process: branch from `feat/new-agent` (has 001, 6 commits ahead of `develop`) or wait for `develop`; local pytest only, or a Python CI job.
@@ -96,6 +96,7 @@ Recommended answers first. None is settled until the user says so.
 
 - Grounded in the shaped plan (`docs/house-md-v2-plan.md`, plan id S0), the learnings from 001, and a targeted search of the files this slice touches. It is a scope check of this slice, not a code review.
 - Depends on: 001 (done). Relative size: medium.
+- Milestone: A (v1 candidate generation). Slice cross-references were renumbered on 2026-12-01 when the roadmap was regrouped into milestones.
 - Findings that change the plan's draft:
   - The worker already knows the binding-site method (`box["method"]`) and drops it. It also captures CNN affinity per pose and surfaces it nowhere.
   - `Stage` already has `unknown` and `withdrawn`; `chembl.ts` separates them with care. The collapse is only in `classifyCompound` and the report prompt that calls section C "Novel / Research Compounds".

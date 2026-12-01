@@ -1,21 +1,22 @@
 ---
-slice: 004-durable-workflow
+slice: 008-durable-workflow
 status: pending
 created: 2026-12-01
 updated: 2026-12-01
 ---
 
-# 004. Run the pipeline on the server so a run survives restart
+# 008. Run the pipeline on the server so a run survives restart
 
 ## Purpose
 
-Replace the browser-tab controller (`run-session.ts`) with a server-side workflow that can be interrupted and resumed.
+Replace the browser-tab controller (`run-session.ts`) with a server-side workflow that can be interrupted and resumed, and that runs the candidate service from 003 as a stage.
 
 ## Readiness Notes
 
 Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S1b). Not yet grilled; the contract is written when this slice is prepared.
 
-- Depends on: 003
+- Milestone: B (v1 extended: the rest of the disease-first workflow, tested)
+- Depends on: 007
 - Relative size: medium to large
 
 Draft scope:

@@ -1,11 +1,11 @@
 ---
-slice: 003-evidence-records
+slice: 007-evidence-records
 status: pending
 created: 2026-12-01
 updated: 2026-12-01
 ---
 
-# 003. Add typed evidence and run records
+# 007. Add typed evidence and run records
 
 ## Purpose
 
@@ -15,7 +15,8 @@ Give runs a place to keep their evidence, so nothing is lost to truncation or re
 
 Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S1a). Not yet grilled; the contract is written when this slice is prepared.
 
-- Depends on: 002
+- Milestone: B (v1 extended: the rest of the disease-first workflow, tested)
+- Depends on: 006
 - Relative size: medium
 
 Draft scope:

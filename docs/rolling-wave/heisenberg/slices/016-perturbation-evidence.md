@@ -1,11 +1,11 @@
 ---
-slice: 013-perturbation-evidence
+slice: 016-perturbation-evidence
 status: pending
 created: 2026-12-01
 updated: 2026-12-01
 ---
 
-# 013. Add a narrow public perturbation evidence source
+# 016. Add a narrow public perturbation evidence source
 
 ## Purpose
 
@@ -15,7 +15,8 @@ An optional extension. Run only if a suitable dataset passes a feasibility check
 
 Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S7). Not yet grilled; the contract is written when this slice is prepared.
 
-- Depends on: 010
+- Milestone: D (Extensions, selectively)
+- Depends on: 013
 - Relative size: large
 
 Draft scope:
