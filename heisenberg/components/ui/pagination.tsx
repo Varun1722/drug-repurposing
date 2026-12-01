@@ -2,7 +2,11 @@ import * as React from 'react'
 import { ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { ButtonProps, buttonVariants } from '@/components/ui/button'
+import type { VariantProps } from 'class-variance-authority'
+import { buttonVariants } from '@/components/ui/button'
+
+// The design's button no longer exports ButtonProps; only the variant props are used here.
+type ButtonProps = VariantProps<typeof buttonVariants>
 
 const Pagination = ({ className, ...props }: React.ComponentProps<'nav'>) => (
   <nav

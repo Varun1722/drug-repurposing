@@ -1,37 +1,57 @@
-import type { Metadata, Viewport } from 'next'
-import { Inter, JetBrains_Mono } from 'next/font/google'
-import { ClerkProvider } from '@clerk/nextjs'
+import type { Metadata } from "next";
+import { Fraunces, Geist, Red_Hat_Mono, Space_Grotesk } from "next/font/google";
+import { ClerkProvider } from "@clerk/nextjs";
+import { AFTER_SIGN_IN_URL, SIGN_IN_URL } from "@/lib/auth-urls";
+import "./globals.css";
 
-import './globals.css'
+// Matches the source's own --bios-font-sans stack.
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
 
-const _inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
-const _jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  variable: '--font-jetbrains-mono',
-})
+// Matches the source's own --bios-font-mono stack.
+const redHatMono = Red_Hat_Mono({
+  variable: "--font-red-hat-mono",
+  subsets: ["latin"],
+});
+
+// Stand-in for twkEverett (commercial, no license) — the source's own
+// --bios-font-display stack already falls back to Geist when Everett isn't
+// available, so a free substitute is consistent with its own design intent.
+const spaceGrotesk = Space_Grotesk({
+  variable: "--font-space-grotesk",
+  subsets: ["latin"],
+});
+
+// HOUSE wordmark face.
+const fraunces = Fraunces({
+  variable: "--font-fraunces",
+  subsets: ["latin"],
+});
 
 export const metadata: Metadata = {
-  title: 'Heisenberg - AI Drug Repurposing Research',
+  title: "HOUSE · Design new medicines from a prompt",
   description:
-    'AI-powered literature review and drug repurposing research platform for identifying protein targets and candidate therapeutics.',
-}
+    "HOUSE reads the literature, designs the binder, and builds it in the lab.",
+};
 
-export const viewport: Viewport = {
-  themeColor: '#181c24',
-}
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+// The design's root layout, wrapped in ClerkProvider (the backend's auth).
+export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
-      <body
-        className={`${_inter.variable} ${_jetbrainsMono.variable} font-sans antialiased`}
+    <ClerkProvider
+      appearance={{ cssLayerName: "clerk" }}
+      signInUrl={SIGN_IN_URL}
+      signUpUrl={SIGN_IN_URL}
+      signInFallbackRedirectUrl={AFTER_SIGN_IN_URL}
+      signUpFallbackRedirectUrl={AFTER_SIGN_IN_URL}
+    >
+      <html
+        lang="en"
+        className={`${geistSans.variable} ${redHatMono.variable} ${spaceGrotesk.variable} ${fraunces.variable} h-full antialiased`}
       >
-        <ClerkProvider>{children}</ClerkProvider>
-      </body>
-    </html>
-  )
+        <body className="min-h-full flex flex-col">{children}</body>
+      </html>
+    </ClerkProvider>
+  );
 }

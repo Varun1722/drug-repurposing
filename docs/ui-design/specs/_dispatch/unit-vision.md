@@ -1,0 +1,14 @@
+# Unit: `vision` — "The vision: from a design on screen to a vial in your hand." (848px @1440)
+
+Root: `main > *:nth-child(3)`. A large heading (2 lines at 1440), then a bordered list of 3 rows: `01 Design` / "Model a target, design a binder, and watch it fold on screen."; `02 Build` / "BIOS hardware turns the best designs into real vials, unattended."; `03 Treat` / "A validated candidate becomes a therapy. The loop closes." Each row has a ~68px animated graphic at the far right: a squiggle-in-circle (green), three coloured waves (yellow/blue/white), and concentric rings with a red tick.
+
+**These graphics are Lottie animations** rendered by lottie-web's SVG renderer (the SVGs carry `__lottie_element_N` ids and JS-driven `transform`/`d` attributes; `svgs/*.svg` are just one frozen frame). docs/RECON.md wrongly attributed Lottie to the hero — it is here. There is **no `.json` request in `_network.json`**, so the animation data is bundled inside a JS chunk (`_next/static/chunks/*.js` URLs in `_network.json`).
+
+Your job (the Components agent especially; others rely on your findings via the fragment they can read later):
+1. **Find the Lottie data** for each of the 3 animations: fetch the chunks from `_network.json` and search for lottie animation objects (`"layers"`, `"ip":0`, `"op":`, `"fr":`, `"assets"`, `"v":"5.`). Extract each to `docs/qa/assets/vision/<row-name>.json` (valid JSON), verify by loading it with lottie-web in an isolated Playwright page (`lottie-web` from cdnjs, `renderer:'svg'`) and confirming the frame renders like the live one. Record per animation: file, size in KB, width×height (`w`,`h`), frame rate `fr`, in/out points `ip`/`op` → duration, loop / autoplay / speed / `rendererSettings` (e.g. `preserveAspectRatio`), and any playback control code you can observe (hover-play? in-view-only? segment loops?).
+2. Which row maps to which animation, container element and its exact rendered size/position (right-aligned, vertically centred?), at each viewport.
+3. Observed motion: sample the live SVG every 100 ms for ≥ 8 s to describe each loop's period and what visibly moves (for the spec's prose + as a check that the extracted JSON matches).
+4. Row interaction: hover states (`hover.json`), whether rows are links/buttons, any reveal-on-scroll (IntersectionObserver fade/slide — check by loading with the section off-screen and scrolling to it; compare opacity/transform before/after).
+5. Responsive: root height is 848 / 848 / 788 / 890 at 1440/1024/768/390 — explain the 390 growth (row layout stacks? graphic moves below/above text? size changes?).
+
+Note for the builder decision (state it in your fragment): the recommended approach is `lottie-web` (`npm i lottie-web`) loading the extracted JSON, in a small `"use client"` component; give the exact dependency and any bundle-size concerns (light build `lottie-web/build/player/lottie_light` if the JSON uses only SVG-renderer-safe features).

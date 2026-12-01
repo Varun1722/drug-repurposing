@@ -1,0 +1,24 @@
+/*
+ * Footer unit (ApiCta / ClosingCta / SiteFooter) — section-scoped rules.
+ * Source: docs/qa/sections/footer/custom-css.css (the `[data-theme="light"]`
+ * variants are dead code on the source — the site is permanently dark — and
+ * are intentionally not ported).
+ *
+ * `--cc-stage-bg` / `--cc-stage-fg` are declared at `:root, [data-theme=dark]`
+ * in the source (aliases of --bios-color-ink / --bios-color-fg). They are only
+ * ever read from inside the stage (H2, "Try HOUSE" fill/text/ring-offset), so
+ * they are scoped to `.cc-stage` here rather than added to globals.css.
+ */
+.cc-stage {
+  --cc-stage-bg: var(--bios-color-ink);
+  --cc-stage-fg: var(--bios-color-fg);
+  background: var(--cc-stage-bg);
+  color: var(--cc-stage-fg);
+  transition:
+    background-color 0.3s,
+    color 0.3s;
+}
+
+.cc-pixel-grid {
+  mix-blend-mode: screen;
+}

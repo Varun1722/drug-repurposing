@@ -5,7 +5,7 @@
 // no row-level security. Not stored on purpose: PDB text (about 1 MB per protein, re-downloaded by
 // PDB id) and SSE progress events.
 
-import { index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core"
+import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core"
 import { STAGES } from "./types"
 
 export const RUN_STATUSES = ["running", "done", "failed"] as const
@@ -37,6 +37,9 @@ export const runs = pgTable(
     /** Clerk user id. */
     ownerId: text("owner_id").notNull(),
     disease: text("disease").notNull(),
+    /** What the sidebar shows. Null until the user renames the run, then the disease is the title. */
+    title: text("title"),
+    favorite: boolean("favorite").notNull().default(false),
     status: text("status", { enum: RUN_STATUSES }).notNull().default("running"),
     /** The last step that finished: a RUN_STEPS value or "dock". */
     stage: text("stage"),

@@ -1,0 +1,24 @@
+/*
+ * more-tools — the only custom CSS in the unit: the blinking `▍` caret.
+ * Copied from docs/qa/sections/more-tools/custom-css.css (the extracted file is
+ * truncated: its @media block has no closing brace; reconstructed per
+ * docs/specs/more-tools.spec.md). Under `prefers-reduced-motion: reduce` the
+ * animation does not exist at all, so the caret stays solid at opacity 1.
+ * `data-animation-active="false"` only pauses the animation (it does not reset
+ * it), so a caret scrolled away freezes at its current phase.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .bento-caret {
+    animation: bento-caret 1.05s step-end 0s infinite normal none running;
+  }
+
+  .bento-caret[data-animation-active="false"] {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes bento-caret {
+  50% {
+    opacity: 0;
+  }
+}

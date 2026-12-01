@@ -1,0 +1,11 @@
+# Unit: `nav` — top navigation bar
+
+Root: `#hero > nav` (a `position:fixed` bar, `h-[50px]`, solid `#0a0a0a`, inset bottom hairline shadow, `z-30`). It is nested inside the `#hero` div in the source but is a page-level component — spec it standalone. Height is a constant 50px at every viewport.
+
+Known / to verify:
+- Links (desktop): Software, Hardware, Research Agent, Blog, Atlas, Developers, Contact, plus a "Try BIOS" CTA. Record each `href` exactly (some are in-page anchors like `#software`, others routes like `/blog`, `/agent-harness-atlas`, `/developers`, `/contact`) and whether each click is a hash jump / smooth scroll / route transition.
+- Logo: BIOS mark + wordmark. `clone/src/components/icons.tsx` already has `BiosMark`, `BiosMarkAnimated`, `BiosWordmark` — compare against `svgs/*.svg` and say whether they're pixel-equivalent or need changes (and which one the nav uses).
+- Below ~1024px the links collapse into a hamburger → full-screen opaque black drawer (per docs/RECON.md): "Try BIOS" stays visible in the top bar; a "Contact" pill CTA is at the bottom of the drawer. **Verify the exact breakpoint** by sweeping widths 1440→320 (step ~32px) and recording where the layout flips and which Tailwind variant does it (custom `tablet:` 800px vs `lg:` 1024px — they differ!). Open the drawer at 390 and 768 with your own Playwright script and capture: screenshot, DOM, open/close animation (duration/easing/what animates), body scroll-lock, focus handling, Escape/backdrop behavior, whether link click closes it, aria attributes (`aria-expanded`, `aria-controls`, `aria-label`).
+- No scroll-triggered style change was seen (bar is always solid) — re-verify by scrolling to 0/200/2000/6000 and diffing computed background/shadow/height. Is there a scroll-spy / active-link highlight? Check by scrolling to each section.
+- Hover/focus per link and CTA from `hover.json`; the site's hover language is reportedly a 0.15s CSS `filter` transition.
+- Extra screenshots for your dimension: `shot-<vw>-r0.png` is the closed bar; create your own open-drawer captures in the scratchpad and describe them (you may save them to `docs/qa/sections/nav/drawer-<vw>.png` — that one path is allowed).

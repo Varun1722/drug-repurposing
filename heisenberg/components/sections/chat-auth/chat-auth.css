@@ -1,0 +1,122 @@
+/*
+ * `.chat-auth` theme scope for the `/login` auth page.
+ *
+ * Why scoped: the rest of the clone is permanently dark and declares its
+ * shadcn tokens on `:root` (globals.css). The chat page is light by default
+ * with a light/dark toggle, so these overrides live on the page wrapper and
+ * leave `:root` — and therefore the homepage and blog — untouched. Global CSS
+ * imported from a component stays loaded across client navigations (Next docs,
+ * css.md), which is fine because every rule here is under `.chat-auth`.
+ *
+ * Values are the source's resolved tokens, light = `html.light`, dark =
+ * `html.dark` (docs/chat/qa/interaction-sweep.json → tokens.{light,dark}).
+ * Only the subset the auth page actually uses is ported; everything else the
+ * clone's `:root` already defines (--primary, --ring, --radius, …) inherits.
+ *
+ * The source keeps the class on <html>; here it is on the wrapper, toggled by
+ * ThemeToggle, so `dark:` utilities work via the `@custom-variant dark` in
+ * globals.css (`&:is(.dark *)`).
+ */
+.chat-auth {
+  color-scheme: light;
+
+  --background: #fff;
+  --foreground: #18181b;
+  --card: #fff;
+  --card-foreground: #18181b;
+  --popover: #fff;
+  --popover-foreground: #18181b;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #3f3f46;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #efeff1;
+  --accent-foreground: #18181b;
+  --destructive: #ef4444;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --info: #3b82f6;
+  /* --primary (#8edc87), --primary-foreground (#050608) and --ring (#8edc87)
+     are identical in both themes and already set on :root. */
+
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+.chat-auth.dark {
+  color-scheme: dark;
+
+  --background: #000;
+  --foreground: #fafafa;
+  --card: #000;
+  --card-foreground: #fafafa;
+  --popover: #000;
+  --popover-foreground: #fafafa;
+  --secondary: #262626;
+  --secondary-foreground: #fafafa;
+  --muted: #141414;
+  --muted-foreground: #a1a1aa;
+  --accent: #1f1f1f;
+  --accent-foreground: #fafafa;
+  --destructive: #f87171;
+  --border: #333;
+  --input: #333;
+  --info: #60a5fa;
+}
+
+/*
+ * MoleculePanel (docs/specs/chat-auth.spec.md §5.4). The NGL host is an opaque
+ * canvas whose background follows the theme (white / black, set from JS), so a
+ * blend mode that treats that colour as neutral lets the panel glow show
+ * through: `multiply` ignores white, `screen` ignores black. (HeroMolecule uses
+ * `screen` only, because the homepage is permanently dark.)
+ */
+.chat-molecule-box {
+  /* `cqw` units for the wordmark: it scales with the box, not the viewport. */
+  container-type: size;
+}
+.chat-molecule {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 1.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.chat-auth.dark .chat-molecule {
+  mix-blend-mode: screen;
+}
+.chat-molecule[data-ready="true"] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-molecule {
+    transition: none;
+  }
+}
+
+/*
+ * Live "HOUSE" text centred over the molecule (decision D8: Fraunces 600, the
+ * theme foreground, with a soft halo in the panel colour so it stays readable
+ * over the ribbons). The source bakes "B/OS" into the canvas instead.
+ * Starting values from the spec — 12cqw and the halo are tuned from
+ * screenshots in Phase 4.
+ */
+.chat-molecule-wordmark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  /* letter-spacing leaves a trailing gap; shift by half of it to re-centre */
+  padding-left: 0.1em;
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--font-fraunces), Georgia, serif;
+  font-weight: 600;
+  font-size: 12cqw;
+  letter-spacing: 0.1em;
+  color: var(--foreground);
+  text-shadow:
+    0 0 0.35em var(--background),
+    0 0 0.12em var(--background);
+}
