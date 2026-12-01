@@ -1,12 +1,14 @@
-// OpenAI API client — replaces lib/perplexity.ts for LLM/intelligence calls.
-// Live web search is handled separately via lib/exa.ts.
+// LLM client for every model call in the app. Live web search is handled separately via lib/exa.ts.
+//
+// The provider (OpenAI or GLM) is chosen by LLM_PROVIDER; see lib/llm-provider.ts. Both are called
+// through the OpenAI chat-completions protocol, so there is one request path here.
 //
 // Two entry points:
-//   queryOpenAI            free-text completions (prose, markdown sections)
-//   queryOpenAIStructured  schema-constrained completions (Structured Outputs)
+//   queryLLM            free-text completions (prose, markdown sections)
+//   queryLLMStructured  schema-constrained completions (OpenAI Structured Outputs; JSON mode on GLM)
 // and the same two driven by a prompts/*.prompt file:
-//   queryPrompt            render the prompt file, then queryOpenAI
-//   queryPromptStructured  render the prompt file, then queryOpenAIStructured
+//   queryPrompt            render the prompt file, then queryLLM
+//   queryPromptStructured  render the prompt file, then queryLLMStructured
 // Prefer the *Prompt helpers: prompt text lives in prompts/, not in routes.
 //
 // Failure handling (see lib/retry.ts): transient API failures (429/5xx,
@@ -16,13 +18,11 @@
 
 import { z } from "zod/v4"
 import { SCHEMAS } from "./llm-schemas"
+import { llmProvider, providerConfig } from "./llm-provider"
 import { observe, observeGeneration, type GenerationResult } from "./observability"
 import { PromptError, renderPrompt, type PromptValue } from "./prompts"
 import { compactError, ExternalCallError, fetchWithRetry, type RetryPolicy } from "./retry"
 import { toStrictJsonSchema } from "./strict-schema"
-
-const OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
-const DEFAULT_MODEL = "gpt-5.6-terra"
 
 interface ChatChoice {
   finish_reason?: string | null
@@ -35,19 +35,17 @@ interface ChatChoice {
  * stuck call fails with a clean error instead of the platform killing the
  * request. The default fits the longer (180-300s) routes.
  */
-export interface OpenAICallOptions {
+export interface LLMCallOptions {
   maxTotalMs?: number
 }
 
-const OPENAI_POLICY: RetryPolicy = {
+const LLM_POLICY: RetryPolicy = {
   maxAttempts: 4,
   baseDelayMs: 1_000,
   maxDelayMs: 15_000,
   maxTotalMs: 150_000,
   maxRetryAfterMs: 20_000,
 }
-
-const REASONING_EFFORT = "medium"
 
 /**
  * One chat completion, traced as a Langfuse generation (model, messages,
@@ -58,25 +56,22 @@ async function postChatCompletion<T>(
   extra: Record<string, unknown>,
   systemPrompt: string,
   userPrompt: string,
-  options: OpenAICallOptions,
+  options: LLMCallOptions,
   read: (choice: ChatChoice) => T,
   metadata: Record<string, unknown> = {}
 ): Promise<T> {
-  const apiKey = process.env.OPENAI_API_KEY
-  if (!apiKey) throw new Error("OPENAI_API_KEY not set")
-
-  const model = process.env.OPENAI_MODEL || DEFAULT_MODEL
+  const { provider, url, apiKey, model, params } = providerConfig()
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: userPrompt },
   ]
 
   return observeGeneration(
-    { model, input: messages, modelParameters: { reasoning_effort: REASONING_EFFORT }, metadata },
+    { model, input: messages, modelParameters: params, metadata: { provider, ...metadata } },
     async (generation) => {
       // A chat completion has no side effects, so repeating it is safe.
       const res = await fetchWithRetry(
-        OPENAI_API_URL,
+        url,
         {
           method: "POST",
           headers: {
@@ -90,14 +85,14 @@ async function postChatCompletion<T>(
             // support the default (1) and reject any other value.
             // No max_completion_tokens: hidden reasoning counts toward it, and once the model spent all
             // 8,000 tokens on reasoning and wrote no reply (finish_reason "length"). The route's time
-            // budget bounds a call instead. A model without reasoning rejects reasoning_effort (HTTP 400).
-            reasoning_effort: REASONING_EFFORT,
+            // budget bounds a call instead. `params` is the provider's reasoning setting.
+            ...params,
             ...extra,
           }),
         },
         {
-          source: "openai",
-          policy: { ...OPENAI_POLICY, ...(options.maxTotalMs ? { maxTotalMs: options.maxTotalMs } : {}) },
+          source: provider,
+          policy: { ...LLM_POLICY, ...(options.maxTotalMs ? { maxTotalMs: options.maxTotalMs } : {}) },
         }
       )
 
@@ -105,11 +100,11 @@ async function postChatCompletion<T>(
       try {
         data = await res.json()
       } catch {
-        throw new ExternalCallError("openai", "bad_response", "openai: response was not valid JSON")
+        throw new ExternalCallError(provider, "bad_response", `${provider}: response was not valid JSON`)
       }
       const choice = data.choices?.[0]
       if (!choice) {
-        throw new ExternalCallError("openai", "bad_response", "openai: response had no choices[0]")
+        throw new ExternalCallError(provider, "bad_response", `${provider}: response had no choices[0]`)
       }
       generation.record({
         output: choice.message?.content ?? choice.message?.refusal ?? null,
@@ -121,10 +116,10 @@ async function postChatCompletion<T>(
   )
 }
 
-export async function queryOpenAI(
+export async function queryLLM(
   systemPrompt: string,
   userPrompt: string,
-  options: OpenAICallOptions = {}
+  options: LLMCallOptions = {}
 ): Promise<string> {
   return postChatCompletion({}, systemPrompt, userPrompt, options, (choice) => choice.message?.content ?? "")
 }
@@ -139,10 +134,12 @@ export type LLMOutputErrorKind =
 
 /**
  * The API call succeeded but the reply is not a usable structured result.
- * Strict mode guarantees schema-valid JSON for a normal completion, so these
- * only occur when the model refused, ran out of tokens, was content-filtered,
- * or returned values that fail our own (stricter) Zod validation. Callers
- * decide the fallback; they should record `kind` instead of failing silently.
+ * OpenAI's strict mode guarantees schema-valid JSON for a normal completion, so
+ * there these only occur when the model refused, ran out of tokens, was
+ * content-filtered, or returned values that fail our own (stricter) Zod
+ * validation. GLM's JSON mode guarantees JSON but not the schema, so
+ * `invalid_json` and `schema_mismatch` are more likely there. Callers decide
+ * the fallback; they should record `kind` instead of failing silently.
  */
 export class LLMOutputError extends Error {
   /** How many replies were tried (an empty/malformed one is asked for again once). */
@@ -177,9 +174,11 @@ const REPAIRABLE: ReadonlySet<LLMOutputErrorKind> = new Set(["empty", "invalid_j
 const MAX_OUTPUT_ATTEMPTS = 2
 
 /**
- * Chat completion constrained to `schema` via `response_format: json_schema`
- * (strict). Returns the parsed, Zod-validated object. `name` labels the schema
- * in the request ([a-zA-Z0-9_-], max 64 chars).
+ * Chat completion constrained to `schema`. On OpenAI that is `response_format:
+ * json_schema` (strict). GLM has no such mode, so it gets `json_object` plus the
+ * schema written into the system prompt. Either way the reply is parsed and
+ * validated with Zod. `name` labels the schema in the request
+ * ([a-zA-Z0-9_-], max 64 chars).
  *
  * An empty or malformed reply is retried once, with a one-line description of
  * what was wrong appended to the prompt so the model can correct it.
@@ -188,16 +187,16 @@ const MAX_OUTPUT_ATTEMPTS = 2
  *         still unusable on the second try. ExternalCallError when the API
  *         could not be reached (after retries).
  */
-export async function queryOpenAIStructured<T extends z.ZodType>(
+export async function queryLLMStructured<T extends z.ZodType>(
   systemPrompt: string,
   userPrompt: string,
   schema: T,
   name: string,
-  options: OpenAICallOptions = {}
+  options: LLMCallOptions = {}
 ): Promise<z.infer<T>> {
   let prompt = userPrompt
   // One deadline across both tries: the re-ask gets what is left, not a fresh budget.
-  const deadline = Date.now() + (options.maxTotalMs ?? OPENAI_POLICY.maxTotalMs)
+  const deadline = Date.now() + (options.maxTotalMs ?? LLM_POLICY.maxTotalMs)
   for (let attempt = 1; ; attempt++) {
     try {
       const remaining = Math.max(1, deadline - Date.now())
@@ -206,7 +205,7 @@ export async function queryOpenAIStructured<T extends z.ZodType>(
       if (!(error instanceof LLMOutputError)) throw error
       error.attempts = attempt
       if (!REPAIRABLE.has(error.kind) || attempt >= MAX_OUTPUT_ATTEMPTS) throw error
-      console.warn(`[openai] Reply unusable (${error.kind}); asking again.`)
+      console.warn(`[${llmProvider()}] Reply unusable (${error.kind}); asking again.`)
       prompt =
         `${userPrompt}\n\nYour previous reply was rejected: ${compactError(error, 300)}\n` +
         `Reply again with JSON that satisfies the schema.`
@@ -219,22 +218,39 @@ async function structuredOnce<T extends z.ZodType>(
   userPrompt: string,
   schema: T,
   name: string,
-  options: OpenAICallOptions,
+  options: LLMCallOptions,
   attempt: number
 ): Promise<z.infer<T>> {
+  const jsonSchema = jsonSchemaFor(schema)
+  const jsonSchemaMode = providerConfig().structured === "json_schema"
   return postChatCompletion(
-    {
-      response_format: {
-        type: "json_schema",
-        json_schema: { name, strict: true, schema: jsonSchemaFor(schema) },
-      },
-    },
-    systemPrompt,
+    jsonSchemaMode
+      ? { response_format: { type: "json_schema", json_schema: { name, strict: true, schema: jsonSchema } } }
+      : { response_format: { type: "json_object" } },
+    jsonSchemaMode ? systemPrompt : `${systemPrompt}\n\n${jsonModeInstruction(name, jsonSchema)}`,
     userPrompt,
     options,
     (choice) => readStructured(choice, schema),
     { schema: name, attempt }
   )
+}
+
+/**
+ * What a provider without a schema mode is told instead: reply with bare JSON that fits the schema.
+ * The schema is the strict one (every key required, no extra keys), so "exactly" is accurate.
+ */
+function jsonModeInstruction(name: string, jsonSchema: Record<string, unknown>): string {
+  return (
+    `Reply with one JSON object and nothing else: no prose and no code fences. ` +
+    `It must satisfy this JSON Schema (${name}) exactly, with every required key present and no extra keys:\n` +
+    JSON.stringify(jsonSchema)
+  )
+}
+
+/** The JSON inside a ```json fence, if the whole reply is one. Models in JSON mode sometimes add it. */
+function stripCodeFence(text: string): string {
+  const fenced = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i.exec(text)
+  return fenced ? fenced[1] : text
 }
 
 /** The reply as a validated `schema` value, or LLMOutputError saying why it is unusable. */
@@ -243,13 +259,15 @@ function readStructured<T extends z.ZodType>(choice: ChatChoice, schema: T): z.i
   if (message?.refusal) {
     throw new LLMOutputError("refusal", `Model refused: ${message.refusal}`)
   }
-  if (choice?.finish_reason === "length") {
+  // "model_context_window_exceeded" is GLM's.
+  if (choice?.finish_reason === "length" || choice?.finish_reason === "model_context_window_exceeded") {
     throw new LLMOutputError(
       "truncated",
       "Reply was cut off at the model's output limit before the JSON was complete"
     )
   }
-  if (choice?.finish_reason === "content_filter") {
+  // "sensitive" is GLM's.
+  if (choice?.finish_reason === "content_filter" || choice?.finish_reason === "sensitive") {
     throw new LLMOutputError("content_filter", "Reply stopped by the content filter")
   }
   if (!message?.content) {
@@ -258,7 +276,7 @@ function readStructured<T extends z.ZodType>(choice: ChatChoice, schema: T): z.i
 
   let parsed: unknown
   try {
-    parsed = JSON.parse(message.content)
+    parsed = JSON.parse(stripCodeFence(message.content))
   } catch {
     throw new LLMOutputError("invalid_json", "Reply was not valid JSON")
   }
@@ -277,7 +295,7 @@ function readStructured<T extends z.ZodType>(choice: ChatChoice, schema: T): z.i
 export async function queryPrompt(
   id: string,
   variables: Record<string, PromptValue>,
-  options: OpenAICallOptions = {}
+  options: LLMCallOptions = {}
 ): Promise<string> {
   const prompt = renderPrompt(id, variables)
   if (prompt.outputSchema !== null) {
@@ -285,7 +303,7 @@ export async function queryPrompt(
       `${id} declares output.schema '${prompt.outputSchema}'; call queryPromptStructured instead`
     )
   }
-  return observePrompt(prompt, () => queryOpenAI(prompt.system, prompt.user, options))
+  return observePrompt(prompt, () => queryLLM(prompt.system, prompt.user, options))
 }
 
 /**
@@ -309,7 +327,7 @@ export async function queryPromptStructured<T extends z.ZodType>(
   id: string,
   variables: Record<string, PromptValue>,
   schema: T,
-  options: OpenAICallOptions = {}
+  options: LLMCallOptions = {}
 ): Promise<z.infer<T>> {
   const prompt = renderPrompt(id, variables)
   const registry: Record<string, z.ZodType> = SCHEMAS
@@ -321,6 +339,6 @@ export async function queryPromptStructured<T extends z.ZodType>(
     )
   }
   return observePrompt(prompt, () =>
-    queryOpenAIStructured(prompt.system, prompt.user, schema, prompt.outputSchema!, options)
+    queryLLMStructured(prompt.system, prompt.user, schema, prompt.outputSchema!, options)
   )
 }

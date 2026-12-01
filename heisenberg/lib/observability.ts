@@ -243,7 +243,7 @@ export async function observeGeneration<T>(
   fn: (recorder: GenerationRecorder) => Promise<T>
 ): Promise<T> {
   if (!tracing()) return fn(noRecorder)
-  const generation = startChild("openai.chat", attributes, "generation") as LangfuseGeneration | undefined
+  const generation = startChild("llm.chat", attributes, "generation") as LangfuseGeneration | undefined
   if (!generation) return fn(noRecorder)
   const recorder: GenerationRecorder = {
     record({ output, usage, finishReason }) {

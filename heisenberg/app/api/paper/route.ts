@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireUser } from "@/lib/auth"
 import { claimRunCall, saveRunStep } from "@/lib/runs"
-import { queryPrompt } from "@/lib/openai"
+import { queryPrompt } from "@/lib/llm"
 import { promptVersions } from "@/lib/prompts"
 import { errorPayload, routeBudget } from "@/lib/retry"
 import { reportError, traced } from "@/lib/observability"

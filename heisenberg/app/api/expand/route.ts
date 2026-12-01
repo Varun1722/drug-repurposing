@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server"
 import { requireUser } from "@/lib/auth"
 import { claimRunCall, saveRunStep, withoutPdbText } from "@/lib/runs"
-import { queryPromptStructured, LLMOutputError } from "@/lib/openai"
+import { queryPromptStructured, LLMOutputError } from "@/lib/llm"
+import { llmProvider } from "@/lib/llm-provider"
 import { DrugNameListSchema } from "@/lib/llm-schemas"
 import { resolveCompounds, resolveStages, type Lookup } from "@/lib/lookups"
 import { search3dSimilar } from "@/lib/pubchem"
@@ -135,7 +136,7 @@ async function handlePost(req: Request) {
           // No names -> no new ligands -> the route returns an empty
           // newTargets list; the warning tells the UI why.
           reportError("expand", error, { level: "warning" })
-          warnings.push({ source: "openai", kind: error.kind, message: `Drug-name reply unusable: ${error.message}` })
+          warnings.push({ source: llmProvider(), kind: error.kind, message: `Drug-name reply unusable: ${error.message}` })
         }
       }
 

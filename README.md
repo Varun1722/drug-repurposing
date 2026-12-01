@@ -23,7 +23,7 @@ Web app (needs Node 20 and pnpm):
 
 ```bash
 cd heisenberg
-cp .env.example .env      # fill in OPENAI_API_KEY, EXA_API_KEY, GNINA_JOB_API_URL
+cp .env.example .env      # fill in OPENAI_API_KEY (or LLM_PROVIDER=glm and GLM_API_KEY), EXA_API_KEY, GNINA_JOB_API_URL
 pnpm install
 pnpm dev                  # http://localhost:3000
 pnpm test

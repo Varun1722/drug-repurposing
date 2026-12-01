@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireUser } from "@/lib/auth"
 import { appendChat, claimRunCall, saveForRun } from "@/lib/runs"
-import { queryPrompt } from "@/lib/openai"
+import { queryPrompt } from "@/lib/llm"
 import { errorPayload } from "@/lib/retry"
 import { reportError, traced } from "@/lib/observability"
 

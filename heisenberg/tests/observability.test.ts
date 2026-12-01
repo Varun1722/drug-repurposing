@@ -7,7 +7,7 @@ import { after, afterEach, before, describe, it } from "node:test"
 import { InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan } from "@opentelemetry/sdk-trace-base"
 
 import { DrugNameListSchema } from "../lib/llm-schemas"
-import { LLMOutputError, queryPrompt, queryPromptStructured } from "../lib/openai"
+import { LLMOutputError, queryPrompt, queryPromptStructured } from "../lib/llm"
 import { registerLangfuse, sentryGrouping, setRunContext, traced, unregisterLangfuse } from "../lib/observability"
 import { ExternalCallError } from "../lib/retry"
 import { scrubEvent } from "../lib/sentry-options"
@@ -57,7 +57,7 @@ describe("Langfuse tracing", () => {
     const spans = exporter.getFinishedSpans()
     const [root] = named(spans, "expand")
     const [prompt] = named(spans, "analysis/class_expansion")
-    const [generation] = named(spans, "openai.chat")
+    const [generation] = named(spans, "llm.chat")
     assert.ok(root && prompt && generation, `spans: ${spans.map((s) => s.name).join(", ")}`)
 
     // One trace, nested root > prompt > generation.
@@ -100,7 +100,7 @@ describe("Langfuse tracing", () => {
       http.restore()
     }
 
-    const calls = named(exporter.getFinishedSpans(), "openai.chat").sort(
+    const calls = named(exporter.getFinishedSpans(), "llm.chat").sort(
       (a, b) => Number(meta(a, "attempt")) - Number(meta(b, "attempt"))
     )
     assert.equal(calls.length, 2)
@@ -118,7 +118,7 @@ describe("Langfuse tracing", () => {
     } finally {
       http.restore()
     }
-    const [generation] = named(exporter.getFinishedSpans(), "openai.chat")
+    const [generation] = named(exporter.getFinishedSpans(), "llm.chat")
     assert.equal(attr(generation, "langfuse.observation.level"), "ERROR")
     assert.equal(meta(generation, "errorKind"), "openai:auth")
   })
@@ -156,7 +156,7 @@ describe("Langfuse tracing", () => {
     const spans = exporter.getFinishedSpans()
     assert.equal(new Set(spans.map((s) => s.spanContext().traceId)).size, 1)
     const prompts = named(spans, "analysis/class_expansion").map((s) => s.spanContext().spanId)
-    const parents = named(spans, "openai.chat").map((s) => s.parentSpanContext?.spanId)
+    const parents = named(spans, "llm.chat").map((s) => s.parentSpanContext?.spanId)
     assert.equal(prompts.length, 2)
     assert.deepEqual([...parents].sort(), [...prompts].sort())
   })

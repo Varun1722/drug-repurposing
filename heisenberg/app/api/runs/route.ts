@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireUser } from "@/lib/auth"
 import { getDb } from "@/lib/db"
+import { llmModel } from "@/lib/llm-provider"
 import { compactError } from "@/lib/retry"
 import { countRecentRuns, createRun, listRuns, maxRunsPerDay } from "@/lib/runs"
 
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
         { status: 429 }
       )
     }
-    const runId = await createRun(db, user.userId, disease, process.env.OPENAI_MODEL || undefined)
+    const runId = await createRun(db, user.userId, disease, llmModel())
     return NextResponse.json({ runId }, { status: 201 })
   } catch (error) {
     return unavailable(error)
