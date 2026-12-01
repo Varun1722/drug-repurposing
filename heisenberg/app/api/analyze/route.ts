@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { requireUser } from "@/lib/auth"
 import { claimRunCall, saveRunStep } from "@/lib/runs"
-import { queryPromptStructured, LLMOutputError } from "@/lib/openai"
+import { queryPromptStructured, LLMOutputError } from "@/lib/llm"
 import { ReasoningDecisionSchema } from "@/lib/llm-schemas"
 import { errorPayload } from "@/lib/retry"
 import { MAX_DOCKING_ROUND, mayExpandAfter } from "@/lib/rounds"

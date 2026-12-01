@@ -9,6 +9,7 @@ const SOURCE_LABELS: Record<string, string> = {
   chembl: "ChEMBL",
   rcsb: "RCSB PDB",
   openai: "OpenAI",
+  glm: "GLM",
   exa: "Exa web search",
   pubmed: "PubMed",
   gnina: "GNINA docking",

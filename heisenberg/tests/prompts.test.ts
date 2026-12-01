@@ -140,13 +140,13 @@ describe("shipped prompts", () => {
     })
   }
 
-  it("no API route calls the raw OpenAI client (prompts live in prompts/)", () => {
+  it("no API route calls the raw LLM client (prompts live in prompts/)", () => {
     const offenders: string[] = []
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const path = join(dir, entry.name)
         if (entry.isDirectory()) walk(path)
-        else if (entry.name === "route.ts" && /queryOpenAI(Structured)?\b/.test(readFileSync(path, "utf8"))) offenders.push(path)
+        else if (entry.name === "route.ts" && /queryLLM(Structured)?\b/.test(readFileSync(path, "utf8"))) offenders.push(path)
       }
     }
     walk(join(ROOT, "app", "api"))

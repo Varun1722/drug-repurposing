@@ -1,4 +1,4 @@
-// Tests for schema-constrained OpenAI calls (lib/openai.ts, lib/strict-schema.ts,
+// Tests for schema-constrained LLM calls (lib/llm.ts, lib/strict-schema.ts,
 // lib/llm-schemas.ts). fetch is mocked: no API key, no network.
 
 import assert from "node:assert/strict"
@@ -14,10 +14,10 @@ import {
 } from "../lib/llm-schemas"
 import {
   LLMOutputError,
-  queryOpenAIStructured,
+  queryLLMStructured,
   queryPrompt,
   queryPromptStructured,
-} from "../lib/openai"
+} from "../lib/llm"
 import { PromptError } from "../lib/prompts"
 import { ExternalCallError } from "../lib/retry"
 import { toStrictJsonSchema } from "../lib/strict-schema"
@@ -58,7 +58,7 @@ describe("strict schema conversion", () => {
 
 type Choice = { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }
 
-describe("queryOpenAIStructured / queryPrompt*", () => {
+describe("queryLLMStructured / queryPrompt*", () => {
   const realFetch = globalThis.fetch
   let lastBody: any
 
@@ -98,7 +98,7 @@ describe("queryOpenAIStructured / queryPrompt*", () => {
     globalThis.setTimeout = realSetTimeout
   })
 
-  const call = () => queryOpenAIStructured("sys", "usr", ProteinListSchema, "ProteinList")
+  const call = () => queryLLMStructured("sys", "usr", ProteinListSchema, "ProteinList")
   const kindOf = async (choice: Choice) => {
     reply(choice)
     try {
@@ -186,7 +186,7 @@ describe("queryOpenAIStructured / queryPrompt*", () => {
   it("asks again once for a malformed reply, telling the model what was wrong", async () => {
     reply(ok({ proteins: ["EGFR"] }))
     queue = [[ok({ proteins: "EGFR" }), 200]]
-    assert.deepEqual(await queryOpenAIStructured("sys", "original prompt", ProteinListSchema, "ProteinList"), {
+    assert.deepEqual(await queryLLMStructured("sys", "original prompt", ProteinListSchema, "ProteinList"), {
       proteins: ["EGFR"],
     })
     assert.equal(bodies.length, 2)
@@ -229,7 +229,7 @@ describe("queryOpenAIStructured / queryPrompt*", () => {
         await new Promise((r) => realSetTimeout(r, 80))
         return slow(...args)
       }) as typeof fetch
-      await queryOpenAIStructured("s", "u", ProteinListSchema, "ProteinList", { maxTotalMs: 5_000 })
+      await queryLLMStructured("s", "u", ProteinListSchema, "ProteinList", { maxTotalMs: 5_000 })
     } finally {
       AbortSignal.timeout = real
     }
@@ -241,7 +241,7 @@ describe("queryOpenAIStructured / queryPrompt*", () => {
     // maxTotalMs 1ms leaves no room for a second attempt, so the first failure is final.
     reply({}, 503)
     await assert.rejects(
-      queryOpenAIStructured("s", "u", ProteinListSchema, "ProteinList", { maxTotalMs: 1 }),
+      queryLLMStructured("s", "u", ProteinListSchema, "ProteinList", { maxTotalMs: 1 }),
       (e: unknown) => e instanceof ExternalCallError && e.attempts === 1
     )
   })
@@ -249,7 +249,7 @@ describe("queryOpenAIStructured / queryPrompt*", () => {
   it("validates enums with zod on the way back", async () => {
     reply(ok({ rationale: "r", hypothesis: "h", action: "delete_everything", seed_cids: null, drug_class: null, drug_names: null }))
     await assert.rejects(
-      queryOpenAIStructured("s", "u", ReasoningDecisionSchema, "ReasoningDecision"),
+      queryLLMStructured("s", "u", ReasoningDecisionSchema, "ReasoningDecision"),
       (e: unknown) => e instanceof LLMOutputError && e.kind === "schema_mismatch"
     )
   })

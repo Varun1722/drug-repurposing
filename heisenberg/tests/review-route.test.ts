@@ -2,7 +2,7 @@
 // off must still give every drug (lib/drug-map.ts has the unit tests). In real runs a
 // cut-off reply left NSCLC and COVID-19 with no review drugs at all. The fake model
 // cuts a reply off when it would name more than 66 drugs: a stand-in for any limit on
-// the reply, since what cut off the real replies was hidden reasoning (see lib/openai.ts).
+// the reply, since what cut off the real replies was hidden reasoning (see lib/llm.ts).
 
 import assert from "node:assert/strict"
 import { after, afterEach, before, beforeEach, describe, it } from "node:test"

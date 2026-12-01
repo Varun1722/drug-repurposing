@@ -3,7 +3,7 @@
 // One extraction call over the whole review could come back cut off ("truncated") and
 // the route then went on with no review drugs at all (NSCLC and COVID-19 in real runs;
 // in the one run measured the model had spent the whole 8,000-token cap on hidden
-// reasoning and written nothing, which is why lib/openai.ts no longer sets a cap). So:
+// reasoning and written nothing, which is why lib/llm.ts no longer sets a cap). So:
 // each review section is extracted on its own and at the same time (shorter input, a
 // faster step); a cut-off reply is retried on the two halves of that text; what cannot
 // be recovered costs a warning and only that piece, never the other pieces. An API
@@ -11,7 +11,8 @@
 
 import { DrugProteinMapSchema, type DrugProteinMap } from "./llm-schemas"
 import { reportError } from "./observability"
-import { LLMOutputError, queryPromptStructured, type OpenAICallOptions } from "./openai"
+import { LLMOutputError, queryPromptStructured, type LLMCallOptions } from "./llm"
+import { llmProvider } from "./llm-provider"
 import type { FailureWarning } from "./retry"
 import { shortenDrugName, type ReviewDrug } from "./types"
 
@@ -91,7 +92,7 @@ async function extractPiece(
   text: string,
   disease: string,
   proteins: string[],
-  callOptions: () => OpenAICallOptions,
+  callOptions: () => LLMCallOptions,
   depth: number
 ): Promise<Piece> {
   try {
@@ -118,7 +119,7 @@ async function extractPiece(
       drugs: [],
       warnings: [
         {
-          source: "openai",
+          source: llmProvider(),
           kind: error.kind,
           message: `Drug-protein map unusable for the ${label} section (${error.kind}); its drugs are missing`,
         },
@@ -135,7 +136,7 @@ export async function extractDrugMap(
   sections: DrugMapSection[],
   disease: string,
   proteins: string[],
-  callOptions: () => OpenAICallOptions
+  callOptions: () => LLMCallOptions
 ): Promise<{ drugs: ReviewDrug[]; warnings: FailureWarning[] }> {
   const pieces = await Promise.all(
     sections

@@ -1,7 +1,7 @@
 # Prompts
 
 Every LLM prompt in the app lives here, as one file per call. The Next.js app
-loads them with `lib/prompts.ts` and calls the model through `lib/openai.ts`,
+loads them with `lib/prompts.ts` and calls the model through `lib/llm.ts`,
 so a prompt is written once and never inlined in a route.
 
 ```
@@ -56,7 +56,7 @@ Disease: {{disease}}
 ## Using a prompt
 
 ```ts
-import { queryPrompt, queryPromptStructured } from "@/lib/openai"
+import { queryPrompt, queryPromptStructured } from "@/lib/llm"
 import { ProteinListSchema } from "@/lib/llm-schemas"
 
 const text = await queryPrompt("report/methodology", { disease, overview })

@@ -1,4 +1,4 @@
-import { queryPrompt, queryPromptStructured, LLMOutputError } from "@/lib/openai"
+import { queryPrompt, queryPromptStructured, LLMOutputError } from "@/lib/llm"
 import { requireUser } from "@/lib/auth"
 import { claimRunCall, saveRunStep } from "@/lib/runs"
 import { ProteinListSchema } from "@/lib/llm-schemas"
@@ -12,12 +12,12 @@ import {
   toWarning,
   type FailureWarning,
 } from "@/lib/retry"
-import type { OpenAICallOptions } from "@/lib/openai"
+import type { LLMCallOptions } from "@/lib/llm"
 import type { ReviewDrug } from "@/lib/types"
 import { shortenDrugName } from "@/lib/types"
 import { observe, reportError, traced } from "@/lib/observability"
 
-export const maxDuration = 300 // 5 min — lit review makes several OpenAI + Exa calls
+export const maxDuration = 300 // 5 min — lit review makes several LLM + Exa calls
 
 // ---------- PubMed helpers ----------
 
@@ -214,7 +214,7 @@ function buildRepurposingQuery(proteins: string[]): string {
 
 async function extractProteinsFromText(
   text: string,
-  options: OpenAICallOptions
+  options: LLMCallOptions
 ): Promise<string[]> {
   try {
     const result = await queryPromptStructured(
@@ -246,7 +246,7 @@ function cleanNames(names: string[]): string[] {
  */
 async function extractProteinsFallback(
   disease: string,
-  options: OpenAICallOptions
+  options: LLMCallOptions
 ): Promise<string[]> {
   const searchResults = await webSearch(
     `protein targets implicated in ${disease} pathophysiology and treatment`,
@@ -275,9 +275,9 @@ async function extractProteinsFallback(
 async function discoverRepurposingCandidates(
   disease: string,
   proteins: string[],
-  options: OpenAICallOptions
+  options: LLMCallOptions
 ): Promise<string> {
-  // Perplexity used to do its own web search here. OpenAI's chat completions
+  // Perplexity used to do its own web search here. A chat completion
   // have no live browsing, so search Exa first and ground the write-up in
   // those results instead.
   const searchQuery =
@@ -337,10 +337,10 @@ async function handlePost(req: Request) {
           send({ type: "warning", warning })
         }
 
-        // Every OpenAI call below shares one deadline, so retries across the
+        // Every LLM call below shares one deadline, so retries across the
         // whole review stay inside maxDuration.
         const budget = routeBudget(285_000)
-        const callOptions = (): OpenAICallOptions => ({ maxTotalMs: budget() })
+        const callOptions = (): LLMCallOptions => ({ maxTotalMs: budget() })
 
         try {
           // Step 1: Search PubMed
@@ -349,8 +349,8 @@ async function handlePost(req: Request) {
           const diseasePapersText = formatPapersForPrompt(diseasePapers)
           send({ type: "progress", message: `Found ${diseasePapers.length} papers on PubMed` })
 
-          // Step 2: Generate literature review via OpenAI
-          send({ type: "progress", message: "Generating literature review with OpenAI..." })
+          // Step 2: Generate literature review with the LLM
+          send({ type: "progress", message: "Generating literature review..." })
           const firstReview = await queryPrompt("literature/review_first_pass", {
             disease,
             papers: diseasePapersText,

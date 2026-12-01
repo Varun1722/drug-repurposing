@@ -1,5 +1,5 @@
 // Schemas for LLM calls that must return structured JSON. Each one is sent to
-// OpenAI as a strict `json_schema` response format (see lib/openai.ts) and
+// OpenAI as a strict `json_schema` response format (see lib/llm.ts) and
 // then re-validated with Zod on the way back.
 //
 // Rules for strict mode (enforced by lib/strict-schema.ts):

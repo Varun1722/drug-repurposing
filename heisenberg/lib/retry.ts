@@ -47,13 +47,26 @@ export class ExternalCallError extends Error {
 }
 
 // A 429 whose body carries one of these codes means "no credit / over a spend
-// limit": retrying cannot restore access (OpenAI error-codes guide).
+// limit": retrying cannot restore access (OpenAI error-codes guide). The numeric
+// ones are Z.ai (GLM) business codes, which it also returns with HTTP 429: 1113
+// insufficient balance, 1308 and 1310 usage limits, 1316 to 1321 the 5-hour and
+// 7-day limits (Z.ai error-codes page). 1302 (rate limit) and 1305 (overloaded)
+// are not here: those do clear by waiting.
 export const BILLING_CODES: ReadonlySet<string> = new Set([
   "insufficient_quota",
   "credit_balance_exhausted",
   "organization_usage_limit_exceeded",
   "organization_spend_limit_exceeded",
   "project_spend_limit_exceeded",
+  "1113",
+  "1308",
+  "1310",
+  "1316",
+  "1317",
+  "1318",
+  "1319",
+  "1320",
+  "1321",
 ])
 
 export interface RetryPolicy {
@@ -140,9 +153,13 @@ function httpDetail(status: number, body: string): string {
 function isBilling(body: string): boolean {
   try {
     const err = (JSON.parse(body) as { error?: { code?: unknown; type?: unknown } }).error
-    return [err?.code, err?.type].some((v) => typeof v === "string" && BILLING_CODES.has(v))
+    // Z.ai documents `code` as an integer in its schema and shows a string in its example.
+    return [err?.code, err?.type].some(
+      (v) => (typeof v === "string" || typeof v === "number") && BILLING_CODES.has(String(v))
+    )
   } catch {
-    return [...BILLING_CODES].some((code) => body.includes(code))
+    // Not JSON: look for the named codes only. A bare number like "1113" would match anything.
+    return [...BILLING_CODES].some((code) => /\D/.test(code) && body.includes(code))
   }
 }
 
