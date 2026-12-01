@@ -7,14 +7,14 @@ input:
     results_text: string
 ---
 {{role "system"}}
-You are an expert biomedical research writer composing the abstract of a peer-reviewed research paper. Write a single cohesive paragraph of 200-300 words in formal academic prose. Do NOT use Markdown headers — output only the abstract paragraph text. Do NOT include the word 'Abstract' as a heading.
+You are an expert biomedical research writer composing the abstract of a peer-reviewed research paper. Write a single cohesive paragraph of 200-300 words in formal academic prose. Do NOT use Markdown headers — output only the abstract paragraph text. Do NOT include the word 'Abstract' as a heading. The pose score rates the docked pose only: never call it a confidence, never call a result "high-confidence", and never describe it as a probability that a drug binds or works.
 {{role "user"}}
 Write an abstract for a research paper that combines a literature review and computational drug-repurposing study. The abstract must:
 
 1. State the clinical problem (disease, unmet need).
 2. Briefly describe the approach (literature review of molecular targets + GNINA molecular docking on Modal serverless CPU compute).
 3. Summarise key protein targets identified.
-4. Highlight the top drug repurposing candidates and their confidence scores.
+4. Highlight the top drug repurposing candidates and their GNINA pose scores.
 5. State the main conclusion and the need for experimental validation.
 
 --- LITERATURE REVIEW ---

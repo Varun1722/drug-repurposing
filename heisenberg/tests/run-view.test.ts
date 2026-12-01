@@ -67,7 +67,7 @@ describe("runToView", () => {
     assert.deepEqual([view.status, view.failedSteps], ["done", []])
     assert.deepEqual(view.proteinNames, ["AMPK", "PTGS2", "GLP1R"])
     assert.deepEqual(view.proteins.map((p) => [p.name, p.pdbId]), [["AMPK", "4CFE"], ["PTGS2", "5KIR"], ["GLP1R", null]])
-    assert.deepEqual(view.drugs.map((d) => [d.name, d.confidenceScore, d.proteinTarget]), [
+    assert.deepEqual(view.drugs.map((d) => [d.name, d.poseScore, d.proteinTarget]), [
       ["Aspirin", 0.9, "PTGS2"],
       ["phenformin", 0.7, "AMPK"],
       ["metformin", 0.4, "AMPK, PTGS2"],
@@ -91,7 +91,7 @@ describe("runToView", () => {
 
     const view = runToView(await savedRun(runId))
 
-    assert.deepEqual(view.drugs.map((d) => [d.name, d.smiles, d.stage, d.confidenceScore]), [
+    assert.deepEqual(view.drugs.map((d) => [d.name, d.smiles, d.stage, d.poseScore]), [
       ["Metformin", "CN(C)C(=N)N=C(N)N", "approved", null],
       ["Aspirin", "CC(=O)OC1=CC=CC=C1C(=O)O", "approved", null],
     ], "Unfindium has no structure, as in the live run")

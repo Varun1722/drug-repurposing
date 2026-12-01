@@ -152,11 +152,31 @@ Recommended answers first. None is settled until the user says so.
 
 ## Implementation Notes
 
-- None yet.
+- **002a (branch `feat/002a-read-saved-docking-score`, from `feat/new-agent`, which holds 001; `develop` does not yet).**
+  - `heisenberg/lib/saved-scores.ts` is the compatibility reader. `readSavedScores` turns a stored row (`confidence`, `affinity`) into `poseScore` and `affinity`, and a missing affinity is `null`. `readSummary` reads `runs.summary.top[]` saved under either `confidence` or `poseScore`.
+  - Named `poseScore` from reopened row to view (`Drug.poseScore`), chat context (`pose score 0.88`, no percentage), report tables (`Pose score` header plus one legend line), analysis payload (`pose_score`) and the prompt lines that called it "confidence" (analysis, report, paper abstract). The literature prompt's evidence "Confidence level" is not a docking number and is unchanged.
+  - One rule sentence ("The pose score rates the docked pose only: never call it a confidence, never call a result "high-confidence", and never describe it as a probability that a drug binds or works.") is in the eight prompts that see docking numbers: `analysis/reasoning_decision`, `chat/answer`, `paper/abstract`, `paper/conclusion_from_full_text`, `paper/results`, `report/conclusion`, `report/methodology`, `report/results`. It was added after the first live run showed the model still writing "high-confidence" on its own.
+  - Removed `Protein.confidence` (`90 - i * 5`) and the `/deck` mock "Confidence 87%".
+  - `runToView` no longer turns a missing affinity into `0`; `DockingResult.confidenceRaw` is `number | null`.
+  - `summary.top` is now written as `poseScore`. Nothing renders `summary.top` today, so the dual read has no screen yet.
+- **Left for 002b on purpose:** the `docking_results.confidence` column, the worker event fields `confidenceScore` and `confidenceRaw`, `DockingResult`'s field names, the CNN affinity, and verifying units against GNINA documentation.
+- **Found, not fixed:**
+  - The worker defaults a missing GNINA affinity to `0.0` (`props.get("minimizedAffinity", 0.0)` in `services/docking/gnina_worker.py`), so a real run never stores an absent affinity as null. Only an already-null row stays null. 002b should make the worker report missing as missing.
+  - `prompts/report/methodology.prompt` still says "higher = better predicted binding" about the pose score. That is a stronger claim than the score supports; check it against GNINA documentation in 002b.
+  - A chat page loaded before this deploy still sends `confidence`; the route leaves that score out ("no pose score") instead of failing or guessing.
 
 ## Test Notes
 
-- None yet.
+- **002a:** `heisenberg/tests/saved-score.test.ts` (11 tests, on a real Postgres through PGlite, the real route handlers and a stubbed model).
+  - Reopens a recorded run and compares one value in the database row, the table row, the kept result and the panel metrics.
+  - An absent affinity stays `null` through reopen and into the panel.
+  - Chat, report and analysis requests, read from the body sent to the model, contain no `confiden…` and no percentage. The eight docking prompts must contain the rule sentence, and no prompt in the analysis, chat, paper or report folders uses "confidence" outside it.
+  - Summaries saved as `confidence` and as `poseScore` read the same; an entry with no score is dropped, not invented.
+  - Each of seven old behaviours was put back one at a time and the matching test failed.
+- Whole suite: 566 pass (555 before), `npx tsc --noEmit` clean, `pnpm build` passes. Node 22 is required (`engines`); the Homebrew `node` on this machine is 25.9.0 and fails to start, so the commands ran with `/opt/homebrew/opt/node@22/bin` first on `PATH`.
+- **Live check (2 December 2026, once, by hand):** the real chat, analyze and report handlers against GLM-5.3 (reasoning set to low), two fixture drugs, an in-memory database. Five calls, all HTTP 200, about 40 seconds, 2,651 prompt and 3,181 completion tokens. The model used "pose score" throughout, labelled its tables "Pose score", and the chat answer said the score "is not a probability that the drug works". It still wrote "high-confidence predicted binding mode" twice in the report (once under "Clinical Implications") and "how confidently the docking model predicts" once in chat. A script cannot catch that, and the second belongs to 002d's "Clinical Implications" change. No Modal, Neon or Clerk was used.
+  - **After the rule sentence was added, two more live runs** (same setup, 5 calls and about 6,100 tokens each): no line in the chat answer, the analysis or the report mentioned "confidence" or a percentage. Both chat answers called the score a pose-quality rating and said it is not a probability that the drug binds. Two runs is a small sample of a model that varies; the "Clinical Implications" section still appears in the report and is 002d's.
+- Not covered: the browser screens against a real saved run (needs Clerk and a database), and any live Modal docking run (the worker is unchanged in 002a).
 
 ## Review Notes
 

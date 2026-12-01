@@ -555,7 +555,7 @@ export class RunSession {
       const context = {
         disease: this.disease,
         proteins: this.proteinNames,
-        dockingResults: this.allResults.slice(0, 10).map((r) => ({ name: r.name, confidence: r.confidenceScore, protein: r.proteinTarget, mechanism: r.mechanism })),
+        dockingResults: this.allResults.slice(0, 10).map((r) => ({ name: r.name, poseScore: r.confidenceScore, protein: r.proteinTarget, mechanism: r.mechanism })),
         reviewSummary: this.reviewMd.slice(0, 2000),
       };
       const res = await apiFetch("/api/chat", POST({ question: text, context, runId: this.runId }));

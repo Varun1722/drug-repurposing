@@ -13,7 +13,7 @@ describe("expansionDrugs", () => {
     assert.equal(rows.length, 2)
     assert.deepEqual(rows.map((r) => r.name), ["A", "B"])
     assert.deepEqual(rows[0].targetProteins, ["BTK", "JAK1"])
-    assert.ok(rows.every((r) => r.round === 2 && r.category === "repurposing_candidate" && r.confidenceScore === null))
+    assert.ok(rows.every((r) => r.round === 2 && r.category === "repurposing_candidate" && r.poseScore === null))
   })
 
   it("numbers the ids from the start index so they cannot clash with rows already shown", () => {

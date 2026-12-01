@@ -257,7 +257,7 @@ export async function saveDockResults(db: Db, runId: string, round: number, resu
 export async function refreshDockSummary(db: Db, runId: string): Promise<void> {
   const [{ n }] = await db.select({ n: count() }).from(dockingResults).where(eq(dockingResults.runId, runId))
   const top = await db
-    .select({ drug: dockingResults.drug, protein: dockingResults.protein, confidence: dockingResults.confidence })
+    .select({ drug: dockingResults.drug, protein: dockingResults.protein, poseScore: dockingResults.confidence })
     .from(dockingResults)
     .where(eq(dockingResults.runId, runId))
     .orderBy(desc(dockingResults.confidence))

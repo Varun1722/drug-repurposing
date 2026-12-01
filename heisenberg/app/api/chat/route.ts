@@ -25,7 +25,8 @@ async function handlePost(req: Request) {
         proteins?: string[]
         dockingResults?: {
           name: string
-          confidence: number
+          /** GNINA CNN pose score, 0 to 1. */
+          poseScore?: number
           protein: string
           mechanism: string
         }[]
@@ -58,9 +59,11 @@ async function handlePost(req: Request) {
       contextStr += `Protein targets: ${context.proteins.join(", ")}\n`
     }
     if (context.dockingResults?.length) {
-      contextStr += `\nTop docking results:\n`
+      contextStr += `\nTop docking results (pose score: GNINA CNN, 0 to 1; not a probability that the drug works):\n`
       for (const r of context.dockingResults) {
-        contextStr += `- ${r.name}: ${Math.round(r.confidence * 100)}% confidence against ${r.protein} (${r.mechanism})\n`
+        // A page loaded before the rename still sends `confidence`: leave the score out rather than guess.
+        const score = typeof r.poseScore === "number" ? `pose score ${r.poseScore.toFixed(2)}` : "no pose score"
+        contextStr += `- ${r.name}: ${score} against ${r.protein} (${r.mechanism})\n`
       }
     }
     if (context.reviewSummary) {

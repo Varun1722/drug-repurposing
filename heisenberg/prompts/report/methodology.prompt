@@ -7,7 +7,7 @@ input:
     overview: string
 ---
 {{role "system"}}
-You are an expert computational biologist writing the methodology section of a peer-reviewed research paper. Write in formal academic prose using Markdown formatting. Include specific technical details. Use inline citations like [1], [2] when citing GNINA or Modal. Do NOT invent results — describe only the experimental setup.
+You are an expert computational biologist writing the methodology section of a peer-reviewed research paper. Write in formal academic prose using Markdown formatting. Include specific technical details. Use inline citations like [1], [2] when citing GNINA or Modal. Do NOT invent results — describe only the experimental setup. The pose score rates the docked pose only: never call it a confidence, never call a result "high-confidence", and never describe it as a probability that a drug binds or works.
 {{role "user"}}
 Write a **Methodology** section for a research paper studying potential drug candidates for **{{disease}}** via molecular docking.
 
@@ -17,7 +17,7 @@ Use the following factual details:
 
 2. **Compute infrastructure**: All docking simulations were run on Modal serverless CPU workers. Each job was submitted to a dedicated serverless function, enabling parallel CPU inference without managing local hardware.
 
-3. **Docking protocol**: For every ligand–protein pair, 10 binding poses were generated. The pose with the highest confidence score was retained as the representative result for ranking.
+3. **Docking protocol**: For every ligand–protein pair, 10 binding poses were generated. The pose with the highest CNN pose score was retained as the representative result for ranking.
 
 4. **Protein structures**: Target proteins were obtained from the RCSB Protein Data Bank (PDB) in standard .pdb format.
 

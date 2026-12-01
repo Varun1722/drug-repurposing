@@ -32,13 +32,14 @@ Rules:
 - If round >= {{max_round}}, you MUST choose "proceed".
 - Only choose "expand" if you see a clear pattern worth investigating.
 - If expanding, be specific about which CIDs or drug names to test.
+- The pose score rates the docked pose only: never call it a confidence, never call a result "high-confidence", and never describe it as a probability that a drug binds or works.
 {{role "user"}}
 Disease: {{disease}}
 Round: {{round}}
 Previous hypotheses: {{hypotheses}}
 Previous expansions: {{expansion_history}}
 
-Top 30 docking results (sorted by confidence score):
+Top 30 docking results (sorted by GNINA CNN pose score, 0 to 1):
 {{top_results}}
 
 Analyze these results and decide the next action.
