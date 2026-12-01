@@ -1,6 +1,6 @@
 ---
 slice: 001-remove-legacy
-status: in review
+status: done
 created: 2026-12-01
 updated: 2026-12-01
 ---
@@ -83,9 +83,16 @@ Take out code nothing live uses, so later slices start from a repo that matches 
 
 ## Review Notes
 
-- Pull request: https://github.com/Varun1722/drug-repurposing/pull/16 (into `feat/new-agent`). One CI check had passed and one was running when last read.
+- Pull request: https://github.com/Varun1722/drug-repurposing/pull/16, merged into `feat/new-agent` on 2026-12-01 (merge commit `b2a38f7`) with both CI checks passing and none failing.
 - Still to do by the user: `modal deploy services/docking/gnina_worker.py` to stop serving the old endpoint.
 
 ## Completion Learnings
 
-- None yet.
+- **Git history is now the reference for removed behaviour.** Roadmap items for SMILES canonicalization, CIF-to-PDB and PubMed XML parsing cite commit `f60f892`. Slices 009 and 011 should read the old code and its tests from there, not rewrite from memory.
+- **Docking scores are still named `confidenceScore` in code.** The worker's job events and the `api/analyze`, `api/report`, `api/expand` and `api/chat` routes all use that field name, so fixing only the user-facing wording would leave the misleading name in the data. This widens slice 002.
+- **The worker's job events do not say which binding-site tier was used.** The old README implied they did. Slice 002's "log the actual docking parameters" should include the box method.
+- **The removed `dock` endpoint is still reachable on Modal** until the worker is redeployed. It is the only open item from this slice.
+- **Environment:** the default Homebrew `node` on this machine is broken (missing library). Use `/opt/homebrew/opt/node@22/bin`, which matches `engines` in `package.json`. The pnpm store is warm, so `pnpm install --frozen-lockfile --offline` works without downloading.
+- **Pushing needs the right GitHub account.** `gh` and Git Credential Manager were signed in as an account without write access to the repo. `gh auth switch -u Varun1722` fixed it. Check the active account before the first push of a slice.
+- **Push every commit before opening the PR.** PR 16 merged before a follow-up commit was pushed, so that commit needed a second PR (17). One PR per slice, fully pushed, avoids the split.
+- **A grep for importers is a good first step for removals.** It found two items the original list missed (the unused typography plugin and a stale comment in `lib/rounds.ts`).

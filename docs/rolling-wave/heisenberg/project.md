@@ -49,8 +49,8 @@ Order is delivery order. Plan ids (L, S0 to S7) refer to `docs/house-md-v2-plan.
 
 | Slice | Status | Purpose | Notes |
 | --- | --- | --- | --- |
-| 001-remove-legacy | in review | Remove the legacy Python CLI and the old single-page UI. | Plan id L. Frees the repo of code nothing uses before new work starts. In PR 16. |
-| 002-scientific-honesty | pending | Make scores and status labels mean what they say | Plan id S0. Small and first: every later slice reads these labels. Depends on 001. |
+| 001-remove-legacy | done | Remove the legacy Python CLI and the old single-page UI. | Plan id L. Frees the repo of code nothing uses before new work starts. Merged in PR 16. |
+| 002-scientific-honesty | pending | Make scores and status labels mean what they say | Plan id S0. Small and first: every later slice reads these labels. Depends on 001. Widened by 001: the `confidenceScore` field name goes too, and the worker reports its binding-site tier. |
 | 003-evidence-records | pending | Add typed evidence and run records | Plan id S1a. Storage first, workflow second: the durable workflow in 004 writes into these tables. Depends on 002. |
 | 004-durable-workflow | pending | Run the pipeline on the server so a run survives restart | Plan id S1b. The largest unknown in the foundation, so the engine is chosen by a recovery exercise, not by popularity. Depends on 003. |
 | 005-canonical-dossier-export | pending | Export one canonical dossier per run | Plan id S1c. Closes the foundation. A rerender reads stored evidence and makes no new searches. Depends on 004. |
@@ -86,7 +86,8 @@ Each is safe to settle during the named slice, because that slice is where the a
 - Provider spend ceiling (004).
 - Workflow engine, decided by the recovery exercise (004).
 - Licences for model and data reuse (007, 009).
-- Branch naming and base branch for later slices. This slice's PR targets `feat/new-agent`; the project's usual base is `develop`.
+- Branch naming and base branch for later slices. Slice 001 merged into `feat/new-agent`; the project's usual base is `develop`.
+- When `feat/new-agent` is promoted to `develop` and then to `main`.
 
 ## Potential Risks
 
@@ -95,13 +96,16 @@ Each is safe to settle during the named slice, because that slice is where the a
 - MATRIX and TxGNN barely agree at the top of the list, partly because of what each omits. They must be compared on pairs neither trained on.
 - Trial start dates are a weak proxy for "unseen", and mapping errors and combination trials add noise.
 - The durable workflow engine is unproven until the recovery exercise in 004.
-- Docking scores can be mistaken for therapeutic potential if the naming in 002 slips.
+- Docking scores can be mistaken for therapeutic potential if the naming in 002 slips. The misleading `confidenceScore` name is still in the worker events, types and four API routes.
+- The removed synchronous `dock` endpoint stays reachable on Modal until `services/docking/gnina_worker.py` is redeployed.
 - Public-only validation cannot confirm any new hypothesis experimentally.
 
 ## Review Notes
 
-- 001 (PR 16): removes the legacy CLI, the old UI and the sync docking endpoint. Drug detail view gone until 009. Modal worker needs a redeploy to stop serving the old endpoint.
+- 001 (PR 16, merged): removed the legacy CLI, the old UI, the `/results-preview` page and the sync docking endpoint. 528 tests, `tsc` and `next build` passed. Drug detail view is gone until 009; there is no unattended run until 004. The Modal worker needs a redeploy to stop serving the old endpoint.
+- Environment: use Node 22 (`/opt/homebrew/opt/node@22/bin`); the default Homebrew node is broken on this machine. Check the active GitHub account before pushing.
 
 ## Change History
 
 - 2026-12-01: Created the project from `docs/implementation-slices.md` and `docs/house-md-v2-plan.md`. Roadmap of 13 slices; 001 implemented and in review.
+- 2026-12-01: Completed 001 (PR 16 merged). Widened 002 with the `confidenceScore` rename and the binding-site tier report. Added the Modal redeploy risk and an open question on promoting `feat/new-agent`.
