@@ -7,12 +7,15 @@ import { ConversationTitleBar } from "./ConversationTitleBar";
 import {
   hydrateFromStorage,
   isBusy,
+  loadRunDetail,
   sendMessage,
   useConversationStore,
 } from "./conversation-store";
 import { CentralIcon } from "./icons";
 import { MessageThread } from "./MessageThread";
 import { ResearchView } from "./ResearchView";
+import { ResultsPanel } from "./results";
+import { savedRunToPanelProps } from "./run-conversation";
 import { TargetPanel } from "./target/TargetPanel";
 
 /** Distance from the bottom (px) that still counts as "at the bottom". */
@@ -37,9 +40,15 @@ export function ConversationView({ id }: { id: string }) {
     hydrateFromStorage();
   }, []);
 
+  // A saved run arrives as a list row; its thread and panel are fetched when it is opened.
   useEffect(() => {
-    if (store.loaded && !conversation) router.replace("/chat");
-  }, [store.loaded, conversation, router]);
+    if (conversation?.run && !conversation.run.loaded) void loadRunDetail(id);
+  }, [id, conversation?.run]);
+
+  // An id is only unknown once the run list has been fetched too: a saved run opened by its link is not in the list before that.
+  useEffect(() => {
+    if (store.loaded && store.runsLoaded && !conversation) router.replace("/chat");
+  }, [store.loaded, store.runsLoaded, conversation, router]);
 
   const scrollToBottom = useCallback((smooth: boolean) => {
     const el = scroller.current;
@@ -83,13 +92,30 @@ export function ConversationView({ id }: { id: string }) {
   // Scientific Report chats have their own chrome (status header, progress panel).
   if (conversation.research) return <ResearchView conversation={conversation} />;
 
+  const run = conversation.run;
+
   const body = (
     <>
       <ConversationTitleBar conversation={conversation} />
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto px-4 sm:px-6">
-          <MessageThread conversation={conversation} />
+          {run && !run.loaded ? (
+            <div className="mx-auto max-w-3xl px-1 py-8 text-muted-foreground text-sm" role="status">
+              {run.error ? (
+                <>
+                  {run.error}{" "}
+                  <button type="button" onClick={() => void loadRunDetail(conversation.id, true)} className="cursor-pointer text-foreground underline underline-offset-2">
+                    Try again
+                  </button>
+                </>
+              ) : (
+                "Loading run…"
+              )}
+            </div>
+          ) : (
+            <MessageThread conversation={conversation} />
+          )}
         </div>
         {!atBottom && (
           <button
@@ -108,15 +134,29 @@ export function ConversationView({ id }: { id: string }) {
 
       <div className="px-4 py-4 sm:px-6">
         <div className="mx-auto max-w-3xl">
-          <Composer
-            variant="conversation"
-            busy={isBusy(conversation)}
-            onSend={(text, mode) => sendMessage(conversation.id, text, mode)}
-          />
+          {run ? (
+            <p className="text-center text-muted-foreground text-xs">Follow-up questions on saved runs arrive with the live pipeline.</p>
+          ) : (
+            <Composer
+              variant="conversation"
+              busy={isBusy(conversation)}
+              onSend={(text, mode) => sendMessage(conversation.id, text, mode)}
+            />
+          )}
         </div>
       </div>
     </>
   );
+
+  // A saved run gets its results panel beside the thread, read-only.
+  if (run?.saved) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>
+        <ResultsPanel {...savedRunToPanelProps(run.saved)} />
+      </div>
+    );
+  }
 
   // Target Analysis chats get the result panel beside the thread (full height, like the source).
   const target = conversation.messages.find((m) => m.role === "assistant" && m.target);

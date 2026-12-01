@@ -111,9 +111,11 @@ export function TraceDeck({ message }: { message: AssistantMessage }) {
 
   const header = live
     ? `Thinking… ${formatElapsed(elapsed)}`
-    : `Thought for ${formatElapsed(message.thoughtMs ?? 0)} · ${steps.length} ${
-        steps.length === 1 ? "step" : "steps"
-      }`;
+    : message.mode === "Saved run"
+      ? `${steps.length} ${steps.length === 1 ? "step" : "steps"} saved` // no thinking time was recorded
+      : `Thought for ${formatElapsed(message.thoughtMs ?? 0)} · ${steps.length} ${
+          steps.length === 1 ? "step" : "steps"
+        }`;
 
   const toggle = () => setExpanded((v) => !v);
 

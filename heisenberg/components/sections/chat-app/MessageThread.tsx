@@ -211,7 +211,8 @@ export function MessageThread({ conversation }: { conversation: Conversation }) 
               key={m.id}
               convId={conversation.id}
               message={m}
-              isLast={m.id === lastAssistantId}
+              // A saved run cannot be regenerated: the button would run the mock over a real answer.
+              isLast={m.id === lastAssistantId && !conversation.run}
             />
           ),
         )}

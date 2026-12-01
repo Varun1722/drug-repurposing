@@ -72,6 +72,8 @@ export function listRuns(db: Db, ownerId: string, limit = 50) {
     .select({
       id: runs.id,
       disease: runs.disease,
+      title: runs.title,
+      favorite: runs.favorite,
       status: runs.status,
       stage: runs.stage,
       summary: runs.summary,
@@ -97,6 +99,29 @@ export async function getRunDetail(db: Db, ownerId: string, runId: string) {
     db.select().from(chatMessages).where(eq(chatMessages.runId, runId)).orderBy(chatMessages.seq),
   ])
   return { run, steps, dockingResults: docking, chat }
+}
+
+/** What the user can change about a run. A null title goes back to showing the disease. */
+export interface RunPatch {
+  title?: string | null
+  favorite?: boolean
+}
+
+/**
+ * True if the caller's run exists (and was changed, if the patch had anything in it). Renaming or
+ * starring is not progress, so updated_at stays as it was.
+ */
+export async function updateRun(db: Db, ownerId: string, runId: string, patch: RunPatch): Promise<boolean> {
+  const set: Partial<typeof runs.$inferInsert> = {}
+  if (patch.title !== undefined) set.title = patch.title
+  if (patch.favorite !== undefined) set.favorite = patch.favorite
+  if (Object.keys(set).length === 0) return ownsRun(db, ownerId, runId)
+  const rows = await db
+    .update(runs)
+    .set(set)
+    .where(and(eq(runs.id, runId), eq(runs.ownerId, ownerId)))
+    .returning({ id: runs.id })
+  return rows.length > 0
 }
 
 /** True if a run of the caller's was deleted (its steps, docking results and chat go with it). */

@@ -12,6 +12,7 @@ import {
 } from "./conversation-store";
 import { CentralIcon } from "./icons";
 import { PAGE_ICON_BUTTON, PAGE_INPUT, PAGE_ROW_ACTION } from "./page-styles";
+import { runProgress } from "./run-conversation";
 
 /**
  * `/research-center` — "Research Center" (the sidebar's Studies page), class
@@ -43,6 +44,8 @@ const BADGE: Record<Status, { dot: string; badge: string; icon: "IconLoader" | "
 };
 
 function toRun(c: Conversation): Run | null {
+  // A saved run is listed from its row, before its thread is loaded.
+  if (c.run) return { id: c.id, title: c.title, status: runProgress(c.run, Date.now()), createdAt: c.createdAt };
   const replies = c.messages.filter((m) => m.role === "assistant");
   const first = replies[0];
   if (!first || first.role !== "assistant" || first.mode === "Fast") return null;

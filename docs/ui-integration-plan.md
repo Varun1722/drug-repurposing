@@ -164,4 +164,25 @@ The right-hand panel for the old middle column's behaviour, drafted in the desig
 - **Login:** `/login` keeps the design's layout, heading and molecule, with Clerk's sign-in box (Google and GitHub) restyled to match in place of the inert buttons and email form. Hash routing, so it stays one page.
 - **After sign-in:** people land on `/chat`; a signed-in visitor opening `/login` is sent to `/chat`. The sign-in and landing URLs are set in code (`lib/auth-urls.ts`, `ClerkProvider`, `proxy.ts`), so Vercel needs no new environment variables.
 - **User menu:** shows the Clerk user's name and initial, and Sign out works. The plan label and `$20.00` balance stay placeholders.
+- **Sign-in checked:** the signed-in flow (sign-in, landing, user menu) was confirmed working by you after this section was written.
 - **Design files edited:** `chat-auth/LoginPanel.tsx` (inert controls replaced), `chat-app/UserMenu.tsx` (real user, sign out), and `app/globals.css` (one more line: the layer order Clerk's styles need). `chat-auth/ClerkSignIn.tsx` is new.
+
+## 14. Slice 3 status: conversation = run (uncommitted)
+
+Saved runs are now conversations. The sidebar, Research Center, search palette, title bar and rename dialog are unchanged: they read the same store, which now also loads the user's runs.
+
+- **Beside the mock chats.** Real runs appear in the same list as the design's mock chats, which keep working as before. The composer still creates mock chats until slice 4, so a real run is made in `/legacy` for now.
+- **Database.** `runs` gains `title` (null = show the disease) and `favorite`. Migration `drizzle/0003_run_title_and_favorite.sql` is additive. **It has not been applied to Neon**: run `pnpm db:migrate` with `DATABASE_URL_UNPOOLED` set. Until then `GET /api/runs` answers 503 and the sidebar shows only the mock chats.
+- **API.** `PATCH /api/runs/[id]` renames and stars a run (`{ title?, favorite? }`, title 1 to 200 characters or null). Renaming does not change `updated_at`. `DELETE` already existed.
+- **Opening a run.** `/chat/[id]` fetches the run and builds the thread (the disease asked, one answer from the saved steps: paper, else report, else review, with a trace of the steps and docking) plus any follow-up chat. The results panel sits beside it, read-only. The composer is replaced by a note until slice 4; regenerate and retry are off for saved runs.
+- **Rename, star, delete** take effect at once and are saved on the server; if the server refuses, the change is undone.
+- **Research Center** lists saved runs from their rows. A run still marked "running" is shown as running for an hour after its last update, then as stopped, because a closed browser tab leaves it "running" for ever.
+- **Design files edited:** `conversation-store.ts`, `ConversationView.tsx`, `MessageThread.tsx`, `TraceDeck.tsx`, `ResearchCenter.tsx`. New: `run-conversation.ts`.
+- **Tests:** 36 new (database function, PATCH route, the mapper, the status rule). 494 pass.
+- **Not seen in a browser yet.** Checking the sidebar, opening, renaming, starring and deleting needs a signed-in session and a database, so it is deferred to the merge into `develop` (decided). The database function, the PATCH route and the mapper are tested against a real Postgres (PGlite) with the real migrations.
+
+### Checklist when merging to `develop`
+
+1. **Apply migration 0003 to Neon before the new code is deployed.** `GET /api/runs` now selects `title` and `favorite`; deployed before the migration it answers 503, which would also break "My runs" in `/legacy`. Migrating first is safe because the migration only adds columns and the old code ignores them.
+2. In the app, signed in: the sidebar lists your runs beside any mock chats; a run opens with its thread and read-only panel; rename, star and delete persist after a reload; a deleted run's link goes back to `/chat`; Research Center lists runs with the right status.
+3. Open a run made before this change (it has no title): it shows its disease.

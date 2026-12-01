@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from "react";
+import type { RunStatus, RunSummary } from "@/lib/db-schema";
+import type { SavedRun } from "@/lib/run-view";
+import { listItemToConversation, savedRunToMessages, type RunListItem } from "./run-conversation";
 import { targetAnswer, targetBackend } from "./target/target-backend";
 import type { TargetResult } from "./target/target-types";
 import {
@@ -12,7 +15,8 @@ import {
 } from "./mock-content";
 
 /**
- * Client-side conversation store for the mock chat. Module-level on purpose:
+ * Client-side conversation store. Most chats are mock (below); conversations with a `run` are
+ * saved runs, loaded from the runs API (docs/ui-integration-plan.md, slice 3). Module-level on purpose:
  * `/chat` → `/chat/[id]` is a client navigation, so a run started on one page
  * keeps streaming on the next. Finished chats persist in sessionStorage; a run
  * that was in flight when the page unloaded is finalized on hydrate.
@@ -86,16 +90,23 @@ export type Conversation = {
   research?: ResearchRun;
   /** Present on MD simulation chats: the thread shows the `MdToolCard` for this prompt (docs/chat/authed/MD-RECON.md). */
   md?: { query: string };
+  /**
+   * Present when this conversation is a saved run (the runs API), not a mock chat. The list row
+   * arrives first; the thread and results panel are built when the run is opened (`loaded`).
+   */
+  run?: { status: RunStatus; stage: string | null; summary: RunSummary; updatedAt: number; loaded: boolean; error?: string; saved?: SavedRun };
 };
 
 type State = {
   loaded: boolean;
+  /** The run list has been fetched (or the fetch failed). An unknown id is only "unknown" after this. */
+  runsLoaded: boolean;
   /** Newest first. */
   order: readonly string[];
   byId: Readonly<Record<string, Conversation>>;
 };
 
-const INITIAL: State = { loaded: false, order: [], byId: {} };
+const INITIAL: State = { loaded: false, runsLoaded: false, order: [], byId: {} };
 const STORAGE_KEY = "house-chat-conversations-v1";
 
 let state: State = INITIAL;
@@ -132,7 +143,8 @@ function persistSoon() {
   persistTimer = setTimeout(() => {
     try {
       const byId: Record<string, Conversation> = {};
-      for (const id of state.order) {
+      const order = state.order.filter((id) => !state.byId[id]?.run); // saved runs live in the database
+      for (const id of order) {
         const c = state.byId[id];
         byId[id] = {
           ...c,
@@ -140,7 +152,7 @@ function persistSoon() {
           messages: c.messages.map((m) => ({ ...m, fresh: undefined })),
         };
       }
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ order: state.order, byId }));
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ order, byId }));
     } catch {
       /* storage unavailable or full — the chat simply won't survive a reload */
     }
@@ -160,7 +172,12 @@ function finalize(m: Message): Message {
 
 /** Load finished chats from sessionStorage once, on the client. */
 export function hydrateFromStorage() {
-  if (state.loaded || typeof window === "undefined") return;
+  if (typeof window === "undefined") return;
+  if (state.loaded) {
+    // Back in the app after a while (e.g. from /legacy): pick up runs made in the meantime.
+    if (state.runsLoaded && Date.now() - lastRunsFetch > RUNS_REFRESH_MS) void loadRuns();
+    return;
+  }
   let order: readonly string[] = state.order;
   let byId: Readonly<Record<string, Conversation>> = state.byId;
   try {
@@ -189,7 +206,74 @@ export function hydrateFromStorage() {
   } catch {
     /* corrupt payload — start empty */
   }
-  setState({ loaded: true, order, byId });
+  setState({ ...state, loaded: true, order, byId });
+  void loadRuns();
+}
+
+/* ------------------------------------------------------------------ saved runs (runs API) */
+
+let lastRunsFetch = 0;
+const RUNS_REFRESH_MS = 15_000;
+
+const byNewest = (byId: Readonly<Record<string, Conversation>>) => (a: string, b: string) => byId[b].createdAt - byId[a].createdAt;
+
+/**
+ * Fetch the user's runs and merge them into the list beside the mock chats. A run that was already
+ * opened keeps its thread; its title, star and status are replaced by the list's newer values.
+ * A failed fetch leaves the mock chats as they are, and still ends the "loading" state.
+ */
+export async function loadRuns(): Promise<void> {
+  lastRunsFetch = Date.now();
+  try {
+    const res = await fetch("/api/runs");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { runs } = (await res.json()) as { runs: RunListItem[] };
+    const byId: Record<string, Conversation> = {};
+    for (const [id, c] of Object.entries(state.byId)) if (!c.run) byId[id] = c;
+    for (const item of runs) {
+      const fresh = listItemToConversation(item);
+      const prev = state.byId[item.id];
+      byId[item.id] = prev?.run ? { ...prev, title: fresh.title, favorite: fresh.favorite, run: { ...prev.run, status: item.status, stage: item.stage, summary: item.summary, updatedAt: Date.parse(item.updatedAt) } } : fresh;
+    }
+    const order = Object.keys(byId).sort(byNewest(byId));
+    setState({ ...state, runsLoaded: true, order, byId });
+  } catch (error) {
+    console.error("[runs] could not load the run list:", error);
+    setState({ ...state, runsLoaded: true });
+  }
+}
+
+const opening = new Set<string>();
+
+/** Fetch one saved run in full and build its thread and results panel. `retry` clears an earlier error. */
+export async function loadRunDetail(id: string, retry = false): Promise<void> {
+  const c = state.byId[id];
+  if (!c?.run || c.run.loaded || opening.has(id) || (c.run.error && !retry)) return;
+  opening.add(id);
+  if (c.run.error) patchConversation(id, (cur) => ({ ...cur, run: { ...cur.run!, error: undefined } }));
+  try {
+    const res = await fetch(`/api/runs/${id}`);
+    if (res.status === 404) return removeLocal(id); // deleted elsewhere: the page sends the user back to /chat
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const saved = (await res.json()) as SavedRun;
+    patchConversation(id, (cur) => ({ ...cur, messages: savedRunToMessages(saved), run: { ...cur.run!, loaded: true, error: undefined, saved } }));
+  } catch (error) {
+    console.error("[runs] could not load the run:", error);
+    patchConversation(id, (cur) => ({ ...cur, run: { ...cur.run!, error: "Couldn't load this run." } }));
+  } finally {
+    opening.delete(id);
+  }
+}
+
+async function patchRun(id: string, body: { title?: string; favorite?: boolean }) {
+  const res = await fetch(`/api/runs/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
+function removeLocal(id: string) {
+  const byId = { ...state.byId };
+  delete byId[id];
+  setState({ ...state, order: state.order.filter((o) => o !== id), byId });
 }
 
 /* ------------------------------------------------------------------ helpers */
@@ -480,7 +564,7 @@ export function sendMessage(convId: string, text: string, mode: string) {
 
 export function regenerate(convId: string) {
   const c = state.byId[convId];
-  if (!c || isBusy(c)) return;
+  if (!c || c.run || isBusy(c)) return;
   const lastIdx = c.messages.length - 1;
   const last = c.messages[lastIdx];
   const prompt = c.messages[lastIdx - 1];
@@ -526,12 +610,35 @@ export function retryAssistant(convId: string, msgId: string) {
 
 export function renameConversation(convId: string, title: string) {
   const next = title.trim();
-  if (next) patchConversation(convId, (c) => ({ ...c, title: next }));
+  if (!next) return;
+  const prev = state.byId[convId];
+  patchConversation(convId, (c) => ({ ...c, title: next }));
+  // A saved run is renamed on the server; if that fails the old title comes back.
+  if (prev?.run) {
+    patchRun(convId, { title: next }).catch((error) => {
+      console.error("[runs] rename failed:", error);
+      patchConversation(convId, (c) => ({ ...c, title: prev.title }));
+    });
+  }
 }
 
 export function deleteConversation(convId: string) {
   const c = state.byId[convId];
   if (!c) return;
+  if (c.run) {
+    // Gone at once; if the server refuses, the run comes back where it was.
+    removeLocal(convId);
+    fetch(`/api/runs/${convId}`, { method: "DELETE" })
+      .then((res) => {
+        if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
+      })
+      .catch((error) => {
+        console.error("[runs] delete failed:", error);
+        const byId = { ...state.byId, [convId]: c };
+        setState({ ...state, byId, order: Object.keys(byId).sort(byNewest(byId)) });
+      });
+    return;
+  }
   for (const m of c.messages) if (m.role === "assistant") cancelRun(m.id);
   const byId = { ...state.byId };
   delete byId[convId];
@@ -539,7 +646,16 @@ export function deleteConversation(convId: string) {
 }
 
 export function toggleFavorite(convId: string) {
-  patchConversation(convId, (c) => ({ ...c, favorite: !c.favorite }));
+  const prev = state.byId[convId];
+  if (!prev) return;
+  const next = !prev.favorite;
+  patchConversation(convId, (c) => ({ ...c, favorite: next }));
+  if (prev.run) {
+    patchRun(convId, { favorite: next }).catch((error) => {
+      console.error("[runs] favourite failed:", error);
+      patchConversation(convId, (c) => ({ ...c, favorite: prev.favorite }));
+    });
+  }
 }
 
 export function setFeedback(convId: string, msgId: string, feedback: "up" | "down") {
