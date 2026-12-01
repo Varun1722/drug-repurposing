@@ -50,26 +50,23 @@ working directory does not matter.
 The first deploy builds the Dockerfile stage on Modal's build infrastructure
 (downloads the CUDA pip wheels + the gnina binary — a few minutes, one-time
 cost). Modal caches that image; later deploys only rebuild if `Dockerfile`
-or the `pip_install` line changes. This prints two URLs:
+or the `pip_install` line changes. This prints one URL:
 
-- `https://<workspace>--gnina-worker-dock.modal.run` — the original
-  synchronous `dock` endpoint. **Legacy:** nothing in the app uses it; only
-  `legacy/python-pipeline/agent3.py` does (via `GNINA_ENDPOINT_URL`). It can be
-  removed from `gnina_worker.py` once the legacy folder is deleted.
 - `https://<workspace>--gnina-worker-job-api.modal.run` — the async
   submit/poll job queue (`/submit`, `/status/{job_id}`) used by the Next.js
   app. Set as `GNINA_JOB_API_URL` in `.env`. Unauthenticated by design (see
   below) — anyone with this URL can submit/poll jobs.
 
+An earlier version also served a synchronous `dock` endpoint
+(`gnina-worker-dock`). It is gone from the code; redeploying stops serving it.
+
 ## Async job queue (`/submit`, `/status/{job_id}`)
 
-`dock` is a single blocking HTTP call — it worked for the old Python CLI, but the
-Next.js app's dock UI can run many ligands across several targets, well
-past what a Vercel serverless function is allowed to stay open for. Instead
-of holding a connection open, the app now:
+The Next.js app's dock UI can run many ligands across several targets, well
+past what a Vercel serverless function is allowed to stay open for. So the app
+does not hold a connection open:
 
-1. `POST /submit` with `{targets, round}` (same shape as the old
-   `app/api/dock` body) — validates the batch (`MAX_TARGETS_PER_JOB=10`,
+1. `POST /submit` with `{targets, round}` (the `app/api/dock` body) — validates the batch (`MAX_TARGETS_PER_JOB=10`,
    `MAX_LIGANDS_PER_JOB=50`, both in `gnina_worker.py`; the web app splits bigger
    runs into several jobs with `heisenberg/lib/dock-batches.ts`, and a web test
    checks that its copy of the two numbers matches), spawns
@@ -85,8 +82,8 @@ job is still running — mirroring the `progress` / `target_complete` /
 `complete` / `error` events the old SSE route used to stream.
 
 Both endpoints are unauthenticated by design — anyone with the URL can
-submit/poll jobs. Unlike `dock`, `/submit` triggers background compute the
-caller doesn't have to wait on, which is a much easier endpoint to abuse if
+submit/poll jobs. `/submit` triggers background compute the
+caller doesn't have to wait on, which is an easy endpoint to abuse if
 left open, so the only backstops are `MAX_TARGETS_PER_JOB`,
 `MAX_LIGANDS_PER_JOB`, and a hard `JOB_TIMEOUT_SECONDS=3600` ceiling on
 `run_docking_job` itself. If abuse becomes a real problem, the endpoint
@@ -105,26 +102,41 @@ gives a temporary URL for iterating without a full deploy.
 
 ```bash
 python3 - <<'EOF'
-import base64, json, urllib.request
+import base64, json, time, urllib.request
 
-pdb_bytes = open("path/to/receptor.pdb", "rb").read()
-payload = {
-    "protein_pdb_b64": base64.b64encode(pdb_bytes).decode(),
-    "ligands": [{"name": "test", "smiles": "CCO"}],
-    "samples_per_complex": 5,
+BASE = "https://<workspace>--gnina-worker-job-api.modal.run"
+pdb_b64 = base64.b64encode(open("path/to/receptor.pdb", "rb").read()).decode()
+body = {
+    "round": 1,
+    "targets": [{
+        "protein": "test",
+        "pdbContentB64": pdb_b64,
+        "ligands": [{"name": "ethanol", "smiles": "CCO"}],
+    }],
 }
-req = urllib.request.Request(
-    "https://<workspace>--gnina-worker-dock.modal.run",
-    data=json.dumps(payload).encode(),
-    headers={"Content-Type": "application/json"},
-)
-print(urllib.request.urlopen(req).read().decode())
+
+def call(url, data=None):
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(data).encode() if data is not None else None,
+        headers={"Content-Type": "application/json"},
+    )
+    return json.loads(urllib.request.urlopen(req).read())
+
+job_id = call(f"{BASE}/submit", body)["jobId"]
+since, done = 0, False
+while not done:
+    time.sleep(5)
+    status = call(f"{BASE}/status/{job_id}?since={since}")
+    for event in status["events"]:
+        print(json.dumps(event)[:300])
+    since, done = status["nextIndex"], status["done"]
 EOF
 ```
 
-A successful response has `results[0].confidence_score` populated (the CNN
-pose score), an empty `errors` list, and a `binding_site_method` field
-telling you which tier the box came from (see below).
+A finished job has a `target_complete` event with the ligand's scores and a
+final `complete` event. The job events do not report which box tier was used
+(see below).
 
 ## Binding-site box: 3-tier fallback
 

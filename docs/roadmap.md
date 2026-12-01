@@ -2,28 +2,30 @@
 
 Open work for the repo, and the decisions already made. Repo layout is in the [root README](../README.md). Items marked ~~struck through~~ are done and kept for the reasoning.
 
+The proposed [House MD plan revision 2](house-md-v2-plan.md) reconciles the sketch, current implementation and six external sources into a public-data-only delivery plan. Its [source review](house-md-v2-source-review.md) records what to adopt and the evidence limits. It preserves disease-first priority and the TypeScript/Python boundary; it does not mark the older target-first v2 milestone complete.
+
 ## 1. ~~Decide the primary pipeline implementation~~ — decided
 **TypeScript orchestrates; Python provides model and chemistry services.**
 - The Next.js app (`app/api/*`, `lib/*`) owns the whole pipeline: literature, structures, docking, the reasoning loop, report and paper, plus approvals and run state.
 - Python is used only where Python-only libraries or models are needed (RDKit, gemmi, TxGNN, MATRIX, GNINA), as services behind HTTP with an async submit/poll contract. Today that is `services/docking/` (docking).
-- The old Python orchestrator (`pipeline.py`, `review.py`, `agent2.py`, `agent3.py`, `results.py`, `final.py` and its LLM/prompt/retry twins) was moved, unchanged, to `legacy/python-pipeline/`. It is frozen: see that folder's README for how to run it and where each part went. Delete it once everything in section 2 is ported.
+- The old Python orchestrator (`pipeline.py`, `review.py`, `agent2.py`, `agent3.py`, `results.py`, `final.py` and its LLM/prompt/retry twins) was removed from the repo on 2026-12-01, along with the old single-page UI. It is in git history: `git show f60f892:legacy/python-pipeline/<file>`. Its 358 tests there list the edge cases the ports in section 2 must keep.
 - Why: the models cannot live in the orchestrator's process in any design (TxGNN needs Python 3.8 + DGL 0.5.2 in its own container), and durable-execution engines exist for TypeScript, so keeping the orchestrator in TS keeps the UI, approvals and workflow in one place.
 
-## 2. Port what only the legacy Python pipeline did
-The TS pipeline dropped these. Each one is a work item, with the legacy file as the behavioural reference (its tests list the edge cases):
-- [ ] **SMILES canonicalization** (RDKit): `legacy/python-pipeline/agent2.py canonicalize_smiles`. TS (`lib/pubchem.ts`) trusts PubChem's `CanonicalSMILES` as-is. Plan: a prepare endpoint in the Modal worker (it already runs RDKit), called by TS in batches.
+## 2. Port what only the removed Python pipeline did
+The TS pipeline dropped these. Each one is a work item, with the removed file as the behavioural reference (at commit `f60f892`; its tests list the edge cases):
+- [ ] **SMILES canonicalization** (RDKit): `f60f892:legacy/python-pipeline/agent2.py canonicalize_smiles`. TS (`lib/pubchem.ts`) trusts PubChem's `CanonicalSMILES` as-is. Plan: a prepare endpoint in the Modal worker (it already runs RDKit), called by TS in batches.
 - [ ] **CIF→PDB conversion** (gemmi): `agent2.py download_pdb`. `lib/pdb.ts downloadPdb()` sends whichever of `.pdb`/`.cif` RCSB returns straight to docking. Same Modal prepare endpoint.
 - [x] ~~**Compound classifier**~~ — done (audit issue 3): the stage now comes from ChEMBL (`heisenberg/lib/chembl.ts`, `lib/stage.ts`) instead of parsing the LLM's FDA-status text; the Python `classify_compound` was not ported (it needs the literal "fda", matches any disease word over 3 letters, and still counts "Not FDA-approved" as approved).
 - [ ] **PubMed XML parsing**: `review.py` uses a real XML parser (`defusedxml`); `app/api/review/route.ts` parses with regexes. Replace with a maintained TS XML library (check its entity/security behaviour first) and test against a recorded PubMed response.
-- [ ] **Paper sections**: the legacy paper has 6 sections, the app 4. Decide whether to port `therapeutic_landscape` and `conclusion` (prompts are in `legacy/python-pipeline/prompts/paper/`).
+- [ ] **Paper sections**: the legacy paper has 6 sections, the app 4. Decide whether to port `therapeutic_landscape` and `conclusion` (prompts are at `f60f892:legacy/python-pipeline/prompts/paper/`).
 - [ ] **Durable run state and workflow** (replaces `--resume`, the state file and the browser-driven control loop in `app/page.tsx`): persisted run state plus a durable workflow engine, with an approval policy (`ask` | `auto`) so a run can be unattended. The engine is not chosen yet (candidates: Vercel Workflow SDK, Inngest, DBOS). The storage half is specified in section 8.2 (Neon Postgres, `runs` + `run_steps`); the engine and the control loop are still open.
-- [ ] **Unattended runs**: a thin client over "start run / read status / export artifacts" once the workflow exists. Until then `legacy/python-pipeline/pipeline.py` is the only unattended path.
+- [ ] **Unattended runs**: a thin client over "start run / read status / export artifacts" once the workflow exists. Until then there is no unattended path: the old CLI was removed.
 - [ ] **Run record**: persist `promptVersions` per run (the legacy state file did). Specified as `runs.prompt_versions` in section 8.2.
-- [ ] Remove the legacy synchronous `dock` endpoint from `services/docking/gnina_worker.py` (only `legacy/python-pipeline/agent3.py` uses it; needs a Modal redeploy).
+- [x] ~~Remove the synchronous `dock` endpoint from `services/docking/gnina_worker.py`~~ — removed from the code; **a Modal redeploy is still needed** to stop serving it.
 - [ ] Typed contract for Python services: generate TS types from each service's OpenAPI schema instead of writing them by hand on both sides.
 
 ## 3. ~~Fix docking endpoint ID mismatch~~ — resolved
-The old GPU docking backend was replaced with GNINA on Modal (`services/docking/gnina_worker.py`). The web app reads `GNINA_JOB_API_URL` (`heisenberg/lib/dock-jobs.ts`) and the legacy `agent3.py` reads `GNINA_ENDPOINT_URL`. Neither has a hardcoded default, so the old two-different-defaults mismatch can't recur.
+The old GPU docking backend was replaced with GNINA on Modal (`services/docking/gnina_worker.py`). The web app reads `GNINA_JOB_API_URL` (`heisenberg/lib/dock-jobs.ts`) and the removed Python CLI used to read `GNINA_ENDPOINT_URL`. Neither had a hardcoded default, so the old two-different-defaults mismatch can't recur.
 
 - [x] ~~GNINA currently docks blind...~~ — resolved. `services/docking/gnina_worker.py` now determines the box via a 3-tier fallback: co-crystallized ligand (parsed from the receptor's own `HETATM` records) → `fpocket`-predicted pocket → blind whole-receptor box, only as a last resort. `fpocket` isn't packaged for Debian/apt and its own source fails to compile under GCC 14 (an abandoned C codebase's `strcpy(&array, ...)` bug, only a warning on older GCC), so the Dockerfile fetches the prebuilt conda-forge binary via `micromamba` instead of building from source. Deployed and smoke-tested end-to-end on Modal — all three tiers confirmed live (`8A27.pdb` → `cocrystallized_ligand`, `2FMA.pdb`/`3QL9.pdb` → `pocket_prediction`, correctly excluding `3QL9`'s `M3L` modified-residue false positive). See `modal_app/README.md` for details.
 
@@ -35,7 +37,7 @@ Decided the Fetch.ai/Agentverse/ASI:One discoverability angle isn't wanted. Dele
 
 ## 6. ~~Decide fate of large generated artifacts~~ — resolved by the repo restructure
 - The old CLI outputs (`old-outputs/`, `pipeline_state.json`) and build caches (`tsconfig.tsbuildinfo`, `.next/`) were deleted. They were untracked and are regenerated by running the tools.
-- The 3 sample PDBs the docking worker was validated against (`8A27`, `2FMA`, `3QL9`) moved to `services/docking/tests/fixtures/`. The other 4 stay in `legacy/python-pipeline/structures/` and go when the legacy folder is deleted.
+- The 3 sample PDBs the docking worker was validated against (`8A27`, `2FMA`, `3QL9`) moved to `services/docking/tests/fixtures/`. The other 4 were removed with the legacy folder.
 - [ ] Still local and untracked, safe to delete: `heisenberg/deprecated/` (the old blocking dock route) and `heisenberg/styles/` (a stale copy of `app/globals.css`).
 
 ## 7. Generalize from cancer-only to any disease — ✅ DONE

@@ -16,10 +16,9 @@ prompts/
 
 A prompt id is `<group>/<name>`, e.g. `analysis/reasoning_decision`.
 
-The old Python pipeline (`legacy/python-pipeline/`) has its own frozen snapshot
-of this directory. Two of its prompts, `paper/therapeutic_landscape` and
-`paper/conclusion`, are not in the app: porting the 6-section paper means
-copying them back from that snapshot.
+Two prompts from the removed Python CLI, `paper/therapeutic_landscape` and
+`paper/conclusion`, are not in the app. If the 6-section paper is ever wanted,
+recover them from git: `git show f60f892:legacy/python-pipeline/prompts/paper/<name>.prompt`.
 
 ## File format
 

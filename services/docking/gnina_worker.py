@@ -3,19 +3,14 @@ GNINA docking worker — Modal serverless CPU deployment.
 
 Replaces the old GPU-based docking worker. Docks each ligand (given as a
 SMILES string) against a protein receptor (given as a PDB file) using
-GNINA's CPU-only CNN scoring (`--cnn fast`, `--no_gpu`), and returns the same
-{name, confidence_score, confidence_raw, all_poses} shape the old handler
-produced.
+GNINA's CPU-only CNN scoring (`--cnn fast`, `--no_gpu`).
 
 Deploy (from the repo root; the Dockerfile is found next to this file, so the
 working directory does not matter):
     modal deploy services/docking/gnina_worker.py
 
-This prints two URLs. The Next.js app uses the async job API (see `job_api`
-below): set it as GNINA_JOB_API_URL in .env. The older synchronous `dock`
-endpoint, https://<workspace>--gnina-worker-dock.modal.run, is used only by
-legacy/python-pipeline/agent3.py (GNINA_ENDPOINT_URL) and can be removed once
-that folder is deleted.
+This prints one URL, the async job API (see `job_api` below): set it as
+GNINA_JOB_API_URL in .env.
 
 Binding site: the box is determined by a 3-tier fallback, each tier trying
 the next only if the previous finds nothing:
@@ -34,7 +29,6 @@ import gzip
 import re
 import subprocess
 import tempfile
-import time
 import uuid
 from pathlib import Path
 
@@ -93,17 +87,6 @@ app = modal.App("gnina-worker", image=image)
 # used to stream, so the frontend's event-handling logic didn't need to
 # change, only the transport (poll instead of a held-open connection).
 jobs_dict = modal.Dict.from_name("gnina-dock-jobs", create_if_missing=True)
-
-
-class Ligand(BaseModel):
-    name: str
-    smiles: str
-
-
-class DockRequest(BaseModel):
-    protein_pdb_b64: str
-    ligands: list[Ligand]
-    samples_per_complex: int = 10
 
 
 class LigandPayload(BaseModel):
@@ -375,34 +358,6 @@ def _dock_one(receptor_pdb: Path, box: dict, name: str, smiles: str, num_modes: 
         }
 
 
-@app.function(cpu=2, memory=4096, timeout=600)
-@modal.fastapi_endpoint(method="POST")
-def dock(req: DockRequest) -> dict:
-    start = time.time()
-
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        receptor_pdb = Path(tmp_dir) / "receptor.pdb"
-        receptor_pdb.write_bytes(base64.b64decode(req.protein_pdb_b64))
-        box = _determine_box(receptor_pdb)
-
-        results = []
-        errors = []
-        for lig in req.ligands:
-            try:
-                results.append(
-                    _dock_one(receptor_pdb, box, lig.name, lig.smiles, req.samples_per_complex)
-                )
-            except Exception as e:
-                errors.append({"name": lig.name, "error": str(e)})
-
-    return {
-        "results": results,
-        "errors": errors,
-        "processing_time_seconds": round(time.time() - start, 2),
-        "binding_site_method": box.get("method"),
-    }
-
-
 @app.function(cpu=2, memory=4096, timeout=DOCK_LIGAND_TIMEOUT_SECONDS)
 def dock_ligand_task(
     protein_pdb_b64: str, name: str, smiles: str, samples_per_complex: int
@@ -524,10 +479,7 @@ def run_docking_job(job_id: str, targets: list[dict], round: int) -> None:
 @app.function(cpu=0.25, memory=512, timeout=30)
 @modal.asgi_app()
 def job_api():
-    """Submit/poll endpoints for the async docking job queue. Kept as a
-    separate web endpoint from the synchronous `dock` endpoint, which only
-    the legacy Python CLI still calls.
-
+    """Submit/poll endpoints for the async docking job queue. 
     Unauthenticated by request — anyone with the URL can submit/poll jobs.
     MAX_TARGETS_PER_JOB / MAX_LIGANDS_PER_JOB / JOB_TIMEOUT_SECONDS above are
     the only backstop against abuse."""

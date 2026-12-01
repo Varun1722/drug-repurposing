@@ -9,7 +9,6 @@ A drug repurposing agent. Given a disease, it finds existing FDA-approved or pre
 | [`heisenberg/`](heisenberg/) | The web app and the pipeline orchestrator (Next.js, TypeScript). Literature search, protein and drug extraction, structure retrieval, the reasoning loop, docking submission, report and paper. |
 | [`services/docking/`](services/docking/) | GNINA molecular docking on Modal (Python). Async submit/poll HTTP API used by the web app. |
 | [`services/stage1/`](services/stage1/) | Stage 1, candidate generation (Python): MATRIX score store, disease lookup, PrimeKG crosswalk, and the TxGNN scorer container. Large data lives in `services/stage1/data/` and is gitignored. |
-| [`legacy/python-pipeline/`](legacy/python-pipeline/) | The original all-in-Python CLI. Frozen: kept as a behavioural reference until everything in the roadmap is ported, then deleted. |
 | [`docs/`](docs/) | Problem statement, Stage 1 spec, model survey, BIOS research, and the [roadmap](docs/roadmap.md). |
 
 ## Architecture
@@ -44,8 +43,6 @@ uv sync
 uv run pytest
 ```
 
-Legacy CLI: see [`legacy/python-pipeline/README.md`](legacy/python-pipeline/README.md).
-
 ## Where outputs go
 
-Nothing generated is committed. Build output (`.next/`), caches, and run outputs are gitignored. Stage 1 downloads and results stay under `services/stage1/data/` (`raw/`, `db/`, `txgnn_work/`, `txgnn_out/`, `logs/`). The legacy CLI writes its state and reports into the directory it is run from, and that folder ignores them.
+Nothing generated is committed. Build output (`.next/`), caches, and run outputs are gitignored. Stage 1 downloads and results stay under `services/stage1/data/` (`raw/`, `db/`, `txgnn_work/`, `txgnn_out/`, `logs/`).

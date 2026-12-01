@@ -4,7 +4,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@plugin "@tailwindcss/typography"; /* legacy report panel uses `prose` */
 
 /*
  * HOUSE's two custom breakpoints. Verified against the source's compiled
