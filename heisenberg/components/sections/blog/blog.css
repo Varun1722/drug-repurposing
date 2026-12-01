@@ -1,0 +1,16 @@
+/*
+ * `.blog-theme` scope, copied from docs/qa/sections/blog/custom-css.css.
+ * Only the base (dark) block is ported: the source's
+ * `[data-theme="light"] .blog-theme { … }` override is unreachable on the
+ * permanently dark site, so it is intentionally omitted. All variables
+ * resolve to #050608 (card + cover match the page background); the
+ * `--blog-cover-muted` / `--blog-pill-*` vars are declared but unused by the
+ * current markup, kept for parity with the source.
+ */
+.blog-theme {
+  --blog-card: var(--bg);
+  --blog-cover: var(--bg);
+  --blog-cover-muted: var(--bg);
+  --blog-pill-bg: var(--bios-color-fg);
+  --blog-pill-fg: var(--bios-color-ink);
+}

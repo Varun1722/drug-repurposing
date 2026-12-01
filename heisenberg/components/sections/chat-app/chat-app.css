@@ -1,0 +1,491 @@
+/*
+ * `.chat-app` theme scope for the `/app` logged-in shell (docs/chat/authed/RECON.md).
+ *
+ * Why scoped: the rest of the clone is permanently dark and declares its
+ * shadcn tokens on `:root` (globals.css) with the homepage's bios palette
+ * (--background #050608, --border #c9d4e41f …). The chat app uses the stock
+ * shadcn greys (#000 / #333 …) and has a light theme, so every override lives
+ * on the wrapper and leaves `:root` — and therefore the homepage, blog and the
+ * `/chat` auth page — untouched. Global CSS imported from a component stays
+ * loaded across client navigations, which is fine because every rule here is
+ * under `.chat-app`.
+ *
+ * Same pattern as `.chat-auth` (components/sections/chat-auth/chat-auth.css):
+ * the light values are the wrapper's base, `.dark` on the wrapper switches to
+ * dark, and `dark:` utilities follow via the `@custom-variant dark
+ * (&:is(.dark *))` already in globals.css. The shell renders as
+ * `class="chat-app dark"` because /chat is dark by default.
+ *
+ * Values are chat.bio.xyz's resolved tokens (docs/chat/authed/qa/tokens.json),
+ * light = `:root`, dark = `.dark`, verified on /chat by toggling the class.
+ * --primary (#8edc87), --primary-foreground (#050608) and --ring (#8edc87) are
+ * identical in both themes and already set on :root, so they inherit.
+ */
+.chat-app {
+  color-scheme: light;
+
+  --background: #fff;
+  --foreground: #18181b;
+  --card: #fff;
+  --card-foreground: #18181b;
+  --popover: #fff;
+  --popover-foreground: #18181b;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #3f3f46;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #efeff1;
+  --accent-foreground: #18181b;
+  --destructive: #ef4444;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --info: #3b82f6;
+  --success: #10b981;
+  --sidebar: #fff;
+  --sidebar-foreground: #18181b;
+  --sidebar-accent: #efeff1;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #e4e4e7;
+
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+.chat-app.dark {
+  color-scheme: dark;
+
+  --background: #000;
+  --foreground: #fafafa;
+  --card: #000;
+  --card-foreground: #fafafa;
+  --popover: #000;
+  --popover-foreground: #fafafa;
+  --secondary: #262626;
+  --secondary-foreground: #fafafa;
+  --muted: #141414;
+  --muted-foreground: #a1a1aa;
+  --accent: #1f1f1f;
+  --accent-foreground: #fafafa;
+  --destructive: #f87171;
+  --border: #333;
+  --input: #333;
+  --info: #60a5fa;
+  --success: #34d399;
+  --sidebar: #000;
+  --sidebar-foreground: #fafafa;
+  --sidebar-accent: #1f1f1f;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #333;
+}
+
+/*
+ * Radii. The clone's globals remap `--radius-2xl/3xl` to calc(var(--radius) *
+ * 1.8 / 2.2) (14.4px / 17.6px); the source uses Tailwind's stock 1rem / 1.5rem
+ * for the search palette (`rounded-2xl`) and the composer (`rounded-3xl`).
+ * sm/md/lg/xl already match (6 / 8 / 10 / 14px). Scoped, so the homepage keeps
+ * its values.
+ */
+.chat-app .rounded-2xl {
+  border-radius: 1rem;
+}
+.chat-app .rounded-3xl {
+  border-radius: 1.5rem;
+}
+
+/*
+ * Keyframes + animate-* classes, copied from chat.bio.xyz's compiled stylesheet
+ * (docs/chat/authed/qa/interaction-sweep.json → keyframes / animation utilities).
+ *
+ * `sidebar-slide-in`, `logo-spin-in` and `panel-slide-in` already exist
+ * globally (added for the /chat auth page; definitions match). The rest are
+ * defined here, prefixed `chat-` so they cannot collide with the homepage's own
+ * `fade-in` keyframes, and the matching `animate-*` classes are re-pointed at
+ * them inside `.chat-app` only (the homepage's `animate-fade-in` is 0.4s
+ * opacity-only; the source chat one is 0.5s with an 8px rise).
+ */
+@keyframes chat-fade-in {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes chat-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes chat-chip-in {
+  0% {
+    opacity: 0;
+    grid-template-columns: 0fr;
+  }
+  100% {
+    opacity: 1;
+    grid-template-columns: 1fr;
+  }
+}
+@keyframes chat-message-in {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes chat-nav-item-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes chat-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+.chat-app .animate-fade-in {
+  opacity: 0;
+  animation: chat-fade-in 0.5s ease-out 0s 1 normal forwards;
+}
+.chat-app .animate-pop-in {
+  animation: chat-pop-in 0.2s cubic-bezier(0.23, 1, 0.32, 1) 0s 1 normal both;
+}
+.chat-app .animate-chip-in {
+  animation: chat-chip-in 0.22s cubic-bezier(0.23, 1, 0.32, 1) 0s 1 normal none;
+}
+.chat-app .animate-message-in {
+  animation: chat-message-in 0.3s ease-out 0s 1 normal forwards;
+}
+.chat-app .animate-float {
+  animation: chat-float 6s ease-in-out 0s infinite normal none;
+}
+.chat-app .animate-menu[data-state="open"] {
+  animation: chat-pop-in 0.18s cubic-bezier(0.23, 1, 0.32, 1) 0s 1 normal backwards;
+}
+/* The mark spins around its own centre (source adds these to the global utility). */
+.chat-app .animate-logo-spin-in {
+  transform-origin: 50% center;
+  backface-visibility: hidden;
+}
+
+/* Staggered sidebar nav: each direct child fades in, 60ms apart from 120ms. */
+.chat-app .animate-nav-stagger > * {
+  opacity: 0;
+  animation: chat-nav-item-in 0.45s ease-out 0s 1 normal forwards;
+}
+.chat-app .animate-nav-stagger > :nth-child(1) {
+  animation-delay: 0.12s;
+}
+.chat-app .animate-nav-stagger > :nth-child(2) {
+  animation-delay: 0.18s;
+}
+.chat-app .animate-nav-stagger > :nth-child(3) {
+  animation-delay: 0.24s;
+}
+.chat-app .animate-nav-stagger > :nth-child(4) {
+  animation-delay: 0.3s;
+}
+.chat-app .animate-nav-stagger > :nth-child(5) {
+  animation-delay: 0.36s;
+}
+.chat-app .animate-nav-stagger > :nth-child(6) {
+  animation-delay: 0.42s;
+}
+
+/* Source: every entrance/overlay animation is switched off under reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .chat-app .animate-fade-in,
+  .chat-app .animate-pop-in,
+  .chat-app .animate-chip-in,
+  .chat-app .animate-message-in,
+  .chat-app .animate-float,
+  .chat-app .animate-menu[data-state="open"] {
+    animation: none;
+  }
+  .chat-app .animate-fade-in {
+    opacity: 1;
+  }
+  .chat-app .animate-nav-stagger > * {
+    opacity: 1;
+    animation: none;
+  }
+}
+
+/*
+ * Switch "on" colour. The source uses `data-[state=checked]:bg-success`, but the
+ * clone's theme has no `--color-success`, so the utility would not exist; the
+ * scoped `--success` token above feeds this rule instead.
+ */
+.chat-app [data-slot="switch"][data-state="checked"] {
+  background-color: var(--success);
+}
+
+/*
+ * Conversation view (docs/chat/authed/CONVERSATION-RECON.md § Gap closure).
+ * Keyframes are the source's, renamed `chat-*` like the block above.
+ */
+.chat-app .font-serif {
+  font-family: var(--font-source-serif), "Source Serif 4", Georgia, Cambria,
+    "Times New Roman", Times, serif;
+}
+
+@keyframes chat-thinking-logo-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes chat-text-shimmer {
+  0% {
+    background-position: 100% center;
+  }
+  100% {
+    background-position: 0 center;
+  }
+}
+@keyframes chat-trace-deck-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes chat-trace-deck-to-back {
+  0% {
+    width: 91%;
+    transform: translateY(12px);
+  }
+  100% {
+    width: 82%;
+    transform: translateY(0);
+  }
+}
+@keyframes chat-trace-deck-to-middle {
+  0% {
+    width: 100%;
+    transform: translateY(12px);
+  }
+  100% {
+    width: 91%;
+    transform: translateY(0);
+  }
+}
+@keyframes chat-trace-deck-to-front {
+  0% {
+    opacity: 0;
+    width: 91%;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    width: 100%;
+    transform: translateY(0);
+  }
+}
+@keyframes chat-trace-step-expand {
+  0% {
+    width: var(--trace-row-start, 92%);
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+    width: 100%;
+  }
+}
+@keyframes chat-trace-row-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-22px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.chat-app .animate-thinking-logo {
+  transform-origin: 50% center;
+  animation: chat-thinking-logo-spin 2.4s linear 0s infinite normal none;
+}
+.chat-app .text-shimmer {
+  --text-shimmer-spread: 1.25ch;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(
+      90deg,
+      transparent calc(50% - var(--text-shimmer-spread)),
+      var(--foreground),
+      transparent calc(50% + var(--text-shimmer-spread))
+    ),
+    linear-gradient(var(--muted-foreground), var(--muted-foreground));
+  background-size: 250% 100%, auto;
+  background-repeat: no-repeat, padding-box;
+  background-clip: text;
+  animation: chat-text-shimmer 2s linear 0s infinite normal none;
+}
+.chat-app .animate-trace-deck {
+  animation: chat-trace-deck-in 0.24s ease-out 0s 1 normal both;
+}
+.chat-app .trace-deck-live > [data-deck-slot="0"] {
+  animation: chat-trace-deck-to-back 0.28s ease-out 0s 1 normal none;
+}
+.chat-app .trace-deck-live > [data-deck-slot="1"] {
+  animation: chat-trace-deck-to-middle 0.28s ease-out 0s 1 normal none;
+}
+.chat-app .trace-deck-live > [data-deck-slot="2"] {
+  animation: chat-trace-deck-to-front 0.28s ease-out 0s 1 normal none;
+}
+.chat-app .animate-trace-stagger > * {
+  margin-inline: auto;
+  animation: chat-trace-step-expand 0.28s ease-out 0s 1 normal both;
+}
+.chat-app .animate-trace-stagger > :first-child {
+  --trace-row-start: 82%;
+}
+.chat-app .animate-trace-stagger > :nth-child(2) {
+  --trace-row-start: 88%;
+  animation-delay: 40ms;
+}
+.chat-app .animate-trace-stagger > :nth-child(3) {
+  animation-delay: 80ms;
+}
+.chat-app .animate-trace-stagger > :nth-child(4) {
+  animation-delay: 0.12s;
+}
+.chat-app .animate-trace-stagger > :nth-child(5) {
+  animation-delay: 0.16s;
+}
+.chat-app .animate-trace-stagger > :nth-child(n + 6) {
+  animation-delay: 0.2s;
+}
+.chat-app .animate-trace-stagger > :last-child {
+  animation-name: chat-trace-row-drop;
+  animation-duration: 0.4s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation-fill-mode: both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-app .animate-thinking-logo,
+  .chat-app .animate-trace-deck,
+  .chat-app .trace-deck-live > [data-deck-slot],
+  .chat-app .animate-trace-stagger > *,
+  .chat-app .animate-trace-stagger > :last-child {
+    animation: none;
+  }
+  .chat-app .text-shimmer {
+    animation: none;
+    color: var(--muted-foreground);
+    -webkit-text-fill-color: var(--muted-foreground);
+  }
+}
+
+/*
+ * MD simulation card (docs/chat/authed/MD-RECON.md). The source's status and
+ * viewer tokens are not in the shared theme, so they are declared here with the
+ * utilities the card uses. Dark values are the live computed ones; the light
+ * values were not captured (chat is dark by default) and are Tailwind
+ * emerald / amber / red equivalents.
+ */
+.chat-app {
+  --viewer-canvas: #f4f4f5;
+  --status-pass-text: #047857;
+  --status-pass-border: #a7f3d0;
+  --status-pass-surface: #ecfdf5;
+  --status-warn-text: #b45309;
+  --status-warn-border: #fde68a;
+  --status-warn-surface: #fffbeb;
+  --status-fail-text: #b91c1c;
+  --status-fail-border: #fecaca;
+  --status-fail-surface: #fef2f2;
+}
+
+.chat-app.dark {
+  --viewer-canvas: #111316;
+  --status-pass-text: #6ee7b7;
+  --status-pass-border: #0a4a35;
+  --status-pass-surface: #04231a;
+  --status-warn-text: #fcd34d;
+  --status-warn-border: #4a3407;
+  --status-warn-surface: #241a02;
+  --status-fail-text: #fca5a5;
+  --status-fail-border: #4a1414;
+  --status-fail-surface: #240a0a;
+}
+
+.chat-app .bg-viewer-canvas {
+  background-color: var(--viewer-canvas);
+}
+.chat-app .text-info {
+  color: var(--info);
+}
+.chat-app .text-status-pass-text {
+  color: var(--status-pass-text);
+}
+.chat-app .text-status-warn-text {
+  color: var(--status-warn-text);
+}
+.chat-app .text-status-fail-text {
+  color: var(--status-fail-text);
+}
+.chat-app .border-status-pass-border {
+  border-color: var(--status-pass-border);
+}
+.chat-app .border-status-fail-border {
+  border-color: var(--status-fail-border);
+}
+
+/* Target Analysis panel (docs/chat/authed/TARGET-ANALYSIS-RECON.md): the sequence-annotation "Hotspots / Selected" colour. */
+.chat-app {
+  --warning: #f59e0b;
+}
+.chat-app.dark {
+  --warning: #fbbf24;
+}
+.chat-app .bg-warning {
+  background-color: var(--warning);
+}
+
+/* Binder run notices (TARGET-ANALYSIS-RECON.md addendum). Dark values are the live computed ones; light values were not captured. */
+.chat-app {
+  --notice-danger-surface: #fef2f2;
+  --notice-danger-badge: #e5484d;
+  --notice-danger-badge-foreground: #fff;
+  --notice-danger-text: #b91c1c;
+  --notice-warning-surface: #fff7ed;
+  --notice-warning-badge: #ff4d00;
+  --notice-warning-badge-foreground: #fff;
+  --notice-warning-text: #c2410c;
+}
+.chat-app.dark {
+  --notice-danger-surface: #240104;
+  --notice-danger-text: #ff6169;
+  --notice-warning-surface: #240b00;
+  --notice-warning-text: #ff6b00;
+}
+.chat-app .bg-notice-danger-surface { background-color: var(--notice-danger-surface); }
+.chat-app .bg-notice-danger-badge { background-color: var(--notice-danger-badge); }
+.chat-app .text-notice-danger-badge-foreground { color: var(--notice-danger-badge-foreground); }
+.chat-app .text-notice-danger-text { color: var(--notice-danger-text); }
+.chat-app .bg-notice-warning-surface { background-color: var(--notice-warning-surface); }
+.chat-app .bg-notice-warning-badge { background-color: var(--notice-warning-badge); }
+.chat-app .text-notice-warning-badge-foreground { color: var(--notice-warning-badge-foreground); }
+.chat-app .text-notice-warning-text { color: var(--notice-warning-text); }

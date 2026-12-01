@@ -1,0 +1,258 @@
+/*
+ * Hero (`section.glass-stage`) — section-scoped rules ported from the source's
+ * compiled stylesheet (docs/specs/hero.spec.md, "CSS to add"). Dark theme only:
+ * the source's `[data-theme="light"]` overrides are dormant there (no writer)
+ * and are intentionally omitted. Plain CSS, no @apply.
+ */
+
+/* Hero-scoped tokens the source declares on :root (dark values). */
+:root {
+  --glass-stage-bg: #050608;
+  --glass-stage-fg: #c9d4e4;
+  --glass-stage-muted: color-mix(in srgb, #c9d4e4 48%, transparent);
+}
+
+.glass-stage {
+  background: var(--glass-stage-bg);
+  color: var(--glass-stage-fg);
+  transition:
+    background-color 0.3s,
+    color 0.3s;
+}
+
+/* ── background: rotating symbol ─────────────────────────────────────────── */
+.hero-symbol-backdrop svg {
+  mix-blend-mode: overlay;
+  animation: 200s linear infinite hero-symbol-spin;
+}
+[data-animation-active="false"] .hero-symbol-backdrop svg {
+  animation-play-state: paused;
+}
+@keyframes hero-symbol-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-symbol-backdrop svg {
+    animation: none;
+  }
+}
+
+/* ── background: matrix rain wrapper (24 s opacity envelope) + fog ───────── */
+.hero-matrix-morph {
+  opacity: 0;
+  animation: 24s ease-in-out infinite hero-matrix-morph;
+}
+[data-animation-active="false"] .hero-matrix-morph {
+  animation-play-state: paused;
+}
+@keyframes hero-matrix-morph {
+  0%,
+  10% {
+    opacity: 0;
+  }
+  35%,
+  65% {
+    opacity: 1;
+  }
+  88%,
+  100% {
+    opacity: 0;
+  }
+}
+.hero-matrix-rain {
+  z-index: 1;
+  mix-blend-mode: screen;
+}
+.hero-matrix-fog {
+  z-index: 2;
+  background: linear-gradient(
+    rgba(118, 196, 120, 0.16) 0%,
+    rgba(118, 196, 120, 0.06) 24%,
+    rgba(0, 0, 0, 0) 44%
+  );
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-matrix-morph {
+    opacity: 1;
+    animation: none;
+  }
+}
+
+/* ── background layer fade-in ────────────────────────────────────────────── */
+.hero-load-in {
+  will-change: opacity;
+  animation: 2.6s cubic-bezier(0.4, 0, 0.2, 1) both hero-load-in;
+}
+@keyframes hero-load-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-load-in {
+    animation: none;
+  }
+}
+
+/* ── headline: rows open (0fr -> 1fr), letters rise ──────────────────────── */
+.hero-row {
+  grid-template-rows: 1fr;
+  display: grid;
+}
+.hero-row-clip {
+  min-height: 0;
+  margin-bottom: -0.14em;
+  padding-bottom: 0.14em;
+  overflow: hidden;
+}
+.hero-row-inner {
+  display: block;
+}
+.hero-letter {
+  display: inline-block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-row {
+    animation: 0.46s cubic-bezier(0.22, 1, 0.36, 1) both hero-row-open;
+    animation-delay: var(--row-delay, 0s);
+    will-change: grid-template-rows;
+    grid-template-rows: 0fr;
+  }
+  .hero-row-inner {
+    animation: 0.46s cubic-bezier(0.22, 1, 0.36, 1) both hero-row-rise;
+    animation-delay: var(--row-delay, 0s);
+    will-change: transform;
+    transform: translateY(0.5em);
+  }
+  .hero-letter {
+    opacity: 0;
+    animation: 0.44s cubic-bezier(0.22, 1, 0.36, 1) both hero-letter-rise;
+    animation-delay: var(--letter-delay, 0s);
+    will-change: transform, opacity;
+    transform: translateY(0.6em);
+  }
+}
+@keyframes hero-row-open {
+  to {
+    grid-template-rows: 1fr;
+  }
+}
+@keyframes hero-row-rise {
+  to {
+    transform: translateY(0px);
+  }
+}
+@keyframes hero-letter-rise {
+  to {
+    opacity: 1;
+    transform: translateY(0px);
+  }
+}
+
+/* ── subtitle reveal (--subtitle-delay is never set in the source: 1.5 s) ── */
+.hero-subtitle {
+  animation: 0.6s ease-out both hero-subtitle-in;
+  animation-delay: var(--subtitle-delay, 1.5s);
+  will-change: opacity;
+}
+@keyframes hero-subtitle-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-subtitle {
+    animation: none;
+  }
+}
+
+/* ── featured-news card entrance (replayed on every slide change) ────────── */
+.hero-featured-in-right {
+  animation: 0.62s cubic-bezier(0.65, 0, 0.35, 1) both hero-featured-in-right;
+}
+.hero-featured-in-left {
+  animation: 0.62s cubic-bezier(0.65, 0, 0.35, 1) both hero-featured-in-left;
+}
+@keyframes hero-featured-in-right {
+  0% {
+    opacity: 0;
+    transform: translate(32px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0);
+  }
+}
+@keyframes hero-featured-in-left {
+  0% {
+    opacity: 0;
+    transform: translate(-32px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-featured-in-right,
+  .hero-featured-in-left {
+    animation: none;
+  }
+}
+
+/*
+ * HeroMolecule (NGL, PDB 1HSG + indinavir) — an ADDITION on top of the aurora
+ * mesh; none of the gradient/rain/symbol layers above are changed.
+ *
+ * The NGL canvas has an opaque black background and its z-indexed wrapper in
+ * HeroStage carries `mix-blend-screen`: black contributes nothing, so only the
+ * lit molecule shows over the gradient (the blend must be on that wrapper, not
+ * on this element — see the comment in HeroStage). The box is full-bleed so the
+ * molecule is centred in the hero; the foreground grid (z-[5]) stays on top
+ * and the layer never takes pointer events.
+ */
+.hero-molecule {
+  position: absolute;
+  /* Full-bleed box so the molecule is centred in the hero. (Previously
+     `inset: 0 0 0 auto; width: 62%` at >=1024px pinned it to the right side:
+     restore that to move it back.) */
+  inset: 0;
+  width: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.hero-molecule[data-ready="true"] {
+  opacity: 0.9;
+}
+/* (removed) @media (min-width: 1024px) { .hero-molecule { width: 62%; } } — right-aligned layout */
+@media (prefers-reduced-motion: reduce) {
+  .hero-molecule {
+    transition: none;
+  }
+}
+
+/* MoleculeLegend: hidden until the molecule has loaded, then fades in. */
+.hero-molecule-legend {
+  opacity: 0;
+  transition: opacity 1.4s cubic-bezier(0.4, 0, 0.2, 1) 0.4s;
+}
+.glass-stage:has(.hero-molecule[data-ready="true"]) .hero-molecule-legend {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-molecule-legend {
+    transition: none;
+  }
+}

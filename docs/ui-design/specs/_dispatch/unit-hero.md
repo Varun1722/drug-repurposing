@@ -1,0 +1,15 @@
+# Unit: `hero` — glass-stage hero (802px @1440)
+
+Root: `#hero > section.glass-stage` (`relative isolate pt-3 px-3 tablet:px-8 lg:px-4`, `aria-label="Hero"`, `data-animation-active="true"`). Its first child is a `hero-load-in` layer (CSS animation `2.6s cubic-bezier(0.4,0,0.2,1) both hero-load-in`, `will-change: opacity`) holding a mesh background (`data-hero-mesh`), **2 `<canvas>` elements**, and SVGs (a large outlined "pentagon/blob curve" motif — 4 svgs total in `#hero` incl. the nav's). The static asset `/hero-matrix-field.png` (480×271, already at `clone/public/hero-matrix-field.png`) is loaded by this section (4 requests) — find exactly which element/CSS uses it and how (background-image? `<img>`? canvas `drawImage`? tiled? blend mode? masked?).
+
+Foreground: headline "Design new medicines from a prompt." (the text appears twice in `innerText` — work out why: sr-only `<h1>` + visual copy? per-line split? animated reveal?), subhead "BIOS reads the literature, designs the binder, and builds it in the lab.", and bottom-right a **"FEATURED NEWS" carousel card** (thumbnail from `clone/public/images/…`, title "Designing Medicine, One Binder at a Time", 2-line clamped excerpt "Announcing a pipeline that designs a therapeutic peptide binder in under an hour…", and a 2-button vertical stepper `›` / `‹`).
+
+To establish (with isolated Playwright scripts):
+1. **Each canvas**: what it draws (the faint vertical "rain"/streak lines and dots in the screenshot? something else?), whether it animates (sample `toDataURL()` or screenshots every 200 ms for 10 s), whether it reacts to the pointer (move the mouse across the hero, compare), its backing-store size vs CSS size (DPR handling), colors/alpha, particle counts/speeds. Hook `CanvasRenderingContext2D` via `page.addInitScript` to log draw-call types/counts/args per frame. Give the builder implementable pseudocode + parameters.
+2. **The gradient mesh** (green/teal aurora in the screenshot): is it CSS gradients, the PNG, an SVG filter, or WebGL? Exact layers, bottom → top, with blend modes/filters/blur radii.
+3. **The blob-curve SVG motif**: is it animated (stroke-dashoffset draw, rotation, the bright dashed arc on the lower blob)? Timings.
+4. **`hero-load-in`**: the `@keyframes` (in `anims.json`) and which elements get which delay/stagger on load.
+5. **Featured-news carousel**: how many slides; content of every slide (title, excerpt, image, href); autoplay interval (idle test ≥ 2 full cycles); what `›`/`‹` do (direction, wrap-around, transition style/duration, does the thumbnail/title cross-fade or slide); pause-on-hover; keyboard; whether clicking the card navigates (href). Slide 2 is likely the "Introducing BIOS" post — capture it verbatim.
+6. Responsive: at 390/768 the layout changes (root height 746/926px) — record how the headline, subhead, carousel and background re-flow, including whether canvas/mesh scale or crop.
+
+`elements.1440.jsonl` is ~53 KB — fine to read fully. The nav is a separate unit; ignore it here.

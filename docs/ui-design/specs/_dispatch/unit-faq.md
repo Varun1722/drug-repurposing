@@ -1,0 +1,11 @@
+# Unit: `faq` — "Frequently asked questions" (793px @1440)
+
+Root: `#faq` (`px-3 tablet:px-8 lg:px-4 py-14 phone:py-16 tablet:py-24`). Heading + a 6-item accordion (`<button aria-expanded>` rows with a `+` affordance), all collapsed by default. The first child of the section is a `<script>` (JSON-LD `FAQPage`) — it is stripped from `dom.html`, and it very likely contains **every question and full answer verbatim**.
+
+Must do:
+1. Extract the JSON-LD with a Playwright script (`document.querySelector('#faq script[type="application/ld+json"]')?.textContent`, or all `script[type="application/ld+json"]`) and save the raw JSON to `docs/qa/assets/faq/jsonld.json`. Then confirm against the rendered DOM that the visible Q&A text matches it exactly (collapsed panels are in the DOM — use `textContent`, not `innerText`). Record all 6 Q/A pairs verbatim (questions seen so far: "What is BIOS?", "How does BIOS design a binder?", … — get the rest from the data, don't guess).
+2. **Accordion mechanics** (the RECON claims the panel animates via `grid-template-rows: 0fr ↔ 1fr`; verify it): the DOM of one item (button + panel wrapper + inner overflow container), every attribute (`aria-expanded`, `aria-controls`, `id`s, `role="region"`, `aria-labelledby`, `hidden`/`inert`), the transition property/duration/easing on the panel and on the icon (does `+` rotate 45° into `×`, or swap to `−`?), the open-state colors/borders/backgrounds.
+3. Behavior: can multiple items be open at once, or does opening one close the others (click item 1, then item 2, read `aria-expanded` on both)? Does clicking an open item close it? Keyboard: Tab order, Enter/Space toggle, arrow-key navigation, Home/End? Focus-visible style. Hover style (`hover.json`).
+4. Open-state layout: measure the row and panel heights open vs closed at 1440/768/390 (opening item N pushes content below — record the panel's inner padding and text style).
+5. Responsive: root height 793 / 840 / 654 / 734 at 1440/1024/768/390 — is the heading beside or above the list? Column proportions; the 1440→1024 height *increase* is worth explaining (text wrapping?).
+6. Whether the section is Radix `Accordion`/`Collapsible` (look for `data-state`, `data-radix-*`, `data-orientation`) or hand-rolled — say which and recommend the equivalent for the clone (the project already depends on the `radix-ui` package).
