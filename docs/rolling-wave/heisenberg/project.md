@@ -109,3 +109,4 @@ Each is safe to settle during the named slice, because that slice is where the a
 
 - 2026-12-01: Created the project from `docs/implementation-slices.md` and `docs/house-md-v2-plan.md`. Roadmap of 13 slices; 001 implemented and in review.
 - 2026-12-01: Completed 001 (PR 16 merged). Widened 002 with the `confidenceScore` rename and the binding-site tier report. Added the Modal redeploy risk and an open question on promoting `feat/new-agent`.
+- 2026-12-01: Prepared 002 as a draft contract. Sized medium, not small to medium. Six decisions open (stored-data rename, rollout order, run-parameter storage, compound classes, report claims, branch and CI).
