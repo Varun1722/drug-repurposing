@@ -1,0 +1,73 @@
+{
+  "checkpoint_id": "txgnn-40be1a9c43f3",
+  "summary": "TxGNN's published example weights (the TxGNN Explorer bundle), run through TxGNN 0.0.3 on PrimeKG.",
+  "model": {
+    "package": "TxGNN",
+    "version": "0.0.3",
+    "code_commit": "0e0203c3939f7d12da27aaf10e55daaff5424023",
+    "torch": "1.7.1+cpu",
+    "dgl": "0.5.2"
+  },
+  "weights": {
+    "source": "https://drive.google.com/uc?id=1fxTFkjo2jvmz9k6vesDbCeucQjGRojLj",
+    "licence": "not stated on the download; unchecked",
+    "files": {
+      "example_weights.download": {
+        "bytes": 1579533782,
+        "sha256": "0e3e9d3c6b44726a114ef20fff25cadf7ffb7f211e4b3689675b7d756c3bccf8"
+      },
+      "TxGNNExplorer/model.pt": {
+        "bytes": 105223385,
+        "sha256": "40be1a9c43f39a51a7f7cf3ca4ce77ca396e7633739e8725803fe05aaed42cda"
+      },
+      "TxGNNExplorer/config.pkl": {
+        "bytes": 220,
+        "sha256": "527a7419c6ca94a16cd1bf6b68ebdeb5477f27d9c01fd05016d55773ce0a8fea"
+      }
+    }
+  },
+  "model_config": {
+    "n_hid": 512,
+    "n_inp": 512,
+    "n_out": 512,
+    "proto": true,
+    "proto_num": 3,
+    "attention": false,
+    "sim_measure": "all_nodes_profile",
+    "bert_measure": "disease_name",
+    "agg_measure": "rarity",
+    "num_walks": 200,
+    "walk_mode": "bit",
+    "path_length": 2
+  },
+  "graph": {
+    "name": "PrimeKG, as downloaded by TxGNN's own TxData",
+    "source": "https://dataverse.harvard.edu/api/access/datafile/7144484 (kg.csv) and /7144482 (node.csv)",
+    "release": null,
+    "release_basis": "unknown",
+    "files": {
+      "node.csv": {
+        "bytes": 8893757,
+        "sha256": "18ebcf24887e8529b95c7a7c96c81089cc7c5ba22d53a5c05d56480331961af8"
+      },
+      "kg.csv": {
+        "bytes": 981751236,
+        "sha256": "0a5a010fcd88dcec572a573d98c26c1c244a11567092b6161d3ded611cfb5c69"
+      }
+    }
+  },
+  "training": {
+    "split": "full_graph",
+    "seed": 1,
+    "basis": "inferred",
+    "evidence": "The bundle holds TxGNNExplorer/full_graph_split1_eval.pkl, a 3.8 GB file dated 2023-02-16, the same day as model.pt and config.pkl. Nothing inside model.pt or config.pkl records the split or seed.",
+    "data_cutoff": null,
+    "data_cutoff_basis": "unknown"
+  },
+  "known_unknowns": [
+    "The training split and seed come from a file name, not from the weights or from TxGNN's authors. They have not been checked against the weights.",
+    "TxGNN's full_graph split holds out a random 5% of edges. The bundle does not say which, so no held-out set can be named.",
+    "Which PrimeKG release the downloader's two file ids point to is not identified, so the date the model's knowledge stops is unknown.",
+    "TxGNN's pinned library defaults (complex_disease, seed 42) are different from the bundle's name (full_graph, seed 1)."
+  ]
+}
