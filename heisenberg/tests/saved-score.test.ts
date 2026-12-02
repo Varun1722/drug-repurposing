@@ -91,7 +91,7 @@ describe("a saved docking score, reopened", () => {
     const [drug] = view.drugs
     assert.equal(drug.poseScore, POSE, "after: the table row")
     assert.equal(view.dockingResults[0].poseScore, POSE, "after: the result the page keeps")
-    assert.deepEqual(savedRunToPanelProps(saved).metrics[drug.id], { poseScore: POSE, vinaAffinity: AFFINITY }, "after: what the panel renders")
+    assert.deepEqual(savedRunToPanelProps(saved).metrics[drug.id], { poseScore: POSE, vinaAffinity: AFFINITY, settings: null }, "after: what the panel renders")
     assert.ok(!("confidenceScore" in drug) && !("confidence" in drug), "the display row has no confidence field")
   })
 
@@ -102,7 +102,7 @@ describe("a saved docking score, reopened", () => {
     const saved = await reopen(id)
     const view = runToView(saved)
     assert.equal(view.dockingResults[0].vinaAffinity, null)
-    assert.deepEqual(savedRunToPanelProps(saved).metrics[view.drugs[0].id], { poseScore: POSE, vinaAffinity: null })
+    assert.deepEqual(savedRunToPanelProps(saved).metrics[view.drugs[0].id], { poseScore: POSE, vinaAffinity: null, settings: null })
   })
 
   it("gives the proteins no invented confidence", async () => {

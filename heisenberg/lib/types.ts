@@ -58,6 +58,12 @@ export interface DockingResult {
   proteinTarget: string
   pdbId: string
   round: number
+  /**
+   * How the pose was produced (binding site, box, run parameters, GNINA version), exactly as the worker
+   * sent it, so a shape this build does not know is saved rather than lost. Read it with readDockSettings
+   * (lib/dock-settings.ts) before showing it. Null or absent if the worker sent none.
+   */
+  settings?: unknown
   allPoses?: unknown[]
   /** Not sent back by the docking worker; added from the ligand by attachStages (lib/stage.ts). */
   stage?: Stage

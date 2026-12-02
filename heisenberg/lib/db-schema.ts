@@ -127,6 +127,12 @@ export const dockingResults = pgTable(
     fdaStatus: text("fda_status"),
     source: text("source"),
     poses: jsonb("poses"),
+    /**
+     * How the pose was produced, as the worker sent it (lib/dock-settings.ts). Null for rows saved before
+     * migration 0005 and for results from a worker older than 002c. Read it with readDockSettings, which
+     * turns anything this build does not recognise into unknown; the stored object is kept as sent.
+     */
+    settings: jsonb("dock_settings").$type<unknown>(),
   },
   (t) => [primaryKey({ columns: [t.runId, t.round, t.protein, t.drug] })]
 )
