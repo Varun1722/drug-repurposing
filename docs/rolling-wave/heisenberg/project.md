@@ -2,7 +2,7 @@
 project: heisenberg
 status: active
 created: 2026-12-01
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Heisenberg
@@ -127,7 +127,7 @@ Each is safe to settle during the named slice, because that slice is where the a
 - Rheumatoid arthritis is the proposed walkthrough case (003a). Choose the independent benchmark cohort in 005a.
 - The eligible-compound policy (003, for the declared compound universe) and the product jurisdiction for approval status (012).
 - Human or adjudicated reference annotations for evidence extraction (010, 013).
-- Checkpoint and graph provenance, including MATRIX's own graph cutoff (004, 005).
+- Checkpoint and graph provenance, including MATRIX's own graph cutoff (004, 005). 004 found the TxGNN checkpoint `exploratory`: its split and seed are inferred from a file name, and its data cutoff and PrimeKG release are unknown.
 - Provider spend ceiling (008).
 - Workflow engine, decided by the recovery exercise (008).
 - Licences for model and data reuse (004, 010), and DrugMechDB's licence (011).
@@ -146,12 +146,15 @@ Each is safe to settle during the named slice, because that slice is where the a
 - The removed synchronous `dock` endpoint stays reachable on Modal until `services/docking/gnina_worker.py` is redeployed.
 - A drug with no MATRIX score is not necessarily unknown to MATRIX: it never scores a pair it trained on. For rheumatoid arthritis, 66 of the 158 curated drugs that only TxGNN scores are MATRIX training labels (004b records this as `matrix_label`). The 003b join must keep "no score", "trained label" and "absent" apart, or known drugs will look like TxGNN discoveries.
 - The head of a TxGNN ranking is mostly drugs it was trained on. For rheumatoid arthritis, 28 of the top 50 curated rows are PrimeKG known indications, and 60 of the disease's 68 known edges were in the graph the model scored with. The frozen table flags a known indication in any split but not whether the model saw that edge, so recalled training edges look like predictions. 003b and 005 need a per-row "seen in training" flag, which means recomputing the `full_graph`, seed 1 split in the container.
+- TxGNN scores exist for the 19 development diseases only and stay `exploratory`. Matching to the curated list is by DrugBank id only (DB00151 is on two live drugs; Phosphatidylserine has no id), and tied scores make ranks among the ties arbitrary. Slice 004's completion learnings have the details.
 - Public-only validation cannot confirm any new hypothesis experimentally.
 - Until slice 010, the app's disease-first path still runs the docking-first pipeline. Milestone A produces candidate tables, not a researcher-facing shortlist.
 
 ## Review Notes
 
 - 001 (PR 16, merged): removed the legacy CLI, the old UI, the `/results-preview` page and the sync docking endpoint. 528 tests, `tsc` and `next build` passed. Drug detail view is gone until 010; there is no unattended run until 008. The Modal worker needs a redeploy to stop serving the old endpoint.
+- 004a (PR 26, merged): recorded the TxGNN checkpoint and its status (`exploratory`); the smoke script's default split and seed were fixed.
+- 004b (pull request into `feat/new-agent`): one independent correctness reviewer found two required fixes (the frozen record was not fully pinned, and an inferred link could have made the table eligible for a clean comparison) and three minor ones (a null score counted as shared, a withheld score not recoverable, the scoring-run split written as a constant). All were fixed with tests and 170 stage1 tests pass. The fixes were closed without a second review pass.
 - Environment: use Node 22 (`/opt/homebrew/opt/node@22/bin`); the default Homebrew node is broken on this machine. Check the active GitHub account before pushing.
 
 ## Change History
@@ -167,3 +170,4 @@ Each is safe to settle during the named slice, because that slice is where the a
 - 2026-12-02: Implemented 002d on `feat/002d-classify-compound-status`: the report separates investigational, preclinical, withdrawn and unknown compounds; withdrawn and unknown are set aside and never enter a repurposing block; approval is labelled "any regulator, per ChEMBL"; the conclusion no longer asks for clinical implications. Prompts and stage labels only; no migration, no deploy.
 - 2026-12-02: Implemented 004a on `feat/004a-identify-txgnn-checkpoint`: a committed record of the TxGNN checkpoint (hashes, versions, split and seed with their basis) and a checker that reports `conflict`, `exploratory` or `verified`. The real checkpoint is `exploratory`: the split and seed are inferred from a file name. The smoke script's default split and seed were TxGNN's library defaults and conflicted with that evidence; fixed.
 - 2026-12-02: Implemented 004b on `feat/004b-explain-txgnn-coverage` (from `feat/new-agent`, because it requires 004a, which `develop` does not have): the 19 saved development score files are pinned as one frozen table tied to the checkpoint, and a coverage report takes one disease to its PrimeKG node, the curated-drug view with a reason for every omitted row, shared coverage with MATRIX (marking pairs MATRIX trained on rather than calling them unknown), and an evidence block (known indications, borrowing weight, low-confidence flag). Merged nodes are marked as unable to identify a subtype; zero-edge diseases are flagged. Python only; no migration, no deploy, no container run.
+- 2026-12-03: Completed 004 (004a merged in PR 26; 004b reviewed, fixed and open as a pull request into `feat/new-agent`). Roadmap pressure, order unchanged: 003b must keep "no score", "trained label" and "absent" apart and carry each disease's evidence block; 005 needs a per-row "seen in training" flag for TxGNN. The drug-list audit (DrugBank id matching, DB00151) should land before the eligibility policy is final. Next planned: 003b.

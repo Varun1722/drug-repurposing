@@ -1,6 +1,6 @@
 ---
 slice: 004-honest-txgnn
-status: in review
+status: done
 created: 2026-12-01
 updated: 2026-12-03
 ---
@@ -125,8 +125,15 @@ Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S2b).
   5. `txgnn_scores.py:155-162`. `scoring_run` (`full_graph`, seed 1, basis `observed`) is a constant written whatever files are passed in. Freezing files from another split would carry the same claim, and `known_in_training_graph` would then describe the wrong split. Fix: read it from a declared input or the run log, or label it as declared.
 - **Residual risk and roadmap pressure:** the head of a TxGNN ranking is mostly drugs it was trained on. For rheumatoid arthritis, 28 of the top 50 eligible rows are PrimeKG known indications (52 of 1,641 overall), and 60 of the 68 known edges were in the training graph. The table carries `known_indication` for any split but not whether the model saw that edge, so a reader cannot tell a recalled training edge from a prediction. A per-row flag needs the split recomputed in the container; recorded in `project.md` for 003b and 005. Already recorded above and unchanged: tied scores, the duplicate DB00151 entry, 19 diseases only, and the inferred checkpoint link.
 - **Resolution of fixes 1 and 2 (2026-12-02).** Both are made, as described under Implementation Notes ("Review pass 1 fixes"), and locked with 14 new tests and ten deliberate breakages that were all caught. Full suite 162 pass, ruff clean. Items 3 to 5 were fixed on 2026-12-03 (Implementation Notes, "items 3 to 5"), with 8 more tests and 13 more breakages, all caught; full suite 170 pass, ruff clean. None of it has been re-reviewed.
-- **State:** left `in review`. Not ready for `complete-slice` until the fixes are re-reviewed.
+- **State:** closed on 2026-12-03 at the user's request, without a second review pass of the fixes made for this review. See Completion Learnings.
 
 ## Completion Learnings
 
-- None yet.
+- **Closed 2026-12-03 (004a and 004b).** 004a was merged in PR 26. 004b is on `feat/004b-explain-txgnn-coverage`, with a pull request into `feat/new-agent`. The fixes made for review pass 1 were not reviewed a second time; they carry their own tests and 23 deliberate breakages, all caught.
+- **Where TxGNN stands.** The checkpoint is `exploratory` and the frozen scores inherit that. Both are excluded from a clean temporal comparison until the split and seed are verified (the held-out 5% check in 004a's notes). The data cutoff and the PrimeKG release are still unknown. Nothing built on TxGNN scores should claim a clean temporal result before then.
+- **For 003b.** TxGNN answers per PrimeKG node and MATRIX per MONDO disease, so members of a merged node get identical TxGNN rows. Keep "no score", "trained label" (`matrix_label`) and "absent" apart. Shared means both models give a score; a null score is neither shared nor TxGNN only (`n_eligible_null_score`). Carry the table id, the checkpoint status and the evidence block into the combined table: five of the 19 development diseases have no known indication, and their tables have the same shape as covered ones.
+- **For 005 (leakage).** The head of a TxGNN ranking is largely drugs it trained on: for rheumatoid arthritis, 28 of the top 50 curated rows are known indications. A per-row "seen in training" flag needs the `full_graph`, seed 1 split recomputed in the container. Have it before any benchmark counts a TxGNN hit as a prediction.
+- **Drug-list audit.** Matching is by DrugBank id only. The list gives DB00151 to two live drugs (Cysteine and L-cysteine), and some curated drugs have no id although TxGNN holds them (Phosphatidylserine). Settle this together with 003a's deleted-reason findings before the eligibility policy is final.
+- **Limits of the frozen table.** 19 development diseases only; any other gets `not_in_frozen_table`, and scoring more needs the container. Tied scores make ranks among the ties arbitrary (at most 4 of the top 50 curated rows) and `rank_eligible` does not say so.
+- **Process.** A hash-pinned record must pin what it says about itself, not only its files. Review found that the checkpoint verdict, the evidence block and the scoring-run split could change while every file hash still matched. Derive each provenance claim from a source (a log, a script) and fold the whole record into its id. The author's own 41 deliberate breakages missed all of these and one independent reviewer found them, so keep one independent read for records and provenance claims.
+- **Branching.** A slice that requires an unmerged earlier PR branches from the branch that holds it (here `feat/new-agent`), not from `develop`.
