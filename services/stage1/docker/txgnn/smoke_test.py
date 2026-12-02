@@ -4,7 +4,8 @@ Runs inside the heisenberg-txgnn image (Python 3.8). It answers four questions:
   1. Does the model load and run on CPU, and how long and how much memory does it take?
   2. Does scoring in one batch give the same numbers as scoring one disease at a time?
   3. Do the known indications of the test diseases rank high?
-  4. Which diseases did the example weights see during training? (compared to the split we rebuild)
+  4. How many known indications of each disease fall in each part of the split we rebuild from the
+     bundle's file name (full_graph, seed 1)? That split is inferred, not confirmed.
 """
 
 import argparse
@@ -68,8 +69,10 @@ def main():
     ap.add_argument("--weights", default="/weights/model_ckpt")
     ap.add_argument("--diseases", default="/config/test_diseases.csv")
     ap.add_argument("--only", nargs="*", help="MONDO ids to score; default is every mapped one")
-    ap.add_argument("--split", default="complex_disease")
-    ap.add_argument("--seed", type=int, default=42)
+    # The bundle is named full_graph_split1_eval.pkl, so that is the split we rebuild. TxGNN's own
+    # defaults (complex_disease, seed 42) describe a different model. See config/txgnn_checkpoint.json.
+    ap.add_argument("--split", default="full_graph")
+    ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default="/out")
     ap.add_argument("--threads", type=int, default=0)
     args = ap.parse_args()
