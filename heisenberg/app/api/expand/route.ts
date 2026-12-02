@@ -164,7 +164,7 @@ async function handlePost(req: Request) {
           name: drugName,
           smiles: result.smiles,
           mechanism: `Class expansion: ${decision.drugClass || "unknown"}`,
-          fdaStatus: "FDA-approved — requires indication verification",
+          fdaStatus: "Named as approved by the model; not verified",
           source: `pubchem_cid_${result.cid}`,
           stage,
         }
