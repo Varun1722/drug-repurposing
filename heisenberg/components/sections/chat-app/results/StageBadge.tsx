@@ -11,7 +11,18 @@ const STAGE: Record<Stage, { label: string; tone: string }> = {
   withdrawn: { label: "Withdrawn", tone: "border-red-500/30 bg-red-500/10 text-red-400" },
 };
 
+/** What the word means, from ChEMBL (lib/chembl.ts): approval is by any regulator, not the FDA alone. */
+const MEANING: Record<Stage, string> = {
+  unknown: "ChEMBL has no usable answer. This says nothing about how much the compound has been tested.",
+  preclinical: "In ChEMBL, but no record of a clinical trial.",
+  "phase-1": "Investigational: phase 1 per ChEMBL.",
+  "phase-2": "Investigational: phase 2 per ChEMBL.",
+  "phase-3": "Investigational: phase 3 per ChEMBL.",
+  approved: "Approved by at least one regulator in any country, per ChEMBL. Not necessarily for this disease.",
+  withdrawn: "Withdrawn worldwide or in the United States, per ChEMBL.",
+};
+
 export function StageBadge({ stage }: { stage: Stage }) {
   const s = STAGE[stage];
-  return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium leading-none ${s.tone}`}>{s.label}</span>;
+  return <span title={MEANING[stage]} className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium leading-none ${s.tone}`}>{s.label}</span>;
 }

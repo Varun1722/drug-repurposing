@@ -22,8 +22,8 @@ Repurposing leaderboard data:
 
 The Conclusion MUST cover:
 
-1. **Summary of Key Findings** — which repurposed drugs showed the strongest predicted binding and for which target(s). Highlight how they compare to drugs already approved for {{disease}} (if any were tested).
-2. **Top Repurposing Candidates** — name the most promising FDA-approved drugs from other therapeutic areas, their original indications, and why their docking scores suggest they merit further investigation for {{disease}}.
-3. **Clinical Implications** — what these docking results suggest for accelerated clinical trials, given that repurposed drugs already have established safety profiles. Note these are computational predictions requiring experimental validation.
+1. **Summary of Key Findings**: which compounds in the repurposing data had the highest pose scores, and for which target(s). Compare them with drugs the literature review calls mainstream for {{disease}} (if any were docked).
+2. **Top-Scoring Candidates**: name the highest-scoring compounds in the repurposing data (approved by at least one regulator, per ChEMBL), their original indications only where the data states them, and what their pose scores do and do not show.
+3. **What These Numbers Do Not Show**: state plainly that a pose score does not show that a drug binds, works, is safe or is suited to {{disease}}. Approval by any regulator says nothing about benefit or risk in {{disease}}. Do not propose trials, dosing or a clinical pathway.
 4. **Limitations** — limitations of GNINA CNN pose scores as proxies for actual binding affinity, absence of molecular dynamics / free-energy perturbation follow-up, limited target conformational sampling, etc.
 5. **Future Directions** — recommended next steps: MD simulations, in vitro binding assays, ADMET profiling, and preclinical testing for the top repurposing candidates.

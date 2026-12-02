@@ -5,25 +5,73 @@
 import type { DockingResult, DockingTarget, Stage } from "./types"
 
 export const STAGE_LABELS: Record<Stage, string> = {
-  unknown: "Unknown",
+  // ChEMBL's max_phase 4 is approval by at least one regulator, in any country (lib/chembl.ts).
+  unknown: "Unknown (no usable ChEMBL answer)",
   preclinical: "Preclinical",
   "phase-1": "Phase 1",
   "phase-2": "Phase 2",
   "phase-3": "Phase 3",
-  approved: "Approved",
-  withdrawn: "Withdrawn",
+  approved: "Approved (any regulator)",
+  withdrawn: "Withdrawn (worldwide or US)",
 }
 
-export type CompoundClass = "disease_purposed" | "repurposing" | "novel"
+/**
+ * What a compound is, for the report. Six classes, because the stages say different things:
+ * an approved drug (by any regulator, per ChEMBL) is a repurposing candidate, or a "disease
+ * purposed" one when the literature review calls it mainstream for this disease (the review's
+ * claim, not checked against an indication database); a phase 1 to 3 compound is investigational;
+ * a withdrawn drug was pulled; unknown means ChEMBL has no usable answer, which says nothing
+ * about how much it has been tested.
+ */
+export type CompoundClass =
+  | "disease_purposed"
+  | "repurposing"
+  | "investigational"
+  | "preclinical"
+  | "withdrawn"
+  | "unknown"
+
+export function classifyCompound(stage: Stage | undefined, category: string | undefined): CompoundClass {
+  switch (stage) {
+    case "approved":
+      return category === "mainstream" ? "disease_purposed" : "repurposing"
+    case "phase-1":
+    case "phase-2":
+    case "phase-3":
+      return "investigational"
+    case "preclinical":
+      return "preclinical"
+    case "withdrawn":
+      return "withdrawn"
+    default:
+      return "unknown" // "unknown", or a result from a client that sent no stage
+  }
+}
 
 /**
- * The report's three sections: an approved drug the literature review calls a
- * mainstream drug for this disease; an approved drug from elsewhere (a repurposing
- * candidate); everything not approved now, from preclinical to withdrawn.
+ * The report's four blocks. Only the first two are candidate blocks. Withdrawn and unknown-stage
+ * compounds go to "set_aside": listed for completeness, never offered as repurposing candidates.
  */
-export function classifyCompound(stage: Stage | undefined, category: string | undefined): CompoundClass {
-  if (stage !== "approved") return "novel"
-  return category === "mainstream" ? "disease_purposed" : "repurposing"
+export type ReportSection = "disease_purposed" | "repurposing" | "not_approved" | "set_aside"
+
+export const REPORT_SECTION: Record<CompoundClass, ReportSection> = {
+  disease_purposed: "disease_purposed",
+  repurposing: "repurposing",
+  investigational: "not_approved",
+  preclinical: "not_approved",
+  withdrawn: "set_aside",
+  unknown: "set_aside",
+}
+
+export function groupForReport(results: readonly DockingResult[]): Record<ReportSection, DockingResult[]> {
+  const groups: Record<ReportSection, DockingResult[]> = {
+    disease_purposed: [],
+    repurposing: [],
+    not_approved: [],
+    set_aside: [],
+  }
+  for (const r of results) groups[REPORT_SECTION[classifyCompound(r.stage, r.category)]].push(r)
+  return groups
 }
 
 /**

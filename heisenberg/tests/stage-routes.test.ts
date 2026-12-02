@@ -159,6 +159,17 @@ describe("/api/expand", () => {
     assert.equal(newTargets[0].ligands[0].stage, "approved")
   })
 
+  it("class expansion: the status text does not call a model-named drug FDA-approved, whatever ChEMBL says", async () => {
+    http.restore()
+    http = mockFetch({
+      "compound/name/": table(props(4091, "CCN", recorded.metformin.key)),
+      "molecule.json": res(503),
+    })
+    const { newTargets } = await run({ action: "expand_class", rationale: "", hypothesis: "", drugClass: "biguanides", drugNames: ["metformin"] })
+    assert.equal(newTargets[0].ligands[0].stage, "unknown")
+    assert.doesNotMatch(newTargets[0].ligands[0].fdaStatus, /FDA/)
+  })
+
   it("3D-similar expansion: each similar compound gets its own stage, 'unknown' when ChEMBL has no record", async () => {
     http.restore()
     http = mockFetch({
