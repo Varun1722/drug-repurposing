@@ -1,0 +1,26 @@
+{
+  "_about": "Fixed GNINA output, as RDKit's GetPropsAsDict() reads the SDF properties of each output pose. Numbers are chosen to be exact in 32-bit floats so they survive a database column unchanged. Baricitinib has a pose with no CNNaffinity; Aspirin's only pose has no minimizedAffinity.",
+  "protein": "BTK",
+  "pdbId": "3GEN",
+  "round": 1,
+  "ligands": [
+    {
+      "name": "Baricitinib",
+      "mechanism": "JAK inhibitor",
+      "fdaStatus": "Approved",
+      "source": "pubchem_cid_44205240",
+      "poses": [
+        { "CNNscore": 0.5, "CNNaffinity": 6.0, "minimizedAffinity": -7.25 },
+        { "CNNscore": 0.875, "CNNaffinity": 6.25, "minimizedAffinity": -8.5 },
+        { "CNNscore": 0.25, "minimizedAffinity": -6.5 }
+      ]
+    },
+    {
+      "name": "Aspirin",
+      "mechanism": "COX inhibitor",
+      "fdaStatus": "Approved",
+      "source": "pubchem_cid_2244",
+      "poses": [{ "CNNscore": 0.75, "CNNaffinity": 4.5 }]
+    }
+  ]
+}

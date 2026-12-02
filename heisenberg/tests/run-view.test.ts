@@ -32,7 +32,7 @@ const targets: DockingTarget[] = [
   },
 ]
 const result = (name: string, protein: string, score: number, round = 1): DockingResult => ({
-  name, proteinTarget: protein, confidenceScore: score, confidenceRaw: -7, mechanism: "m", fdaStatus: "Approved",
+  name, proteinTarget: protein, poseScore: score, vinaAffinity: -7, cnnAffinity: null, mechanism: "m", fdaStatus: "Approved",
   source: "PubChem", pdbId: "4CFE", round, stage: "approved", category: "mainstream",
 })
 

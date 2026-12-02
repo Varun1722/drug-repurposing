@@ -26,6 +26,7 @@ the next only if the previous finds nothing:
 
 import base64
 import gzip
+import math
 import re
 import subprocess
 import tempfile
@@ -299,6 +300,86 @@ def _embed_ligand(smiles: str, sdf_path: Path) -> None:
     writer.close()
 
 
+# The three numbers GNINA writes on every output pose, and the names this worker
+# gives them in its job events. The web app reads these names (heisenberg/lib/types.ts).
+#
+#   CNNscore           -> poseScore     0 to 1. The CNN's estimate that the pose is a good one,
+#                                       i.e. within 2 A RMSD of a true binding pose (GNINA 1.0
+#                                       paper, Methods). It rates the pose, not how well the drug
+#                                       binds. Higher = more likely a good pose. Poses are ranked
+#                                       by this number.
+#   CNNaffinity        -> cnnAffinity   The CNN's predicted binding affinity as a pK (GNINA 1.0
+#                                       paper, Methods). Higher = tighter predicted binding.
+#   minimizedAffinity  -> vinaAffinity  Score of the Vina-style empirical function after
+#                                       minimisation. By Vina/smina convention kcal/mol, more
+#                                       negative = tighter predicted binding. The GNINA README and
+#                                       the 1.0 and 1.3 papers do not state this unit, so it is
+#                                       the convention, not something checked against GNINA's text.
+#
+# A number GNINA did not write is None (null in the event), never 0.0: 0.0 is a real
+# pose score and a real affinity, so a made-up zero would read as a measurement.
+GNINA_SCORE_PROPERTIES = {
+    "poseScore": "CNNscore",
+    "cnnAffinity": "CNNaffinity",
+    "vinaAffinity": "minimizedAffinity",
+}
+
+
+def _score(props: dict, key: str) -> float | None:
+    """One GNINA output property as a float, or None if GNINA did not write a usable number."""
+    value = props.get(key)
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def shape_pose(props: dict) -> dict:
+    """The three scores of one output pose (an SDF property dict), under their real names."""
+    return {name: _score(props, key) for name, key in GNINA_SCORE_PROPERTIES.items()}
+
+
+def shape_result(name: str, poses: list[dict]) -> dict:
+    """One ligand's result: its poses ranked by pose score (a pose with none goes last), and the
+    best pose's three scores. Raises if no pose has a pose score, since that is the ranking key
+    and a made-up one would put the ligand in the wrong place in every table."""
+    ranked = sorted(
+        poses,
+        key=lambda p: (p["poseScore"] is not None, p["poseScore"] or 0.0),
+        reverse=True,
+    )
+    if not ranked or ranked[0]["poseScore"] is None:
+        raise RuntimeError(f"gnina wrote no CNN pose score for {name}")
+    best = ranked[0]
+    return {
+        "name": name,
+        "poseScore": best["poseScore"],
+        "cnnAffinity": best["cnnAffinity"],
+        "vinaAffinity": best["vinaAffinity"],
+        "allPoses": ranked,
+    }
+
+
+def result_event_fields(result: dict, ligand: dict, protein: str, pdb_id: str | None, round: int) -> dict:
+    """One ligand's entry in a target_complete / complete event."""
+    return {
+        "name": result["name"],
+        "poseScore": result["poseScore"],
+        "cnnAffinity": result["cnnAffinity"],
+        "vinaAffinity": result["vinaAffinity"],
+        "mechanism": ligand.get("mechanism", ""),
+        "fdaStatus": ligand.get("fdaStatus", ""),
+        "source": ligand.get("source", ""),
+        "proteinTarget": protein,
+        "pdbId": pdb_id or "",
+        "round": round,
+        "allPoses": result.get("allPoses"),
+    }
+
+
 def _dock_one(receptor_pdb: Path, box: dict, name: str, smiles: str, num_modes: int) -> dict:
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp = Path(tmp_dir)
@@ -338,24 +419,12 @@ def _dock_one(receptor_pdb: Path, box: dict, name: str, smiles: str, num_modes: 
             for mol in Chem.ForwardSDMolSupplier(gz):
                 if mol is None:
                     continue
-                props = mol.GetPropsAsDict()
-                poses.append({
-                    "cnn_score": float(props.get("CNNscore", 0.0)),
-                    "cnn_affinity": float(props.get("CNNaffinity", 0.0)),
-                    "vina_affinity": float(props.get("minimizedAffinity", 0.0)),
-                })
+                poses.append(shape_pose(mol.GetPropsAsDict()))
 
         if not poses:
             raise RuntimeError(f"gnina produced no poses for {name}")
 
-        poses.sort(key=lambda p: p["cnn_score"], reverse=True)
-        best = poses[0]
-        return {
-            "name": name,
-            "confidence_score": best["cnn_score"],
-            "confidence_raw": best["vina_affinity"],
-            "all_poses": poses,
-        }
+        return shape_result(name, poses)
 
 
 @app.function(cpu=2, memory=4096, timeout=DOCK_LIGAND_TIMEOUT_SECONDS)
@@ -435,18 +504,7 @@ def run_docking_job(job_id: str, targets: list[dict], round: int) -> None:
                 if out["ok"]:
                     r = out["result"]
                     orig = ligands_by_name.get(r["name"], {})
-                    target_results.append({
-                        "name": r["name"],
-                        "confidenceScore": r["confidence_score"],
-                        "confidenceRaw": r["confidence_raw"],
-                        "mechanism": orig.get("mechanism", ""),
-                        "fdaStatus": orig.get("fdaStatus", ""),
-                        "source": orig.get("source", ""),
-                        "proteinTarget": protein,
-                        "pdbId": pdb_id or "",
-                        "round": round,
-                        "allPoses": r.get("all_poses"),
-                    })
+                    target_results.append(result_event_fields(r, orig, protein, pdb_id, round))
                     _append_job_event(job_id, {
                         "type": "progress",
                         "protein": protein,
@@ -460,7 +518,7 @@ def run_docking_job(job_id: str, targets: list[dict], round: int) -> None:
                         "message": f"Docking failed for {out['name']} against {protein}: {out['error']}",
                     })
 
-            target_results.sort(key=lambda r: r["confidenceScore"], reverse=True)
+            target_results.sort(key=lambda r: r["poseScore"], reverse=True)
             all_results.extend(target_results)
             _append_job_event(job_id, {
                 "type": "target_complete",
@@ -468,7 +526,7 @@ def run_docking_job(job_id: str, targets: list[dict], round: int) -> None:
                 "results": target_results,
             })
 
-        all_results.sort(key=lambda r: r["confidenceScore"], reverse=True)
+        all_results.sort(key=lambda r: r["poseScore"], reverse=True)
         _append_job_event(job_id, {"type": "complete", "allResults": all_results})
     except Exception as e:
         _append_job_event(job_id, {"type": "error", "message": str(e)})

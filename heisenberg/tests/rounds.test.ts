@@ -43,7 +43,7 @@ describe("POST /api/analyze", () => {
           disease: "pancreatic cancer",
           runId,
           round,
-          dockingResults: [{ name: "a", confidenceScore: 0.9, mechanism: "", fdaStatus: "", proteinTarget: "KRAS", source: "", round: 1 }],
+          dockingResults: [{ name: "a", poseScore: 0.9, mechanism: "", fdaStatus: "", proteinTarget: "KRAS", source: "", round: 1 }],
         }),
       })
     )

@@ -5,7 +5,8 @@ import { queryPromptStructured, LLMOutputError } from "@/lib/llm"
 import { ReasoningDecisionSchema } from "@/lib/llm-schemas"
 import { errorPayload } from "@/lib/retry"
 import { MAX_DOCKING_ROUND, mayExpandAfter } from "@/lib/rounds"
-import type { DockingResult, ReasoningDecision } from "@/lib/types"
+import { readDockingResults, type WorkerResult } from "@/lib/saved-scores"
+import type { ReasoningDecision } from "@/lib/types"
 import { reportError, traced } from "@/lib/observability"
 
 export const maxDuration = 60
@@ -17,7 +18,7 @@ async function handlePost(req: Request) {
   try {
     const {
       disease,
-      dockingResults,
+      dockingResults: sentResults,
       round,
       hypotheses = [],
       expansionHistory = [],
@@ -25,13 +26,15 @@ async function handlePost(req: Request) {
     } = (await req.json()) as {
       runId?: unknown
       disease: string
-      dockingResults: DockingResult[]
+      dockingResults?: WorkerResult[]
       round: number
       hypotheses?: string[]
       expansionHistory?: { round: number; action: string; rationale: string }[]
     }
+    // A page opened before the score rename still sends the old names (lib/saved-scores.ts).
+    const dockingResults = readDockingResults(sentResults ?? [])
 
-    if (!disease || !dockingResults?.length) {
+    if (!disease || !dockingResults.length) {
       return NextResponse.json(
         { error: "disease and dockingResults are required" },
         { status: 400 }
@@ -59,11 +62,11 @@ async function handlePost(req: Request) {
 
     // Build top 30 summary
     const topResults = [...dockingResults]
-      .sort((a, b) => b.confidenceScore - a.confidenceScore)
+      .sort((a, b) => b.poseScore - a.poseScore)
       .slice(0, 30)
       .map((r) => ({
         name: r.name,
-        pose_score: Math.round(r.confidenceScore * 10000) / 10000,
+        pose_score: Math.round(r.poseScore * 10000) / 10000,
         mechanism: (r.mechanism || "").slice(0, 100),
         fda_status: (r.fdaStatus || "").slice(0, 60),
         protein: r.proteinTarget || "",

@@ -44,10 +44,14 @@ export interface DockingTarget {
 
 export interface DockingResult {
   name: string
-  /** GNINA CNN pose score of the best pose, 0 to 1. The worker's name for it; not a confidence (renamed in 002b). */
-  confidenceScore: number
-  /** Vina affinity of that pose, kcal/mol. Null when a reopened saved run has none (renamed in 002b). */
-  confidenceRaw: number | null
+  // The three numbers GNINA gives the best pose, kept apart (services/docking/gnina_worker.py says what
+  // each one measures). A number that is not there is null, never 0.
+  /** GNINA CNN pose score (CNNscore), 0 to 1: how likely the pose is a good one. Not a confidence in the drug. */
+  poseScore: number
+  /** GNINA CNN predicted affinity (CNNaffinity), a pK: higher = tighter predicted binding. Null if absent. */
+  cnnAffinity: number | null
+  /** Vina-style score after minimisation (minimizedAffinity), kcal/mol by convention: more negative = tighter. Null if absent. */
+  vinaAffinity: number | null
   mechanism: string
   fdaStatus: string
   source: string

@@ -43,8 +43,9 @@ afterEach(() => {
 // 0.875 and -8.5 are exact in binary, so a value that survives the database compares with ===.
 const POSE = 0.875
 const AFFINITY = -8.5
+const CNN = 6.25
 const dock = (extra: Partial<DockingResult> = {}): DockingResult => ({
-  name: "Baricitinib", proteinTarget: "BTK", confidenceScore: POSE, confidenceRaw: AFFINITY, mechanism: "JAK inhibitor",
+  name: "Baricitinib", proteinTarget: "BTK", poseScore: POSE, cnnAffinity: CNN, vinaAffinity: AFFINITY, mechanism: "JAK inhibitor",
   fdaStatus: "Approved", source: "pubchem_cid_44205240", pdbId: "3GEN", round: 1, stage: "approved", category: "repurposing_candidate",
   ...extra,
 })
@@ -89,19 +90,19 @@ describe("a saved docking score, reopened", () => {
     const view = runToView(saved)
     const [drug] = view.drugs
     assert.equal(drug.poseScore, POSE, "after: the table row")
-    assert.equal(view.dockingResults[0].confidenceScore, POSE, "after: the result the page keeps")
-    assert.deepEqual(savedRunToPanelProps(saved).metrics[drug.id], { poseScore: POSE, affinity: AFFINITY }, "after: what the panel renders")
+    assert.equal(view.dockingResults[0].poseScore, POSE, "after: the result the page keeps")
+    assert.deepEqual(savedRunToPanelProps(saved).metrics[drug.id], { poseScore: POSE, vinaAffinity: AFFINITY }, "after: what the panel renders")
     assert.ok(!("confidenceScore" in drug) && !("confidence" in drug), "the display row has no confidence field")
   })
 
   it("keeps an absent affinity absent: null, not 0 kcal/mol", async () => {
-    const id = await recordedRun(dock({ confidenceRaw: null }))
+    const id = await recordedRun(dock({ vinaAffinity: null }))
     assert.equal((await getRunDetail(getDb(), "user_test", id))!.dockingResults[0].affinity, null)
 
     const saved = await reopen(id)
     const view = runToView(saved)
-    assert.equal(view.dockingResults[0].confidenceRaw, null)
-    assert.deepEqual(savedRunToPanelProps(saved).metrics[view.drugs[0].id], { poseScore: POSE, affinity: null })
+    assert.equal(view.dockingResults[0].vinaAffinity, null)
+    assert.deepEqual(savedRunToPanelProps(saved).metrics[view.drugs[0].id], { poseScore: POSE, vinaAffinity: null })
   })
 
   it("gives the proteins no invented confidence", async () => {
@@ -158,7 +159,7 @@ describe("the text the app sends to the model", () => {
   })
 
   it("report: the overview and the category tables label the number a pose score, with no confidence or percentage", async () => {
-    const allResults = [dock(), dock({ name: "Aspirin", mechanism: "COX inhibitor", confidenceScore: 0.25, category: "mainstream" })]
+    const allResults = [dock(), dock({ name: "Aspirin", mechanism: "COX inhibitor", poseScore: 0.25, category: "mainstream" })]
     const out = await report(post("/api/report", { disease: "lupus", allResults, targets: [target], runId }))
     assert.equal(out.status, 200)
     const sent = sentToModel()
@@ -173,7 +174,7 @@ describe("the text the app sends to the model", () => {
   it("analyze: the results the model reads carry `pose_score`, sorted by it, and no confidence", async () => {
     http.restore()
     http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "not json" } }] }) })
-    const dockingResults = [dock(), dock({ name: "Aspirin", confidenceScore: 0.25 })]
+    const dockingResults = [dock(), dock({ name: "Aspirin", poseScore: 0.25 })]
     await analyze(post("/api/analyze", { disease: "lupus", dockingResults, round: 1, runId }))
     const sent = sentToModel()
     assert.match(sent, /pose_score/)

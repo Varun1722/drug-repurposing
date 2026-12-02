@@ -30,6 +30,9 @@ const DOCK_ROWS_PER_INSERT = 100
 
 export const isRunId = (value: unknown): value is string => typeof value === "string" && UUID.test(value)
 
+/** A saved row's pose score for sorting: the real column, else the legacy one (a row saved by a build from before migration 0004). */
+const savedPoseScore = sql<number>`coalesce(${dockingResults.poseScore}, ${dockingResults.confidence})`.mapWith(Number)
+
 /** New runs allowed per user per 24 hours (MAX_RUNS_PER_DAY, default 10). */
 export function maxRunsPerDay(): number {
   const n = Number(process.env.MAX_RUNS_PER_DAY)
@@ -95,7 +98,7 @@ export async function getRunDetail(db: Db, ownerId: string, runId: string) {
   if (!run) return null
   const [steps, docking, chat] = await Promise.all([
     db.select().from(runSteps).where(eq(runSteps.runId, runId)).orderBy(runSteps.startedAt),
-    db.select().from(dockingResults).where(eq(dockingResults.runId, runId)).orderBy(desc(dockingResults.confidence)),
+    db.select().from(dockingResults).where(eq(dockingResults.runId, runId)).orderBy(desc(savedPoseScore)),
     db.select().from(chatMessages).where(eq(chatMessages.runId, runId)).orderBy(chatMessages.seq),
   ])
   return { run, steps, dockingResults: docking, chat }
@@ -210,11 +213,11 @@ export async function finishDockJob(db: Db, jobId: string, status: "done" | "fai
 
 /** Upsert one job's results. A (round, protein, drug) seen twice keeps its higher score. */
 export async function saveDockResults(db: Db, runId: string, round: number, results: DockingResult[]): Promise<void> {
-  const byKey = new Map<string, typeof dockingResults.$inferInsert>()
+  const byKey = new Map<string, typeof dockingResults.$inferInsert & { poseScore: number }>()
   for (const r of results) {
     const key = `${r.proteinTarget}\u0000${r.name}`
     const prior = byKey.get(key)
-    if (prior && prior.confidence >= r.confidenceScore) continue
+    if (prior && prior.poseScore >= r.poseScore) continue
     byKey.set(key, {
       runId,
       round,
@@ -223,8 +226,12 @@ export async function saveDockResults(db: Db, runId: string, round: number, resu
       pdbId: r.pdbId ?? null,
       stage: r.stage ?? null,
       category: r.category ?? null,
-      confidence: r.confidenceScore,
-      affinity: r.confidenceRaw ?? null,
+      poseScore: r.poseScore,
+      cnnAffinity: r.cnnAffinity ?? null,
+      vinaAffinity: r.vinaAffinity ?? null,
+      // The legacy columns (db-schema.ts) carry the same two numbers while an older web build may still be deployed.
+      confidence: r.poseScore,
+      affinity: r.vinaAffinity ?? null,
       mechanism: r.mechanism ?? null,
       fdaStatus: r.fdaStatus ?? null,
       source: r.source ?? null,
@@ -242,6 +249,9 @@ export async function saveDockResults(db: Db, runId: string, round: number, resu
           pdbId: sql`excluded.pdb_id`,
           stage: sql`excluded.stage`,
           category: sql`excluded.category`,
+          poseScore: sql`excluded.pose_score`,
+          cnnAffinity: sql`excluded.cnn_affinity`,
+          vinaAffinity: sql`excluded.vina_affinity`,
           confidence: sql`excluded.confidence`,
           affinity: sql`excluded.affinity`,
           mechanism: sql`excluded.mechanism`,
@@ -257,10 +267,10 @@ export async function saveDockResults(db: Db, runId: string, round: number, resu
 export async function refreshDockSummary(db: Db, runId: string): Promise<void> {
   const [{ n }] = await db.select({ n: count() }).from(dockingResults).where(eq(dockingResults.runId, runId))
   const top = await db
-    .select({ drug: dockingResults.drug, protein: dockingResults.protein, poseScore: dockingResults.confidence })
+    .select({ drug: dockingResults.drug, protein: dockingResults.protein, poseScore: savedPoseScore })
     .from(dockingResults)
     .where(eq(dockingResults.runId, runId))
-    .orderBy(desc(dockingResults.confidence))
+    .orderBy(desc(savedPoseScore))
     .limit(3)
   const patch: RunSummary = { docked: n, top }
   await db

@@ -25,8 +25,8 @@ describe("expansionDrugs", () => {
   })
 })
 
-const res = (name: string, source: string, confidenceScore: number): DockingResult => ({
-  name, source, confidenceScore, confidenceRaw: -7, mechanism: "m", fdaStatus: "", proteinTarget: "P", pdbId: "1ABC", round: 1,
+const res = (name: string, source: string, poseScore: number): DockingResult => ({
+  name, source, poseScore, vinaAffinity: -7, cnnAffinity: null, mechanism: "m", fdaStatus: "", proteinTarget: "P", pdbId: "1ABC", round: 1,
 })
 
 describe("seedCids", () => {

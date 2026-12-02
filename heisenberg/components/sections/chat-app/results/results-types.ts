@@ -18,14 +18,15 @@ export type DockStatus = "idle" | "running" | "complete" | "waiting";
 export type ResultsPhase = "loading" | "ready" | "running" | "reasoning" | "awaiting-approval" | "expanding" | "complete";
 
 /**
- * The two real docking numbers for a drug (DockingResult.confidenceScore / .confidenceRaw).
- * `poseScore` is GNINA's CNN pose score, 0–1: how plausible the docked pose is. `affinity` is the
- * Vina affinity in kcal/mol: more negative = tighter predicted binding. Neither is a probability
- * that the drug works, and the panel never presents them as one.
+ * The docking numbers the panel shows for a drug (DockingResult.poseScore / .vinaAffinity; the CNN
+ * affinity is saved but not shown yet). `poseScore` is GNINA's CNN pose score, 0–1: how likely the docked
+ * pose is a good one. `vinaAffinity` is the Vina-style score, kcal/mol by convention: more negative =
+ * tighter predicted binding. Neither is a probability that the drug works, and the panel never presents
+ * them as one.
  */
 export interface DockMetrics {
   poseScore: number;
-  affinity: number | null;
+  vinaAffinity: number | null;
 }
 
 export interface ResultsPanelProps {

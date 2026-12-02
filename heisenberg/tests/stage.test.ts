@@ -45,8 +45,8 @@ describe("attachStages", () => {
   const target = (protein: string, ...ligands: Ligand[]): DockingTarget => ({ protein, pdbId: "1ABC", pdbContentB64: null, ligands })
   const result = (name: string, proteinTarget: string): DockingResult => ({
     name,
-    confidenceScore: 0.5,
-    confidenceRaw: -7,
+    poseScore: 0.5,
+    vinaAffinity: -7, cnnAffinity: null,
     mechanism: "",
     fdaStatus: "",
     source: "",

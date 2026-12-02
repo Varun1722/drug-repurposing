@@ -374,12 +374,12 @@ export class RunSession {
       this.stepEnd(turn, "dock", "done", `${plural(results.length, "result")}`);
 
       // One table row per drug, best score first; the five best stay selected for a similarity search.
-      const sorted = [...this.allResults].sort((a, b) => b.confidenceScore - a.confidenceScore);
+      const sorted = [...this.allResults].sort((a, b) => b.poseScore - a.poseScore);
       const docked = mergeDuplicateDrugs(sorted.map(dockingResultToDisplay));
-      const { metrics, statuses } = dockMetricsByDrug(docked, this.allResults.map((r) => ({ name: r.name, poseScore: r.confidenceScore, affinity: r.confidenceRaw })));
+      const { metrics, statuses } = dockMetricsByDrug(docked, this.allResults.map((r) => ({ name: r.name, poseScore: r.poseScore, vinaAffinity: r.vinaAffinity })));
       this.set({ drugs: docked, metrics, dockStatuses: statuses, selected: new Set(docked.slice(0, 5).map((d) => d.id)), phase: "reasoning" });
 
-      const top = sorted.slice(0, 3).map((r, i) => `${i + 1}. ${r.name}: pose score ${r.confidenceScore.toFixed(2)} (${r.proteinTarget})`);
+      const top = sorted.slice(0, 3).map((r, i) => `${i + 1}. ${r.name}: pose score ${r.poseScore.toFixed(2)} (${r.proteinTarget})`);
       let text = `Docked ${plural(results.length, "drug–protein pair")}.` + (top.length > 0 ? `\n\nTop hits:\n${top.join("\n")}` : "");
 
       // The model reads the results and may propose widening the search; the user approves or skips it.
@@ -423,7 +423,7 @@ export class RunSession {
       const drug = drugs.find((d) => d.name.toLowerCase() === r.name.toLowerCase());
       if (!drug) continue;
       statuses[drug.id] = "complete";
-      if (!metrics[drug.id] || r.confidenceScore > metrics[drug.id].poseScore) metrics[drug.id] = { poseScore: r.confidenceScore, affinity: r.confidenceRaw };
+      if (!metrics[drug.id] || r.poseScore > metrics[drug.id].poseScore) metrics[drug.id] = { poseScore: r.poseScore, vinaAffinity: r.vinaAffinity };
     }
     this.set({ dockStatuses: statuses, metrics });
   }
@@ -555,7 +555,7 @@ export class RunSession {
       const context = {
         disease: this.disease,
         proteins: this.proteinNames,
-        dockingResults: this.allResults.slice(0, 10).map((r) => ({ name: r.name, poseScore: r.confidenceScore, protein: r.proteinTarget, mechanism: r.mechanism })),
+        dockingResults: this.allResults.slice(0, 10).map((r) => ({ name: r.name, poseScore: r.poseScore, protein: r.proteinTarget, mechanism: r.mechanism })),
         reviewSummary: this.reviewMd.slice(0, 2000),
       };
       const res = await apiFetch("/api/chat", POST({ question: text, context, runId: this.runId }));

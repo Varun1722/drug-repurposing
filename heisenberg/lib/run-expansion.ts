@@ -57,5 +57,5 @@ export function seedCids(results: DockingResult[], selectedNames: ReadonlySet<st
     return cids
   }
   const chosen = take(results.filter((r) => selectedNames.size === 0 || selectedNames.has(r.name.toLowerCase())))
-  return chosen.length > 0 ? chosen : take([...results].sort((a, b) => b.confidenceScore - a.confidenceScore))
+  return chosen.length > 0 ? chosen : take([...results].sort((a, b) => b.poseScore - a.poseScore))
 }

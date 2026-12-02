@@ -151,13 +151,13 @@ const SAVED_LABEL: Record<RunStatus, string> = {
 /** A drug's docking numbers come from its best result: the table has one row per drug name. */
 export function dockMetricsByDrug(
   drugs: readonly Drug[],
-  results: readonly { name: string; poseScore: number; affinity: number | null }[],
+  results: readonly { name: string; poseScore: number; vinaAffinity: number | null }[],
 ): { metrics: Record<string, DockMetrics>; statuses: Record<string, DockStatus> } {
   const best = new Map<string, DockMetrics>();
   for (const r of results) {
     const key = r.name.toLowerCase();
     const cur = best.get(key);
-    if (!cur || r.poseScore > cur.poseScore) best.set(key, { poseScore: r.poseScore, affinity: r.affinity });
+    if (!cur || r.poseScore > cur.poseScore) best.set(key, { poseScore: r.poseScore, vinaAffinity: r.vinaAffinity });
   }
   const metrics: Record<string, DockMetrics> = {};
   const statuses: Record<string, DockStatus> = {};

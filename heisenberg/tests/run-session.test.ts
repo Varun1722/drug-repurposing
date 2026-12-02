@@ -16,7 +16,7 @@ const noSleep = async () => {}
 const ligand = (name: string, source = "pubchem_cid_1") => ({ name, smiles: `SMILES-${name}`, mechanism: "JAK inhibitor", fdaStatus: "Approved", source, stage: "approved" as const })
 const target = (protein: string, names: string[]) => ({ protein, pdbId: "4E4L", pdbContentB64: "QUJD", ligands: names.map((n) => ligand(n)) })
 const dockResult = (name: string, score: number, round = 1) => ({
-  name, confidenceScore: score, confidenceRaw: -7.5, mechanism: "JAK inhibitor", fdaStatus: "Approved", source: "pubchem_cid_1", proteinTarget: "JAK1", pdbId: "4E4L", round,
+  name, poseScore: score, vinaAffinity: -7.5, mechanism: "JAK inhibitor", fdaStatus: "Approved", source: "pubchem_cid_1", proteinTarget: "JAK1", pdbId: "4E4L", round,
 })
 
 const reviewDrugs = [
@@ -135,7 +135,7 @@ describe("runDocking", () => {
     assert.equal(st.phase, "complete")
     assert.equal(st.decision, null)
     const id = st.drugs![0].id
-    assert.deepEqual(st.metrics[id], { poseScore: 0.9, affinity: -7.5 })
+    assert.deepEqual(st.metrics[id], { poseScore: 0.9, vinaAffinity: -7.5 })
     assert.equal(st.dockStatuses[id], "complete")
     const dockBody = body(http.calls.findIndex((c) => c.url.includes("/api/dock/submit")))
     assert.equal(dockBody.round, 1)

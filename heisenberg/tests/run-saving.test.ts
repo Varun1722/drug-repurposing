@@ -136,7 +136,7 @@ describe("saving from the pipeline routes", () => {
   const maxRound = MAX_DOCKING_ROUND
   const analyzeBody = (runId?: unknown) => ({
     disease: "asthma",
-    dockingResults: [{ name: "a", confidenceScore: 0.5, proteinTarget: "EGFR", mechanism: "m", fdaStatus: "", source: "", pdbId: "", round: 1, confidenceRaw: 0 }],
+    dockingResults: [{ name: "a", poseScore: 0.5, proteinTarget: "EGFR", mechanism: "m", fdaStatus: "", source: "", pdbId: "", round: 1, vinaAffinity: 0 }],
     round: maxRound,
     runId,
   })
@@ -205,7 +205,7 @@ describe("saving from the pipeline routes", () => {
     http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "text" } }] }) })
     const runId = await createRun(db, "user_a", "asthma")
     const result: DockingResult = {
-      name: "a", confidenceScore: 0.5, confidenceRaw: -7, mechanism: "m", fdaStatus: "", source: "", proteinTarget: "EGFR", pdbId: "1ABC", round: 1, stage: "approved", category: "mainstream",
+      name: "a", poseScore: 0.5, vinaAffinity: -7, cnnAffinity: null, mechanism: "m", fdaStatus: "", source: "", proteinTarget: "EGFR", pdbId: "1ABC", round: 1, stage: "approved", category: "mainstream",
     }
     const targets = [{ protein: "EGFR", pdbId: "1ABC", pdbContentB64: null, ligands: [] }]
     const out = await report(post("/api/report", { disease: "asthma", allResults: [result], targets, runId }))
@@ -268,7 +268,7 @@ describe("docking jobs", () => {
   const complete = (n: number) => ({
     type: "complete",
     allResults: Array.from({ length: n }, (_, i) => ({
-      name: `drug${i}`, confidenceScore: 0.1 * (i + 1), confidenceRaw: -7, mechanism: "m", fdaStatus: "", source: "s", proteinTarget: "EGFR", pdbId: "1ABC", round: 1, allPoses: [], stage: "approved",
+      name: `drug${i}`, poseScore: 0.1 * (i + 1), vinaAffinity: -7, cnnAffinity: null, mechanism: "m", fdaStatus: "", source: "s", proteinTarget: "EGFR", pdbId: "1ABC", round: 1, allPoses: [], stage: "approved",
     })),
   })
   const modal = (events: object[]) =>
@@ -544,5 +544,5 @@ describe("size limits: one call cannot buy unbounded outside work", () => {
   })
 })
 
-const ONE_RESULT = [{ name: "a", confidenceScore: 0.5, proteinTarget: "EGFR", mechanism: "m", fdaStatus: "", source: "", pdbId: "", round: 1, confidenceRaw: 0 }]
+const ONE_RESULT = [{ name: "a", poseScore: 0.5, proteinTarget: "EGFR", mechanism: "m", fdaStatus: "", source: "", pdbId: "", round: 1, vinaAffinity: 0 }]
 const analyzeLike = (runId: string) => ({ disease: "asthma", dockingResults: ONE_RESULT, round: MAX_DOCKING_ROUND, runId })

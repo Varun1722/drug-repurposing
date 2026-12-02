@@ -109,12 +109,19 @@ export const dockingResults = pgTable(
     pdbId: text("pdb_id"),
     stage: text("stage", { enum: STAGES }),
     category: text("category"),
+    // The three GNINA numbers of the best pose, under their real names (DockingResult says what each is).
+    // Null means unknown: rows saved before migration 0004 have the first and third filled in from the two
+    // legacy columns below, and never have a CNN affinity. Read them with readSavedScores (lib/saved-scores.ts).
+    poseScore: real("pose_score"),
+    cnnAffinity: real("cnn_affinity"),
+    vinaAffinity: real("vina_affinity"),
     /**
-     * GNINA CNN pose score (0 to 1) of the best pose (DockingResult.confidenceScore). Not a confidence:
-     * the column keeps this name until 002b. Read it with readSavedScores (lib/saved-scores.ts).
+     * Legacy: the pose score, under the name it was first saved with. Not a confidence. Still written
+     * (the column is NOT NULL) so a web build from before 0004 can read new rows during the rollout;
+     * a later migration drops it, once nothing old is deployed.
      */
     confidence: real("confidence").notNull(),
-    /** Vina affinity of the best pose (DockingResult.confidenceRaw). */
+    /** Legacy: the Vina affinity, mirrored like `confidence`; the same later migration drops it. */
     affinity: real("affinity"),
     mechanism: text("mechanism"),
     fdaStatus: text("fda_status"),

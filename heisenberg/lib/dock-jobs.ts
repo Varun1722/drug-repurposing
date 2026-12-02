@@ -10,6 +10,7 @@
 // Both throw ExternalCallError, which the routes turn into a 502.
 
 import { ExternalCallError, fetchWithRetry, responseJson } from "@/lib/retry"
+import { readDockStatus, type RawDockStatus } from "@/lib/saved-scores"
 import type {
   DockingTarget,
   DockStatusResponse,
@@ -61,13 +62,18 @@ export function submitDockJob(
   )
 }
 
-export function pollDockJob(
+/**
+ * The job's events since `since`. Every caller (the status route, the saver of a finished job) gets
+ * the results under the real score names, from a worker that sends either those or the old ones.
+ */
+export async function pollDockJob(
   jobId: string,
   since: number
 ): Promise<DockStatusResponse> {
-  return callJobApi<DockStatusResponse>(
+  const raw = await callJobApi<RawDockStatus>(
     `/status/${encodeURIComponent(jobId)}?since=${encodeURIComponent(String(since))}`,
     {},
     20_000
   )
+  return readDockStatus(raw)
 }

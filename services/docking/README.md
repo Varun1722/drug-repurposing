@@ -138,6 +138,38 @@ A finished job has a `target_complete` event with the ligand's scores and a
 final `complete` event. The job events do not report which box tier was used
 (see below).
 
+### The three scores
+
+Each ligand in those events carries the three numbers GNINA gives its best
+pose, under these names (`GNINA_SCORE_PROPERTIES` in `gnina_worker.py`):
+
+| Event field    | GNINA property      | Meaning |
+|----------------|---------------------|---------|
+| `poseScore`    | `CNNscore`          | 0 to 1. The CNN's estimate that the pose is a good one, i.e. within 2 Å RMSD of a true binding pose (GNINA 1.0 paper, Methods). It rates the pose, not how well the drug binds. Poses and ligands are ranked by it. |
+| `cnnAffinity`  | `CNNaffinity`       | The CNN's predicted binding affinity as a pK (GNINA 1.0 paper, Methods). Higher = tighter predicted binding. |
+| `vinaAffinity` | `minimizedAffinity` | The Vina-style score after minimisation. kcal/mol by Vina/smina convention, more negative = tighter. The GNINA README and the 1.0 and 1.3 papers do not state this unit, so it is the convention, not something checked against GNINA's own text. |
+
+A number GNINA did not write is `null`, never `0`. If GNINA writes no pose
+score for any pose of a ligand, that ligand fails with an error event instead
+of getting one. Every pose in `allPoses` has the same three fields.
+
+Before this change the events called the pose score `confidenceScore` and the
+Vina score `confidenceRaw`, sent no CNN affinity, and turned a missing number
+into `0.0`. The web app reads both shapes (`heisenberg/lib/saved-scores.ts`),
+so the order is: **run the database migration (`pnpm db:migrate`), then deploy
+the web app, then `modal deploy`**. A web build ahead of the database cannot
+save results or reopen saved runs. A worker deployed before the web app sends
+names the old web build does not read. Run `modal deploy` when no docking job
+is in flight: a job that straddles the deploy can pair the old orchestrator with
+new per-ligand containers (or the reverse), and the two use different result
+keys, so that job ends in an error event.
+
+Tests need neither Modal nor `gnina`:
+
+```bash
+uv run --python 3.11 --with pytest --with pydantic pytest services/docking/tests -q
+```
+
 ## Binding-site box: 3-tier fallback
 
 GNINA needs an explicit box to dock into (unlike DiffDock's blind search).

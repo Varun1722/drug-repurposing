@@ -39,14 +39,15 @@ beforeEach(async () => void (await db.delete(runs)))
 const result = (drug: string, protein: string, confidence: number, extra: Partial<DockingResult> = {}): DockingResult => ({
   name: drug,
   proteinTarget: protein,
-  confidenceScore: confidence,
-  confidenceRaw: -7.5,
+  poseScore: confidence,
+  cnnAffinity: 5,
+  vinaAffinity: -7.5,
   mechanism: "m",
   fdaStatus: "Phase 2",
   source: "pubchem_cid_1",
   pdbId: "1ABC",
   round: 1,
-  allPoses: [{ cnn_score: confidence, cnn_affinity: 5, vina_affinity: -7.5 }],
+  allPoses: [{ poseScore: confidence, cnnAffinity: 5, vinaAffinity: -7.5 }],
   stage: "approved",
   category: "mainstream",
   ...extra,
@@ -195,7 +196,7 @@ describe("docking", () => {
     assert.equal(rows.length, 250)
     assert.equal(rows[0].drug, "drug249") // best score first
     assert.equal(rows[0].stage, "approved")
-    assert.deepEqual((rows[0].poses as { vina_affinity: number }[])[0].vina_affinity, -7.5)
+    assert.deepEqual((rows[0].poses as { vinaAffinity: number }[])[0].vinaAffinity, -7.5)
   })
 
   it("saving no results is fine", async () => {
