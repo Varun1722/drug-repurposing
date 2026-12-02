@@ -7,6 +7,10 @@ keeps only drugs on the Every Cure list, by the same eligibility rule as the MAT
 Nothing is dropped silently: every omitted row says why, a drug TxGNN has no score for stays null
 (not zero), and a DrugBank id that the list gives to two drugs is reported, not guessed.
 
+Drugs are matched by DrugBank id only. A curated drug with no id stays unscored even when TxGNN
+holds it under another name (Phosphatidylserine). A score the rule withholds, because its id is
+ambiguous or not curated, stays on its omitted row so it can be recovered.
+
 TxGNN answers for a PrimeKG node, which can stand for many MONDO diseases. The report names the
 node and says when it is merged, because then no score can belong to one subtype.
 
@@ -61,18 +65,23 @@ class Evidence:
 
 @dataclass(frozen=True)
 class Coverage:
-    n_native: int  # every drug TxGNN scored for this node
+    n_native: int  # every row the frozen table holds for this node
     n_eligible: int  # of those, on the curated list and mapped to one drug
+    # Eligible drugs whose TxGNN score is null. They stay in the list, with no rank, and are never
+    # counted as shared or TxGNN only: n_eligible = n_shared + n_txgnn_only + this.
+    n_eligible_null_score: int
     n_omitted: int
     omitted_by_reason: dict[str, int]
     n_curated: int  # live drugs on the curated list
-    n_unscored_curated: int  # curated drugs with no TxGNN score; they stay null
+    n_unscored_curated: int  # curated drugs with no TxGNN score attributed to them; they stay null
     n_matrix_curated: int  # curated drugs MATRIX scores for the same MONDO disease
-    n_shared: int  # eligible and scored by MATRIX too
-    n_txgnn_only: int  # eligible, and MATRIX gives it no score
+    n_shared: int  # both models give the drug a score
+    n_txgnn_only: int  # TxGNN gives it a score and MATRIX gives it none
     # Of those, pairs MATRIX trained on as known positives or negatives. It knows them, but a
     # trained pair is never scored, so "no score" is not "no information".
     n_txgnn_only_matrix_labelled: int
+    # MATRIX scores it and no TxGNN score is attributed to it: TxGNN has none, the score is null,
+    # or the DrugBank id is ambiguous and the score is held back on an omitted row.
     n_matrix_only: int
 
 
@@ -84,7 +93,7 @@ class TxgnnRow:
     drugbank_id: str
     indication: float | None  # TxGNN's own score; null stays null
     contraindication: float | None
-    rank_native: int  # among every drug TxGNN scored for this node
+    rank_native: int | None  # among every drug TxGNN scored for this node; null if the score is
     rank_eligible: int | None  # among eligible rows with a score
     known_indication: bool  # PrimeKG lists this drug for the disease, in any split
     scored_by_matrix: bool
@@ -95,8 +104,9 @@ class TxgnnRow:
 class OmittedRow:
     drug_id: str  # DrugBank id
     drug_name: str
-    rank_native: int
+    rank_native: int | None  # null when the score is
     reason: str  # a code, then the list's own words where it has them
+    indication: float | None  # TxGNN's own score, kept so a held-back value can be recovered
 
 
 @dataclass(frozen=True)
@@ -105,7 +115,9 @@ class UnscoredDrug:
     drug_name: str
     drugbank_id: str | None
     reason: str
-    indication: None  # always null: no TxGNN score exists, which is not a score of zero
+    # Always null: no TxGNN score is attributed to this drug, which is not a score of zero. TxGNN
+    # has none for it, or its DrugBank id is shared and the score is on an omitted row.
+    indication: None
     scored_by_matrix: bool
 
 
@@ -177,6 +189,11 @@ def _number(value) -> float | None:
     return None if pd.isna(value) else float(value)
 
 
+def _native_rank(row) -> int | None:
+    """The table's rank, unless the score is null: a missing score is not ranked."""
+    return None if pd.isna(row.indication) else int(row.rank)
+
+
 def txgnn_coverage(sources: LocalSources, scores: FrozenScores, query: str) -> TxgnnCoverage:
     if sources.crosswalk is None:
         raise ValueError("TxGNN coverage needs the PrimeKG crosswalk to find the disease's node")
@@ -228,7 +245,15 @@ def txgnn_coverage(sources: LocalSources, scores: FrozenScores, query: str) -> T
     for row in rows.itertuples(index=False):
         ec_id, reason = _curated_id(row.drug_id, by_drugbank, by_id)
         if ec_id is None:
-            omitted.append(OmittedRow(row.drug_id, row.drug_name, int(row.rank), reason))
+            omitted.append(
+                OmittedRow(
+                    row.drug_id,
+                    row.drug_name,
+                    _native_rank(row),
+                    reason,
+                    _number(row.indication),
+                )
+            )
         else:
             kept.append((ec_id, row))
     # Rank among the rows that have a score; a null score gets no rank. Ties keep native order.
@@ -245,7 +270,7 @@ def txgnn_coverage(sources: LocalSources, scores: FrozenScores, query: str) -> T
             drugbank_id=row.drug_id,
             indication=_number(row.indication),
             contraindication=_number(row.contraindication),
-            rank_native=int(row.rank),
+            rank_native=_native_rank(row),
             rank_eligible=None if pd.isna(rank) else int(rank),
             known_indication=bool(row.known_indication),
             scored_by_matrix=ec_id in matrix_ids,
@@ -284,20 +309,26 @@ def txgnn_coverage(sources: LocalSources, scores: FrozenScores, query: str) -> T
     for item in omitted:
         code = item.reason.split(":")[0]
         by_reason[code] = by_reason.get(code, 0) + 1
-    n_shared = sum(row.scored_by_matrix for row in eligible)
-    n_matrix_curated = n_shared + sum(item.scored_by_matrix for item in unscored)
+    # Shared means both models give a score, so a row whose TxGNN score is null is neither shared
+    # nor TxGNN only. It counts on the MATRIX side if MATRIX scores it.
+    scored = [row for row in eligible if row.indication is not None]
+    n_shared = sum(row.scored_by_matrix for row in scored)
+    n_matrix_curated = sum(row.scored_by_matrix for row in eligible) + sum(
+        item.scored_by_matrix for item in unscored
+    )
     coverage = Coverage(
         n_native=len(rows),
         n_eligible=len(eligible),
+        n_eligible_null_score=len(eligible) - len(scored),
         n_omitted=len(omitted),
         omitted_by_reason=by_reason,
         n_curated=len(live),
         n_unscored_curated=len(unscored),
         n_matrix_curated=n_matrix_curated,
         n_shared=n_shared,
-        n_txgnn_only=len(eligible) - n_shared,
+        n_txgnn_only=len(scored) - n_shared,
         n_txgnn_only_matrix_labelled=sum(
-            1 for row in eligible if not row.scored_by_matrix and row.matrix_label
+            1 for row in scored if not row.scored_by_matrix and row.matrix_label
         ),
         n_matrix_only=n_matrix_curated - n_shared,
     )
@@ -348,7 +379,7 @@ def main(argv: list[str] | None = None) -> None:
             "shared" if row.scored_by_matrix else f"txgnn only; MATRIX label: {row.matrix_label}"
         )
         print(
-            f"  #{row.rank_eligible!s:<4} native {row.rank_native:<5} {row.drug_name}  ({shared})"
+            f"  #{row.rank_eligible!s:<4} native {row.rank_native!s:<5} {row.drug_name}  ({shared})"
         )
     if args.out:
         print(f"wrote {args.out}")

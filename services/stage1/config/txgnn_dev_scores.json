@@ -1,5 +1,5 @@
 {
-  "table_id": "txgnn-dev-scores-7a4d24c36739",
+  "table_id": "txgnn-dev-scores-ebfafbbee312",
   "n_drugs": 7957,
   "checkpoint": {
     "id": "txgnn-40be1a9c43f3",
@@ -12,7 +12,14 @@
     "split": "full_graph",
     "seed": 1,
     "basis": "observed",
-    "evidence": "txgnn_smoke_all.log: 'split prepared (full_graph, seed 1)'. The graph the model saw when scoring is this split's training graph; that is what `known_in_training_graph` and `borrow_weight` describe."
+    "evidence": "txgnn_smoke_all.log: 'split prepared (full_graph, seed 1)'. The graph the model saw when scoring is this split's training graph; that is what `known_in_training_graph` describes.",
+    "run_log_sha256": "e34e47f296b83e6918a1e34d10ca13e2831ed3a1f3fb56db11381af592645eb9",
+    "borrow_weight_split": {
+      "split": "full_graph",
+      "seed": 1,
+      "basis": "inferred",
+      "evidence": "similar_diseases.py calls prepare_split with this split and seed. Its log has no split line, so this is read from the script, not observed."
+    }
   },
   "diseases": {
     "MONDO:0005148": {

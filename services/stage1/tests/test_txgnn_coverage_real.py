@@ -2,7 +2,7 @@
 
 The expected numbers are recomputed here with plain pandas and DuckDB, not with the module's own
 mapping, so a mistake in the module cannot agree with itself. They describe the pinned snapshot
-(MATRIX revision d6b121bf, drug list 25640b38, frozen table 7a4d24c3); a re-fetch or a re-score
+(MATRIX revision d6b121bf, drug list 25640b38, frozen table ebfafbbe); a re-fetch or a re-score
 that changes them should fail here.
 """
 
@@ -21,6 +21,7 @@ from stage1.txgnn_checkpoint import RECORD as CHECKPOINT_RECORD
 from stage1.txgnn_checkpoint import CheckpointReport
 from stage1.txgnn_coverage import txgnn_coverage
 from stage1.txgnn_scores import (
+    DEFAULT_RUN_LOG,
     DISEASES_CSV,
     RECORD,
     SMOKE_REPORT,
@@ -66,7 +67,28 @@ def results(sources, scores):
     return {mondo: txgnn_coverage(sources, scores, mondo) for mondo in scores.record["diseases"]}
 
 
-def test_the_committed_record_matches_the_files_and_can_be_rebuilt_exactly(scores):
+def test_the_committed_record_matches_the_files_and_says_what_it_knows(scores):
+    committed = json.loads(RECORD.read_text())
+    checkpoint = committed["checkpoint"]
+    assert len(scores.record["diseases"]) == 19
+    assert checkpoint["id"] == json.loads(CHECKPOINT_RECORD.read_text())["checkpoint_id"]
+    assert checkpoint["status_at_freeze"] == "exploratory"
+    # The link between these scores and these weights is inferred, so the table is excluded.
+    assert checkpoint["link_basis"] == "inferred"
+    assert checkpoint["clean_temporal_comparison"] == "excluded"
+    assert scores.table_id == committed["table_id"]  # loading re-derived it from the whole record
+    run = committed["scoring_run"]  # read from the run's own log, not assumed
+    assert (run["split"], run["seed"], run["basis"]) == ("full_graph", 1, "observed")
+    assert (run["borrow_weight_split"]["split"], run["borrow_weight_split"]["basis"]) == (
+        "full_graph",
+        "inferred",
+    )
+
+
+@pytest.mark.skipif(
+    not DEFAULT_RUN_LOG.exists(), reason="the scoring run's log is not on this machine"
+)
+def test_the_committed_record_can_be_rebuilt_exactly():
     committed = json.loads(RECORD.read_text())
     checkpoint = committed["checkpoint"]
     report = CheckpointReport(
@@ -78,12 +100,13 @@ def test_the_committed_record_matches_the_files_and_can_be_rebuilt_exactly(score
         {},
     )
     rebuilt = freeze_scores(
-        TXGNN_OUT, pd.read_csv(DISEASES_CSV, dtype=str), PrimeKGCrosswalk.from_csv(), report
+        TXGNN_OUT,
+        pd.read_csv(DISEASES_CSV, dtype=str),
+        PrimeKGCrosswalk.from_csv(),
+        report,
+        DEFAULT_RUN_LOG,
     )
     assert rebuilt == committed
-    assert len(scores.record["diseases"]) == 19
-    assert checkpoint["id"] == json.loads(CHECKPOINT_RECORD.read_text())["checkpoint_id"]
-    assert checkpoint["status_at_freeze"] == "exploratory"
 
 
 def test_every_development_disease_accounts_for_every_native_row(results):
@@ -94,6 +117,8 @@ def test_every_development_disease_accounts_for_every_native_row(results):
         assert c.n_native == c.n_eligible + c.n_omitted, mondo
         assert c.n_curated == c.n_eligible + c.n_unscored_curated, mondo
         assert c.n_matrix_curated == c.n_shared + c.n_matrix_only, mondo
+        assert c.n_eligible == c.n_shared + c.n_txgnn_only + c.n_eligible_null_score, mondo
+        assert c.n_eligible_null_score == 0, mondo  # the 19 saved files hold no missing score
         assert c.n_txgnn_only_matrix_labelled <= c.n_txgnn_only, mondo
         # MATRIX never scores a pair it trained on, so no row is both.
         assert not any(r.scored_by_matrix and r.matrix_label for r in result.eligible), mondo
@@ -119,6 +144,11 @@ def test_rheumatoid_arthritis_counts_match_an_independent_recount(results, sourc
         "deleted_in_drug_list": len(set(txgnn["drug_id"]) & deleted_only),
         "ambiguous_drug_mapping": len(set(txgnn["drug_id"]) & ambiguous),
     }
+    # A score the rule withholds stays on its omitted row, equal to the saved score.
+    saved = txgnn.set_index("drug_id")["indication"]
+    assert all(row.indication == pytest.approx(float(saved[row.drug_id])) for row in ra.omitted)
+    cysteine = next(row for row in ra.omitted if row.drug_id == "DB00151")
+    assert cysteine.reason.startswith("ambiguous_drug_mapping") and cysteine.indication is not None
     # The pinned figures behind the walkthrough.
     c = ra.coverage
     assert (c.n_native, c.n_eligible, c.n_omitted) == (7957, 1641, 6316)

@@ -213,6 +213,7 @@ def test_a_missing_score_stays_null_and_is_not_ranked(ra):
     teriflunomide = next(row for row in ra.eligible if row.drug_ec_id == "EC:3")
     assert teriflunomide.indication is None
     assert teriflunomide.rank_eligible is None
+    assert teriflunomide.rank_native is None  # the table's rank is not kept for a missing score
     assert [row.rank_eligible for row in ra.eligible if row.indication is not None] == [1, 2, 3]
 
 
@@ -237,14 +238,60 @@ def test_native_and_shared_coverage_add_up(ra):
         "ambiguous_drug_mapping": 1,
     }
     assert (c.n_curated, c.n_unscored_curated) == (9, 5)
-    assert (c.n_matrix_curated, c.n_shared, c.n_txgnn_only, c.n_matrix_only) == (4, 3, 1, 1)
+    assert (c.n_matrix_curated, c.n_shared, c.n_txgnn_only, c.n_matrix_only) == (4, 2, 1, 2)
+    assert c.n_eligible_null_score == 1
     assert c.n_native == c.n_eligible + c.n_omitted
     assert c.n_curated == c.n_eligible + c.n_unscored_curated
     assert c.n_matrix_curated == c.n_shared + c.n_matrix_only
-    assert c.n_eligible == c.n_shared + c.n_txgnn_only
+    assert c.n_eligible == c.n_shared + c.n_txgnn_only + c.n_eligible_null_score
     assert c.n_txgnn_only_matrix_labelled == 0  # the one TxGNN-only drug has no MATRIX label
     flagged = {row.drug_ec_id: row.scored_by_matrix for row in ra.eligible}
     assert flagged == {"EC:1": True, "EC:2": True, "EC:11": False, "EC:3": True}
+
+
+def _with_null_score(frozen, node_id, drug_id):
+    frame = frozen.frame.copy()
+    frame.loc[(frame["node_id"] == node_id) & (frame["drug_id"] == drug_id), "indication"] = np.nan
+    return FrozenScores(frozen.record, frame)
+
+
+def test_a_null_score_is_neither_shared_nor_txgnn_only(ra):
+    # Teriflunomide: MATRIX scores it but TxGNN's score is null, so "both models give a score"
+    # does not hold. It counts on the MATRIX side only.
+    row = next(r for r in ra.eligible if r.drug_ec_id == "EC:3")
+    assert row.scored_by_matrix is True and row.indication is None
+    c = ra.coverage
+    assert c.n_shared == 2  # Sulfasalazine and Prednisolone
+    assert c.n_eligible_null_score == 1
+    assert c.n_matrix_only == 2  # Teriflunomide, and EC:4 which TxGNN has no node for
+
+
+def test_a_null_score_with_a_matrix_label_is_not_counted_as_txgnn_only(sources, frozen):
+    # Idiopathic pulmonary fibrosis: MATRIX holds Sulfasalazine as a known positive. If TxGNN's
+    # score for it were null, it would be neither a TxGNN score nor a "TxGNN only, labelled" one.
+    result = txgnn_coverage(
+        sources, _with_null_score(frozen, "4", "DB00001"), "idiopathic pulmonary fibrosis"
+    )
+    c = result.coverage
+    assert (c.n_eligible_null_score, c.n_txgnn_only, c.n_txgnn_only_matrix_labelled) == (1, 3, 0)
+    assert c.n_eligible == c.n_shared + c.n_txgnn_only + c.n_eligible_null_score
+
+
+def test_an_omitted_row_keeps_the_score_the_rule_held_back(ra):
+    by_drug = {row.drug_id: row for row in ra.omitted}
+    assert by_drug["DB00007"].reason.startswith("ambiguous_drug_mapping")
+    assert by_drug["DB00007"].indication == pytest.approx(0.5)  # held back, not lost
+    assert by_drug["DB00099"].indication == pytest.approx(0.8)
+    assert by_drug["DB00005"].indication == pytest.approx(0.6)
+
+
+def test_an_omitted_row_with_a_null_score_stays_null_and_unranked(sources, frozen):
+    result = txgnn_coverage(
+        sources, _with_null_score(frozen, "1", "DB00099"), "rheumatoid arthritis"
+    )
+    harmaline = next(row for row in result.omitted if row.drug_id == "DB00099")
+    assert harmaline.reason == "not_in_drug_list"
+    assert harmaline.indication is None and harmaline.rank_native is None
 
 
 def test_a_drug_matrix_trained_on_is_not_reported_as_unknown_to_matrix(sources, frozen):
@@ -374,7 +421,9 @@ def test_json_output_has_nulls_not_nan(ra):
 
     saved = json.loads(to_json(ra), parse_constant=refuse)
     rows = {row["drug_ec_id"]: row for row in saved["eligible"]}
-    assert rows["EC:3"]["indication"] is None
+    assert rows["EC:3"]["indication"] is None and rows["EC:3"]["rank_native"] is None
     assert all(row["indication"] is None for row in saved["unscored_by_txgnn"])
+    omitted = {row["drug_id"]: row for row in saved["omitted"]}
+    assert omitted["DB00099"]["indication"] == pytest.approx(0.8)
     assert saved["coverage"]["n_native"] == 7
     assert saved["node"]["subtype_resolvable"] is True
