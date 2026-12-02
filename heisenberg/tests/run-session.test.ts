@@ -135,7 +135,7 @@ describe("runDocking", () => {
     assert.equal(st.phase, "complete")
     assert.equal(st.decision, null)
     const id = st.drugs![0].id
-    assert.deepEqual(st.metrics[id], { poseScore: 0.9, vinaAffinity: -7.5 })
+    assert.deepEqual(st.metrics[id], { poseScore: 0.9, vinaAffinity: -7.5, settings: null })
     assert.equal(st.dockStatuses[id], "complete")
     const dockBody = body(http.calls.findIndex((c) => c.url.includes("/api/dock/submit")))
     assert.equal(dockBody.round, 1)

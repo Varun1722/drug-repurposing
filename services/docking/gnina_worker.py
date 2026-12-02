@@ -25,6 +25,7 @@ the next only if the previous finds nothing:
 """
 
 import base64
+import functools
 import gzip
 import math
 import re
@@ -38,6 +39,10 @@ from pydantic import BaseModel
 
 BOX_PADDING_ANGSTROM = 10.0
 EXHAUSTIVENESS = 8
+CNN_MODE = "fast"           # --cnn: which CNN model GNINA uses
+CNN_SCORING = "rescore"     # --cnn_scoring: the CNN rescores Vina's final poses, it does not steer the search
+SEED = 42
+MAX_POSES = 20              # --num_modes ceiling
 GNINA_TIMEOUT_SECONDS = 180
 FPOCKET_TIMEOUT_SECONDS = 60
 
@@ -376,8 +381,80 @@ def result_event_fields(result: dict, ligand: dict, protein: str, pdb_id: str | 
         "proteinTarget": protein,
         "pdbId": pdb_id or "",
         "round": round,
+        "settings": result.get("settings"),
         "allPoses": result.get("allPoses"),
     }
+
+
+# How one pose was produced (slice 002c). The web app saves this object with the result
+# (heisenberg/lib/dock-settings.ts reads it), and gnina_command builds the GNINA command line from
+# it, so what is saved is what ran. Field names are the web app's, not GNINA's flags.
+#   bindingSite.method  cocrystallized_ligand | pocket_prediction | blind_docking (see _determine_box)
+#   bindingSite.ligand  the co-crystallized residue the box was drawn round, else None
+#   bindingSite.pocketRank  fpocket's number for the pocket used, else None
+#   posesReturned       filled in after GNINA ran (docked_result); GNINA may return fewer than asked
+#   engine              first line of `gnina --version`, None if it could not be read
+def run_settings(box: dict, poses_requested: int) -> dict:
+    """The settings one GNINA run will use, from the box _determine_box chose."""
+    return {
+        "bindingSite": {
+            "method": box["method"],
+            "center": [box["center_x"], box["center_y"], box["center_z"]],
+            "size": [box["size_x"], box["size_y"], box["size_z"]],
+            "ligand": box.get("ligand_name"),
+            "pocketRank": box.get("pocket_rank"),
+        },
+        "exhaustiveness": EXHAUSTIVENESS,
+        "posesRequested": max(1, min(poses_requested, MAX_POSES)),
+        "cnnMode": CNN_MODE,
+        "cnnScoring": CNN_SCORING,
+        "seed": SEED,
+    }
+
+
+def docked_result(name: str, poses: list[dict], settings: dict, engine: str | None) -> dict:
+    """One ligand's result (shape_result) with the settings it was produced with, plus how many poses
+    GNINA returned and which GNINA it was."""
+    return {
+        **shape_result(name, poses),
+        "settings": {**settings, "posesReturned": len(poses), "engine": engine},
+    }
+
+
+def gnina_command(receptor: Path, ligand: Path, out: Path, settings: dict) -> list[str]:
+    """The GNINA command line for these settings. Every docking choice comes from `settings`."""
+    site = settings["bindingSite"]
+    cx, cy, cz = site["center"]
+    sx, sy, sz = site["size"]
+    return [
+        "gnina",
+        "-r", str(receptor),
+        "-l", str(ligand),
+        "--center_x", str(cx),
+        "--center_y", str(cy),
+        "--center_z", str(cz),
+        "--size_x", str(sx),
+        "--size_y", str(sy),
+        "--size_z", str(sz),
+        "--exhaustiveness", str(settings["exhaustiveness"]),
+        "--num_modes", str(settings["posesRequested"]),
+        "--cnn", settings["cnnMode"],
+        "--cnn_scoring", settings["cnnScoring"],
+        "--no_gpu",
+        "--seed", str(settings["seed"]),
+        "-o", str(out),
+    ]
+
+
+@functools.cache
+def gnina_version() -> str | None:
+    """First line of `gnina --version`, read once per container. None if GNINA cannot say."""
+    try:
+        proc = subprocess.run(["gnina", "--version"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lines = [line.strip() for line in (proc.stdout + proc.stderr).splitlines() if line.strip()]
+    return lines[0][:200] if proc.returncode == 0 and lines else None
 
 
 def _dock_one(receptor_pdb: Path, box: dict, name: str, smiles: str, num_modes: int) -> dict:
@@ -388,24 +465,8 @@ def _dock_one(receptor_pdb: Path, box: dict, name: str, smiles: str, num_modes: 
 
         _embed_ligand(smiles, lig_sdf)
 
-        cmd = [
-            "gnina",
-            "-r", str(receptor_pdb),
-            "-l", str(lig_sdf),
-            "--center_x", str(box["center_x"]),
-            "--center_y", str(box["center_y"]),
-            "--center_z", str(box["center_z"]),
-            "--size_x", str(box["size_x"]),
-            "--size_y", str(box["size_y"]),
-            "--size_z", str(box["size_z"]),
-            "--exhaustiveness", str(EXHAUSTIVENESS),
-            "--num_modes", str(max(1, min(num_modes, 20))),
-            "--cnn", "fast",
-            "--cnn_scoring", "rescore",
-            "--no_gpu",
-            "--seed", "42",
-            "-o", str(out_sdf),
-        ]
+        settings = run_settings(box, num_modes)
+        cmd = gnina_command(receptor_pdb, lig_sdf, out_sdf, settings)
         proc = subprocess.run(
             cmd, capture_output=True, text=True, timeout=GNINA_TIMEOUT_SECONDS
         )
@@ -424,7 +485,7 @@ def _dock_one(receptor_pdb: Path, box: dict, name: str, smiles: str, num_modes: 
         if not poses:
             raise RuntimeError(f"gnina produced no poses for {name}")
 
-        return shape_result(name, poses)
+        return docked_result(name, poses, settings, gnina_version())
 
 
 @app.function(cpu=2, memory=4096, timeout=DOCK_LIGAND_TIMEOUT_SECONDS)

@@ -11,6 +11,7 @@ import { StreamError, readSSEStream } from "@/lib/sse";
 import { attachStages } from "@/lib/stage";
 import type { DockingResult, DockingTarget, ReasoningDecision, ReviewDrug } from "@/lib/types";
 import { describeSaveFailure, describeWarnings, errorMessageFrom } from "@/lib/warnings";
+import { readDockSettings } from "@/lib/dock-settings";
 import type { AssistantMessage, Message } from "./conversation-store";
 import type { DockMetrics, DockStatus, ResultsPhase } from "./results";
 import { dockMetricsByDrug } from "./run-conversation";
@@ -423,7 +424,7 @@ export class RunSession {
       const drug = drugs.find((d) => d.name.toLowerCase() === r.name.toLowerCase());
       if (!drug) continue;
       statuses[drug.id] = "complete";
-      if (!metrics[drug.id] || r.poseScore > metrics[drug.id].poseScore) metrics[drug.id] = { poseScore: r.poseScore, vinaAffinity: r.vinaAffinity };
+      if (!metrics[drug.id] || r.poseScore > metrics[drug.id].poseScore) metrics[drug.id] = { poseScore: r.poseScore, vinaAffinity: r.vinaAffinity, settings: readDockSettings(r.settings) };
     }
     this.set({ dockStatuses: statuses, metrics });
   }

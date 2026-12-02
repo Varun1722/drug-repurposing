@@ -189,15 +189,40 @@ falling through on failure:
 3. **`blind_docking`** — a padded box over the whole receptor. The original
    always-on behavior, now used only when both tiers above find nothing.
 
-No caller-side changes are needed: the box is computed entirely inside the
-worker from the PDB it already receives, and `binding_site_method` is
-additive on the response (existing callers that only read `results` are
-unaffected).
+The box is computed entirely inside the worker from the PDB it already
+receives. Because a tier that fails falls through silently (a missing `fpocket`
+turns a pocket run into a blind one), the tier used is recorded with every
+result; see the next section.
+
+### What each result records about how it was produced (slice 002c)
+
+Every result in a `target_complete` / `complete` event carries `settings`:
+
+| Field | Meaning |
+|---|---|
+| `bindingSite.method` | `cocrystallized_ligand`, `pocket_prediction` or `blind_docking`: the tier that drew the box |
+| `bindingSite.center`, `.size` | Box centre and size in Å, x y z, exactly as passed to GNINA |
+| `bindingSite.ligand` | The co-crystallized residue name, else `null` |
+| `bindingSite.pocketRank` | fpocket's number for the pocket used, else `null` |
+| `exhaustiveness`, `seed` | GNINA's `--exhaustiveness` and `--seed` |
+| `posesRequested` | `--num_modes` after clamping to 1–20 |
+| `posesReturned` | Poses GNINA actually wrote; can be fewer than requested |
+| `cnnMode`, `cnnScoring` | GNINA's `--cnn` and `--cnn_scoring` |
+| `engine` | First line of `gnina --version`, or `null` if it could not be read |
+
+`gnina_command` builds the GNINA command line from this same object, so what is
+saved is what ran. The web app stores it in `docking_results.dock_settings`
+(migration 0005) and shows the method in the results panel. A result from a
+worker older than 002c, or a row saved before 0005, has no settings and shows
+"Site unknown". Rollout order is the same as for the scores above: migration,
+web, then `modal deploy`.
 
 **Validated end-to-end on the deployed endpoint** against the sample PDBs in
 `tests/fixtures/`: `8A27.pdb` (has a real co-crystallized ligand) → returns
 `cocrystallized_ligand`; `2FMA.pdb` and `3QL9.pdb` (no qualifying ligand) →
-return `pocket_prediction`. `3QL9.pdb` specifically exercises the
+return `pocket_prediction`. (Run locally without `fpocket` installed, the same
+two fall through to `blind_docking`; the 002c tests rely only on `8A27.pdb`.)
+`3QL9.pdb` specifically exercises the
 modified-residue guard (`_modified_residue_names()`, parsed from `MODRES`
 records) — it contains `M3L` (trimethyllysine), a modified amino acid
 covalently bonded into the chain via `LINK` records, which would otherwise

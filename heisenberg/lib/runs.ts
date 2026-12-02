@@ -236,6 +236,7 @@ export async function saveDockResults(db: Db, runId: string, round: number, resu
       fdaStatus: r.fdaStatus ?? null,
       source: r.source ?? null,
       poses: r.allPoses ?? null,
+      settings: r.settings ?? null,
     })
   }
   const rows = [...byKey.values()]
@@ -258,6 +259,7 @@ export async function saveDockResults(db: Db, runId: string, round: number, resu
           fdaStatus: sql`excluded.fda_status`,
           source: sql`excluded.source`,
           poses: sql`excluded.poses`,
+          settings: sql`excluded.dock_settings`,
         },
       })
   }

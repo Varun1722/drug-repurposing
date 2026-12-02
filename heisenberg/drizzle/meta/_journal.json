@@ -36,6 +36,13 @@
       "when": 1796162484379,
       "tag": "0004_named_docking_scores",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796207028547,
+      "tag": "0005_dock_settings",
+      "breakpoints": true
     }
   ]
 }

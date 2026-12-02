@@ -164,6 +164,8 @@ export interface SavedRun {
     fdaStatus: string | null
     source: string | null
     poses: unknown[] | null
+    /** Read with readDockSettings: null before migration 0005, and absent from a web build older than it. */
+    settings?: unknown
   })[]
   chat: { id: string; role: ChatMessage["role"]; content: string; createdAt: string }[]
 }
@@ -219,6 +221,7 @@ export function runToView(saved: SavedRun): RunView {
       pdbId: r.pdbId ?? "",
       round: r.round,
       allPoses: r.poses ?? undefined,
+      settings: r.settings ?? null,
       stage: r.stage ?? undefined,
       category: r.category ?? undefined,
     }

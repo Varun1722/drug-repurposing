@@ -163,8 +163,8 @@ describe("saved to an empty database and reopened", () => {
 
     const { metrics } = savedRunToPanelProps(saved)
     const idOf = (n: string) => view.drugs.find((d) => d.name === n)!.id
-    assert.deepEqual(metrics[idOf("Baricitinib")], { poseScore: 0.875, vinaAffinity: -8.5 })
-    assert.deepEqual(metrics[idOf("Aspirin")], { poseScore: 0.75, vinaAffinity: null })
+    assert.deepEqual(metrics[idOf("Baricitinib")], { poseScore: 0.875, vinaAffinity: -8.5, settings: recorded("Baricitinib").settings })
+    assert.deepEqual(metrics[idOf("Aspirin")], { poseScore: 0.75, vinaAffinity: null, settings: recorded("Aspirin").settings })
   })
 
   it("saves a job from a worker that was not redeployed with the same pose score", async () => {
@@ -177,16 +177,16 @@ describe("saved to an empty database and reopened", () => {
 })
 
 describe("a database that already has saved runs, migrated", () => {
-  /** A database at the schema before 0004, holding two rows saved the old way, then 0004 applied. */
+  /** A database at the schema before 0004, holding two rows saved the old way, then 0004 and every later migration applied. */
   async function migratedLegacyDb() {
     const client = new PGlite()
     const files = readdirSync(MIGRATIONS).filter((f) => /^\d{4}_.+\.sql$/.test(f)).sort()
-    const last = files.pop()!
-    assert.match(last, /^0004_/, "0004 is the newest migration, so everything before it is the legacy schema")
+    const legacy = files.filter((f) => f < "0004_")
+    assert.equal(legacy.length, 4, "0000 to 0003 are the legacy schema")
     const apply = async (file: string) => {
       for (const statement of readFileSync(join(MIGRATIONS, file), "utf8").split("--> statement-breakpoint")) await client.exec(statement)
     }
-    for (const file of files) await apply(file)
+    for (const file of legacy) await apply(file)
 
     const { rows } = await client.query<{ id: string }>(`INSERT INTO runs (owner_id, disease) VALUES ('user_test', 'lupus') RETURNING id`)
     const id = rows[0].id
@@ -196,7 +196,7 @@ describe("a database that already has saved runs, migrated", () => {
          ($1, 1, 'BTK', 'Aspirin', 'approved', 0.75, NULL, NULL)`,
       [id]
     )
-    await apply(last)
+    for (const file of files.filter((f) => f >= "0004_")) await apply(file)
     return { client, id, db: drizzle(client, { schema }) as unknown as Db }
   }
 

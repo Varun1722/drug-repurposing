@@ -1,8 +1,20 @@
 {
-  "_about": "Fixed GNINA output, as RDKit's GetPropsAsDict() reads the SDF properties of each output pose. Numbers are chosen to be exact in 32-bit floats so they survive a database column unchanged. Baricitinib has a pose with no CNNaffinity; Aspirin's only pose has no minimizedAffinity.",
+  "_about": "Fixed GNINA output, as RDKit's GetPropsAsDict() reads the SDF properties of each output pose. Numbers are chosen to be exact in 32-bit floats so they survive a database column unchanged. Baricitinib has a pose with no CNNaffinity; Aspirin's only pose has no minimizedAffinity. 002c: `box` is shaped like _determine_box's return for a predicted pocket and `engine` like a first line of `gnina --version`; both are written by hand, not read from a real 3GEN run or binary. Ten poses were requested; Baricitinib got three back and Aspirin one.",
   "protein": "BTK",
   "pdbId": "3GEN",
   "round": 1,
+  "box": {
+    "center_x": 12.5,
+    "center_y": -3.25,
+    "center_z": 20.75,
+    "size_x": 18.5,
+    "size_y": 15.0,
+    "size_z": 16.25,
+    "method": "pocket_prediction",
+    "pocket_rank": 1
+  },
+  "posesRequested": 10,
+  "engine": "gnina v1.3.3",
   "ligands": [
     {
       "name": "Baricitinib",
@@ -10,9 +22,20 @@
       "fdaStatus": "Approved",
       "source": "pubchem_cid_44205240",
       "poses": [
-        { "CNNscore": 0.5, "CNNaffinity": 6.0, "minimizedAffinity": -7.25 },
-        { "CNNscore": 0.875, "CNNaffinity": 6.25, "minimizedAffinity": -8.5 },
-        { "CNNscore": 0.25, "minimizedAffinity": -6.5 }
+        {
+          "CNNscore": 0.5,
+          "CNNaffinity": 6.0,
+          "minimizedAffinity": -7.25
+        },
+        {
+          "CNNscore": 0.875,
+          "CNNaffinity": 6.25,
+          "minimizedAffinity": -8.5
+        },
+        {
+          "CNNscore": 0.25,
+          "minimizedAffinity": -6.5
+        }
       ]
     },
     {
@@ -20,7 +43,12 @@
       "mechanism": "COX inhibitor",
       "fdaStatus": "Approved",
       "source": "pubchem_cid_2244",
-      "poses": [{ "CNNscore": 0.75, "CNNaffinity": 4.5 }]
+      "poses": [
+        {
+          "CNNscore": 0.75,
+          "CNNaffinity": 4.5
+        }
+      ]
     }
   ]
 }

@@ -1,4 +1,5 @@
 import type { Drug, Protein } from "@/lib/display-types";
+import type { DockSettings } from "@/lib/dock-settings";
 import type { ReasoningDecision } from "@/lib/types";
 
 /**
@@ -27,6 +28,8 @@ export type ResultsPhase = "loading" | "ready" | "running" | "reasoning" | "awai
 export interface DockMetrics {
   poseScore: number;
   vinaAffinity: number | null;
+  /** How the best pose was produced; null shows as "Site unknown" (lib/dock-settings.ts). */
+  settings: DockSettings | null;
 }
 
 export interface ResultsPanelProps {

@@ -20,9 +20,10 @@ def recorded_event() -> dict:
     """The target_complete event for the fixed GNINA output, built with the worker's own functions."""
     data = json.loads((FIXTURES / "gnina_outputs.json").read_text())
     results = []
+    settings = w.run_settings(data["box"], data["posesRequested"])
     for lig in data["ligands"]:
         poses = [w.shape_pose(p) for p in lig["poses"]]
-        result = w.shape_result(lig["name"], poses)
+        result = w.docked_result(lig["name"], poses, settings, data["engine"])
         results.append(w.result_event_fields(result, lig, data["protein"], data["pdbId"], data["round"]))
     results.sort(key=lambda r: r["poseScore"], reverse=True)
     return {"type": "target_complete", "protein": data["protein"], "results": results}

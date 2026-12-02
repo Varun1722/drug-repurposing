@@ -2,7 +2,9 @@ import type { Drug } from "@/lib/display-types";
 import type { RunStatus, RunSummary } from "@/lib/db-schema";
 import { MAX_DOCKING_ROUND } from "@/lib/rounds";
 import { runToView, type SavedRun } from "@/lib/run-view";
-import { readSavedScores, readSummary } from "@/lib/saved-scores";
+import { readDockSettings } from "@/lib/dock-settings";
+import { readSummary } from "@/lib/saved-scores";
+import type { DockingResult } from "@/lib/types";
 import type { AssistantMessage, Conversation, Message, TraceStep } from "./conversation-store";
 import type { DockMetrics, DockStatus, ResultsPanelProps } from "./results";
 
@@ -151,13 +153,13 @@ const SAVED_LABEL: Record<RunStatus, string> = {
 /** A drug's docking numbers come from its best result: the table has one row per drug name. */
 export function dockMetricsByDrug(
   drugs: readonly Drug[],
-  results: readonly { name: string; poseScore: number; vinaAffinity: number | null }[],
+  results: readonly Pick<DockingResult, "name" | "poseScore" | "vinaAffinity" | "settings">[],
 ): { metrics: Record<string, DockMetrics>; statuses: Record<string, DockStatus> } {
   const best = new Map<string, DockMetrics>();
   for (const r of results) {
     const key = r.name.toLowerCase();
     const cur = best.get(key);
-    if (!cur || r.poseScore > cur.poseScore) best.set(key, { poseScore: r.poseScore, vinaAffinity: r.vinaAffinity });
+    if (!cur || r.poseScore > cur.poseScore) best.set(key, { poseScore: r.poseScore, vinaAffinity: r.vinaAffinity, settings: readDockSettings(r.settings) });
   }
   const metrics: Record<string, DockMetrics> = {};
   const statuses: Record<string, DockStatus> = {};
@@ -174,10 +176,7 @@ export function dockMetricsByDrug(
 /** Read-only results panel props for a saved run. */
 export function savedRunToPanelProps(saved: SavedRun): ResultsPanelProps {
   const view = runToView(saved);
-  const { metrics, statuses: dockStatuses } = dockMetricsByDrug(
-    view.drugs,
-    saved.dockingResults.map((r) => ({ name: r.drug, ...readSavedScores(r) })),
-  );
+  const { metrics, statuses: dockStatuses } = dockMetricsByDrug(view.drugs, view.dockingResults);
   return {
     phase: view.dockingResults.length > 0 ? "complete" : "ready",
     round: view.round,

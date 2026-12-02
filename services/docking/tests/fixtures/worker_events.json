@@ -13,6 +13,30 @@
       "proteinTarget": "BTK",
       "pdbId": "3GEN",
       "round": 1,
+      "settings": {
+        "bindingSite": {
+          "method": "pocket_prediction",
+          "center": [
+            12.5,
+            -3.25,
+            20.75
+          ],
+          "size": [
+            18.5,
+            15.0,
+            16.25
+          ],
+          "ligand": null,
+          "pocketRank": 1
+        },
+        "exhaustiveness": 8,
+        "posesRequested": 10,
+        "cnnMode": "fast",
+        "cnnScoring": "rescore",
+        "seed": 42,
+        "posesReturned": 3,
+        "engine": "gnina v1.3.3"
+      },
       "allPoses": [
         {
           "poseScore": 0.875,
@@ -42,6 +66,30 @@
       "proteinTarget": "BTK",
       "pdbId": "3GEN",
       "round": 1,
+      "settings": {
+        "bindingSite": {
+          "method": "pocket_prediction",
+          "center": [
+            12.5,
+            -3.25,
+            20.75
+          ],
+          "size": [
+            18.5,
+            15.0,
+            16.25
+          ],
+          "ligand": null,
+          "pocketRank": 1
+        },
+        "exhaustiveness": 8,
+        "posesRequested": 10,
+        "cnnMode": "fast",
+        "cnnScoring": "rescore",
+        "seed": 42,
+        "posesReturned": 1,
+        "engine": "gnina v1.3.3"
+      },
       "allPoses": [
         {
           "poseScore": 0.75,

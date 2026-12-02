@@ -1,3 +1,4 @@
+import { bindingSiteLabel, dockSettingsDetail, type DockSettings } from "@/lib/dock-settings";
 import type { Drug } from "@/lib/display-types";
 import { CentralIcon } from "../icons";
 import { StageBadge } from "./StageBadge";
@@ -30,6 +31,15 @@ function Affinity({ value }: { value: number }) {
       <span className="text-muted-foreground">Affinity</span>
       <span className="font-mono text-foreground tabular-nums">{value.toFixed(1)}</span>
     </span>
+  );
+}
+
+/** Where the scored pose was docked (slice 002c). Hover for the box and run parameters. */
+function BindingSite({ settings }: { settings: DockSettings | null }) {
+  return (
+    <p className="text-[11px] text-muted-foreground" title={dockSettingsDetail(settings)}>
+      {bindingSiteLabel(settings)}
+    </p>
   );
 }
 
@@ -163,6 +173,7 @@ export function DrugTable({ drugs, phase, readOnly, metrics, statuses, selected,
                     </div>
                   )}
                 </div>
+                {m && <BindingSite settings={m.settings} />}
               </div>
             </li>
           );
