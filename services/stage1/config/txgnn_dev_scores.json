@@ -1,0 +1,235 @@
+{
+  "table_id": "txgnn-dev-scores-ebfafbbee312",
+  "n_drugs": 7957,
+  "checkpoint": {
+    "id": "txgnn-40be1a9c43f3",
+    "status_at_freeze": "exploratory",
+    "clean_temporal_comparison": "excluded",
+    "link_basis": "inferred",
+    "link_evidence": "No score file records which weights made it. This checkpoint's weights are the only ones downloaded on this machine, so the tie is inferred."
+  },
+  "scoring_run": {
+    "split": "full_graph",
+    "seed": 1,
+    "basis": "observed",
+    "evidence": "txgnn_smoke_all.log: 'split prepared (full_graph, seed 1)'. The graph the model saw when scoring is this split's training graph; that is what `known_in_training_graph` describes.",
+    "run_log_sha256": "e34e47f296b83e6918a1e34d10ca13e2831ed3a1f3fb56db11381af592645eb9",
+    "borrow_weight_split": {
+      "split": "full_graph",
+      "seed": 1,
+      "basis": "inferred",
+      "evidence": "similar_diseases.py calls prepare_split with this split and seed. Its log has no split line, so this is read from the script, not observed."
+    }
+  },
+  "diseases": {
+    "MONDO:0005148": {
+      "name": "Type 2 diabetes mellitus",
+      "node_id": "5148",
+      "file": "txgnn_MONDO_0005148.parquet",
+      "bytes": 373366,
+      "sha256": "215e7fbca6ca4faf963db9623d39cd8f1dde61f16b27215fe5cdc7e133b50ec2",
+      "txgnn_disease_idx": 12766,
+      "known_indications": 49,
+      "known_in_training_graph": 44,
+      "borrow_weight": 0.2
+    },
+    "MONDO:0004975": {
+      "name": "Alzheimer disease",
+      "node_id": "11913_7088_11743_12153_7089_11194_12321_15140_4975_11561_11647_11777_12344_12609_12630_12631_14265_10422_14036_14316_100088",
+      "file": "txgnn_MONDO_0004975.parquet",
+      "bytes": 373240,
+      "sha256": "96833cd746eaae60b87fe6da0a6e586a7372064bfce3d44cb02a7f4c6d5d1ee0",
+      "txgnn_disease_idx": 1510,
+      "known_indications": 8,
+      "known_in_training_graph": 8,
+      "borrow_weight": 0.203
+    },
+    "MONDO:0008383": {
+      "name": "Rheumatoid arthritis",
+      "node_id": "8383",
+      "file": "txgnn_MONDO_0008383.parquet",
+      "bytes": 373391,
+      "sha256": "ecd5509ac63a82bbabffde7f32262f8e9e7df486c67f9a8b5281777344114617",
+      "txgnn_disease_idx": 15665,
+      "known_indications": 68,
+      "known_in_training_graph": 60,
+      "borrow_weight": 0.2
+    },
+    "MONDO:0004979": {
+      "name": "Asthma",
+      "node_id": "4979",
+      "file": "txgnn_MONDO_0004979.parquet",
+      "bytes": 373331,
+      "sha256": "d3acf848dc8e171206a4d55fa7bc82b1164ce866f8933ae61e22eeb2f3e2e6a4",
+      "txgnn_disease_idx": 12621,
+      "known_indications": 40,
+      "known_in_training_graph": 40,
+      "borrow_weight": 0.2
+    },
+    "MONDO:0002009": {
+      "name": "Major depressive disorder",
+      "node_id": "2009_12050_12100",
+      "file": "txgnn_MONDO_0002009.parquet",
+      "bytes": 373283,
+      "sha256": "6556e799480dd983262baeb8f1980c7a372fa51e0fd71aaa5104d9eb12f6de57",
+      "txgnn_disease_idx": 7183,
+      "known_indications": 24,
+      "known_in_training_graph": 21,
+      "borrow_weight": 0.2
+    },
+    "MONDO:0001134": {
+      "name": "Essential hypertension",
+      "node_id": "1200_1134_15512_5080_100078",
+      "file": "txgnn_MONDO_0001134.parquet",
+      "bytes": 373404,
+      "sha256": "21b2345dcc7c6ca22981c75b700152c0629075c362d6db81e09c469d9f65314c",
+      "txgnn_disease_idx": 1569,
+      "known_indications": 103,
+      "known_in_training_graph": 97,
+      "borrow_weight": 0.2
+    },
+    "MONDO:0005180": {
+      "name": "Parkinson disease",
+      "node_id": "11764_11658_13625_8199_14604_11613_14233_11562_8200_14796_17279_5180_6966_828_10796_10360_11737_13167",
+      "file": "txgnn_MONDO_0005180.parquet",
+      "bytes": 373291,
+      "sha256": "b789b7dc180df09cccf06f44b402f50dcea18b7ee0a88868fb3014372a1357cb",
+      "txgnn_disease_idx": 1428,
+      "known_indications": 27,
+      "known_in_training_graph": 27,
+      "borrow_weight": 0.2
+    },
+    "MONDO:0005101": {
+      "name": "Ulcerative colitis",
+      "node_id": "5101",
+      "file": "txgnn_MONDO_0005101.parquet",
+      "bytes": 373267,
+      "sha256": "4b39e5a1fbafa2cadc1e2626c18aa6eaaebd66ab606e8ceccbc98132f9865f93",
+      "txgnn_disease_idx": 12726,
+      "known_indications": 11,
+      "known_in_training_graph": 10,
+      "borrow_weight": 0.201
+    },
+    "MONDO:0005083": {
+      "name": "Psoriasis",
+      "node_id": "5083",
+      "file": "txgnn_MONDO_0005083.parquet",
+      "bytes": 373298,
+      "sha256": "25ed8289ceb95f02e0de2aaee13d1422519dbd2334b2ffcce6357941aa131649",
+      "txgnn_disease_idx": 12709,
+      "known_indications": 17,
+      "known_in_training_graph": 17,
+      "borrow_weight": 0.2
+    },
+    "MONDO:0018076": {
+      "name": "Tuberculosis",
+      "node_id": "18076",
+      "file": "txgnn_MONDO_0018076.parquet",
+      "bytes": 373242,
+      "sha256": "797b27141328576899ba7e6f1ea23eff419440230553773813c28f8488f0cc26",
+      "txgnn_disease_idx": 5579,
+      "known_indications": 0,
+      "known_in_training_graph": 0,
+      "borrow_weight": 0.9
+    },
+    "MONDO:0005184": {
+      "name": "Pancreatic ductal adenocarcinoma",
+      "node_id": "5184",
+      "file": "txgnn_MONDO_0005184.parquet",
+      "bytes": 373256,
+      "sha256": "d1f59e00ea01b503990ea54fca2328bb289752314a83afdc885913084669de29",
+      "txgnn_disease_idx": 12797,
+      "known_indications": 0,
+      "known_in_training_graph": 0,
+      "borrow_weight": 0.9
+    },
+    "MONDO:0007027": {
+      "name": "Metabolic dysfunction-associated steatohepatitis",
+      "node_id": "7027",
+      "file": "txgnn_MONDO_0007027.parquet",
+      "bytes": 373220,
+      "sha256": "a79ee2c4855f7f383e3d949aa69d623a015b80245804c59f959199f0f226d147",
+      "txgnn_disease_idx": 14524,
+      "known_indications": 0,
+      "known_in_training_graph": 0,
+      "borrow_weight": 0.9
+    },
+    "MONDO:0005252": {
+      "name": "Heart failure",
+      "node_id": "5252",
+      "file": "txgnn_MONDO_0005252.parquet",
+      "bytes": 373249,
+      "sha256": "09ba84e8e75b78bec5c32aea62e35a0828b4cb4b0f672655c448aa2a61e6890a",
+      "txgnn_disease_idx": 12852,
+      "known_indications": 7,
+      "known_in_training_graph": 7,
+      "borrow_weight": 0.205
+    },
+    "MONDO:0004976": {
+      "name": "Amyotrophic lateral sclerosis",
+      "node_id": "12945_11691_12077_8780_11196_27694_11951_10459_11223_11632_14223_12790_12753_13715_7103_13264_13891_14181_4976_5145_11952",
+      "file": "txgnn_MONDO_0004976.parquet",
+      "bytes": 373249,
+      "sha256": "4a1b3aa4605e438fa8a11dbc999d9793438165a6f58a503f563f01287eea4dd6",
+      "txgnn_disease_idx": 2026,
+      "known_indications": 2,
+      "known_in_training_graph": 2,
+      "borrow_weight": 0.373
+    },
+    "MONDO:0009061": {
+      "name": "Cystic fibrosis",
+      "node_id": "9061",
+      "file": "txgnn_MONDO_0009061.parquet",
+      "bytes": 373260,
+      "sha256": "e895c6edc1ef70ec8d1302c53ff5f0a666afb435c842e756021adfa635c1a690",
+      "txgnn_disease_idx": 16250,
+      "known_indications": 10,
+      "known_in_training_graph": 9,
+      "borrow_weight": 0.201
+    },
+    "MONDO:0010679": {
+      "name": "Duchenne muscular dystrophy",
+      "node_id": "10679",
+      "file": "txgnn_MONDO_0010679.parquet",
+      "bytes": 373235,
+      "sha256": "e5d6b58b09bb03f99c9194dd437b04dfde63b1baac9fbb944c148b5864368336",
+      "txgnn_disease_idx": 676,
+      "known_indications": 4,
+      "known_in_training_graph": 4,
+      "borrow_weight": 0.243
+    },
+    "MONDO:0007739": {
+      "name": "Huntington disease",
+      "node_id": "7739",
+      "file": "txgnn_MONDO_0007739.parquet",
+      "bytes": 373241,
+      "sha256": "163a2a88cc60a6e829fd7a28ba76a38484bc7408482e1cce8df4493e48bff89e",
+      "txgnn_disease_idx": 15124,
+      "known_indications": 2,
+      "known_in_training_graph": 2,
+      "borrow_weight": 0.373
+    },
+    "MONDO:0100339": {
+      "name": "Friedreich ataxia",
+      "node_id": "11175_100340_100339",
+      "file": "txgnn_MONDO_0100339.parquet",
+      "bytes": 373226,
+      "sha256": "ab4c605477b2380bb6f0b21d3f619b3d0508b6c364a7a1cdaf58a31f9820132f",
+      "txgnn_disease_idx": 1048,
+      "known_indications": 0,
+      "known_in_training_graph": 0,
+      "borrow_weight": 0.9
+    },
+    "MONDO:0010726": {
+      "name": "Rett syndrome",
+      "node_id": "10726",
+      "file": "txgnn_MONDO_0010726.parquet",
+      "bytes": 373233,
+      "sha256": "d10bd01db95e3dbd6cb75d7dfbe9ea4058ff7368e9d239cabad3f3d1454b7455",
+      "txgnn_disease_idx": 713,
+      "known_indications": 0,
+      "known_in_training_graph": 0,
+      "borrow_weight": 0.9
+    }
+  }
+}
