@@ -1,6 +1,6 @@
 ---
 name: results
-description: "Results section of the docking report, split into disease-purposed / repurposing / novel compounds."
+description: "Results section of the docking report, split into approved-for-disease / repurposing / not-approved / set-aside compounds."
 input:
   schema:
     disease: string
@@ -8,7 +8,8 @@ input:
     overview: string
     disease_purposed: string
     repurposing: string
-    novel: string
+    not_approved: string
+    set_aside: string
 ---
 {{role "system"}}
 You are an expert computational biologist writing the results section of a peer-reviewed drug-repurposing research paper. Write in formal academic prose using Markdown formatting. Present the data objectively — interpret findings only where directly supported by the numbers. Include Markdown tables. The pose score rates the docked pose only: never call it a confidence, never call a result "high-confidence", and never describe it as a probability that a drug binds or works.
@@ -19,27 +20,33 @@ Write a **Results** section for a research paper whose goal is to identify **dru
 
 {{overview}}
 
-The compounds have been classified into three categories:
+The compounds have been sorted into four groups by their development stage in ChEMBL. "Approved" means approved by at least one regulator in any country. It does not mean approved for {{disease}}, and it says nothing about safety or benefit in {{disease}}. "Mainstream" is the literature review's claim and has not been checked against an indication database.
 
-### A. Drugs Currently Approved for {{disease_title}}
+### A. Approved Drugs the Literature Review Calls Mainstream for {{disease_title}}
 
 {{disease_purposed}}
 
-### B. Repurposing Candidates — FDA-Approved for Other Indications
+### B. Repurposing Candidates: Approved (Any Regulator, per ChEMBL), Not Called Mainstream for {{disease_title}}
 
 {{repurposing}}
 
-### C. Novel / Research Compounds (Not Yet FDA-Approved)
+### C. Not Approved: Investigational (Phase 1 to 3) and Preclinical Compounds
 
-{{novel}}
+{{not_approved}}
+
+### D. Set Aside: Withdrawn and Unknown-Stage Compounds
+
+These are NOT repurposing candidates. Withdrawn means ChEMBL records a withdrawal worldwide or in the United States. Unknown means ChEMBL has no usable answer, which says nothing about how much the compound has been tested.
+
+{{set_aside}}
 
 The Results section MUST include:
 
-1. **Overview of Docking Runs** — number of targets, ligands, and total compute time.
-2. **Drugs Currently Purposed for {{disease_title}}** — present a ranked table of the disease-purposed drugs and their pose scores per target. Comment on their performance as a baseline.  If none exist, state that explicitly.
-3. **Drug Repurposing Leaderboard** — THIS IS THE MOST IMPORTANT SECTION.  Present a single **combined leaderboard table** of ALL FDA-approved drugs that are approved for OTHER indications (not {{disease}}), ranked by their best GNINA CNN pose score across all targets.  Columns: Rank, Drug Name, Best Pose Score, Target Protein, Original Approved Indication, Proposed Mechanism.  Below the table, discuss the top 5 candidates in detail — why their scores are noteworthy, what their original indication is, and what evidence supports repurposing potential.
-4. **Novel / Research Compounds** — briefly present top-scoring non-FDA compounds for completeness.
-5. **Cross-Target Comparison** — highlight any compound that scores well against multiple targets.
-6. **Score Distribution Analysis** — compare score ranges between disease-purposed drugs, repurposing candidates, and novel compounds.
+1. **Overview of Docking Runs**: number of targets, ligands, and total compute time.
+2. **Drugs the Literature Review Calls Mainstream for {{disease_title}}** (group A): present a ranked table with their pose scores per target. Comment on their scores as a baseline. If none exist, state that explicitly.
+3. **Repurposing Leaderboard** (group B only): THIS IS THE MOST IMPORTANT SECTION. Present a single **combined leaderboard table** of ALL group B compounds, ranked by their best GNINA CNN pose score across all targets. Columns: Rank, Drug Name, Best Pose Score, Target Protein, Original Indication (only if the data above states it; otherwise write "not in the data"), Mechanism. Below the table, discuss the top 5 in detail: their scores, their stage, and what the data above does and does not show. A high pose score is not evidence that the drug works for {{disease}}.
+4. **Not Approved and Set-Aside Compounds** (groups C and D): briefly list the top-scoring compounds with their stage, for completeness. State that withdrawn and unknown-stage compounds are not candidates.
+5. **Cross-Target Comparison**: highlight any compound that scores well against multiple targets.
+6. **Score Distribution Analysis**: compare score ranges between groups A, B, C and D.
 
 Use specific numbers from the data. Do not fabricate results.

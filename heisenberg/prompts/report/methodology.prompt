@@ -21,7 +21,7 @@ Use the following factual details:
 
 4. **Protein structures**: Target proteins were obtained from the RCSB Protein Data Bank (PDB) in standard .pdb format.
 
-5. **Ligand sources**: Candidate compounds were retrieved from PubChem and curated drug databases, including both FDA-approved drugs and bioactive research compounds identified through target-based searches.
+5. **Ligand sources**: Candidate compounds were retrieved from PubChem and curated drug databases, including drugs approved by at least one regulator and bioactive research compounds identified through target-based searches. Each compound's development stage was looked up in ChEMBL.
 
 6. **Run summary**:
 {{overview}}

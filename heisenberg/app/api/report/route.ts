@@ -5,7 +5,7 @@ import { queryPrompt } from "@/lib/llm"
 import { promptVersions } from "@/lib/prompts"
 import { errorPayload, routeBudget } from "@/lib/retry"
 import { readDockingResults, type WorkerResult } from "@/lib/saved-scores"
-import { STAGE_LABELS, classifyCompound } from "@/lib/stage"
+import { STAGE_LABELS, groupForReport } from "@/lib/stage"
 import type { DockingResult, DockingTarget } from "@/lib/types"
 import { reportError, traced } from "@/lib/observability"
 
@@ -89,23 +89,16 @@ async function handlePost(req: Request) {
       )
     }
 
-    // Classify compounds
-    const classified: Record<string, DockingResult[]> = {
-      disease_purposed: [],
-      repurposing: [],
-      novel: [],
-    }
-    for (const r of allResults) {
-      const cat = classifyCompound(r.stage, r.category)
-      classified[cat].push(r)
-    }
+    // Four blocks; withdrawn and unknown-stage compounds are set aside, not candidates (lib/stage.ts).
+    const classified = groupForReport(allResults)
 
     // Build overview text
     let overviewText = `## Docking Overview\n\n`
     overviewText += `- Disease: ${disease}\n`
     overviewText += `- Total compounds docked: ${allResults.length}\n`
     overviewText += `- Protein targets: ${targets.map((t) => t.protein).join(", ")}\n`
-    overviewText += `- Pose score: GNINA CNN pose score, 0 to 1, of the best pose generated for each drug and protein. It rates the docked pose, not whether the drug works.\n\n`
+    overviewText += `- Pose score: GNINA CNN pose score, 0 to 1, of the best pose generated for each drug and protein. It rates the docked pose, not whether the drug works.\n`
+    overviewText += `- Stage: development stage from ChEMBL. "Approved" means approved by at least one regulator in any country, not necessarily for ${disease}. "Unknown" means ChEMBL has no usable answer, which says nothing about how much the compound has been tested. Withdrawn and unknown-stage compounds are not repurposing candidates, whatever their pose score.\n\n`
 
     for (const target of targets) {
       const results = resultsByProtein[target.protein] || []
@@ -120,7 +113,8 @@ async function handlePost(req: Request) {
 
     const disease_purposed = formatCategoryBlock(classified.disease_purposed, targets)
     const repurposing = formatCategoryBlock(classified.repurposing, targets)
-    const novel = formatCategoryBlock(classified.novel, targets)
+    const not_approved = formatCategoryBlock(classified.not_approved, targets)
+    const set_aside = formatCategoryBlock(classified.set_aside, targets)
 
     // The three calls share one deadline, so retries cannot outlast maxDuration.
     const budget = routeBudget(170_000)
@@ -134,7 +128,8 @@ async function handlePost(req: Request) {
       overview: overviewText,
       disease_purposed,
       repurposing,
-      novel,
+      not_approved,
+      set_aside,
     }, { maxTotalMs: budget() })
     const conclusion = await queryPrompt("report/conclusion", {
       disease,

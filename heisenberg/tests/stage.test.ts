@@ -1,35 +1,91 @@
 // Turning a development stage (from ChEMBL, lib/chembl.ts) into the report's
-// three sections, and carrying the stage from the ligands sent to docking onto
+// four blocks, and carrying the stage from the ligands sent to docking onto
 // the results that come back (the Modal worker only echoes the fields it knows).
 
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
-import { attachStages, classifyCompound } from "../lib/stage"
-import type { DockingResult, DockingTarget, Ligand, Stage } from "../lib/types"
+import { STAGE_LABELS, attachStages, classifyCompound, groupForReport, type CompoundClass } from "../lib/stage"
+import { STAGES, type DockingResult, type DockingTarget, type Ligand, type Stage } from "../lib/types"
 
 describe("classifyCompound", () => {
-  const cases: [Stage | undefined, string | undefined, string][] = [
-    // Approved, and the literature review calls it a mainstream drug for this disease.
-    ["approved", "mainstream", "disease_purposed"],
-    // Approved, but not a mainstream drug for this disease: a repurposing candidate.
-    ["approved", "repurposing_candidate", "repurposing"],
-    ["approved", undefined, "repurposing"],
-    // Not approved (now): research compounds, however far along, and withdrawn drugs.
-    ["phase-3", "mainstream", "novel"],
-    ["phase-2", "repurposing_candidate", "novel"],
-    ["phase-1", undefined, "novel"],
-    ["preclinical", "repurposing_candidate", "novel"],
-    ["withdrawn", "mainstream", "novel"],
-    ["unknown", "mainstream", "novel"],
-    // A result from a client that sent no stage.
-    [undefined, "mainstream", "novel"],
-  ]
-  for (const [stage, category, expected] of cases) {
-    it(`${stage ?? "no stage"} + ${category ?? "no category"} -> ${expected}`, () => {
-      assert.equal(classifyCompound(stage, category), expected)
+  // Every Stage against a "mainstream" category, any other category and none. Written out by hand
+  // (not derived from the function) so a changed rule has to change this table.
+  const CATEGORIES = ["mainstream", "repurposing_candidate", undefined] as const
+  const TABLE: Record<Stage, [CompoundClass, CompoundClass, CompoundClass]> = {
+    // Approved by some regulator: "disease purposed" only on the literature review's say-so.
+    approved: ["disease_purposed", "repurposing", "repurposing"],
+    // Not approved: the category cannot make them anything else.
+    "phase-3": ["investigational", "investigational", "investigational"],
+    "phase-2": ["investigational", "investigational", "investigational"],
+    "phase-1": ["investigational", "investigational", "investigational"],
+    preclinical: ["preclinical", "preclinical", "preclinical"],
+    withdrawn: ["withdrawn", "withdrawn", "withdrawn"],
+    unknown: ["unknown", "unknown", "unknown"],
+  }
+
+  it("the table covers every Stage", () => {
+    assert.deepEqual(Object.keys(TABLE).sort(), [...STAGES].sort())
+  })
+
+  for (const stage of STAGES) {
+    CATEGORIES.forEach((category, i) => {
+      it(`${stage} + ${category ?? "no category"} -> ${TABLE[stage][i]}`, () => {
+        assert.equal(classifyCompound(stage, category), TABLE[stage][i])
+      })
     })
   }
+
+  it("a result from a client that sent no stage is unknown, whatever its category", () => {
+    for (const category of CATEGORIES) assert.equal(classifyCompound(undefined, category), "unknown")
+  })
+})
+
+describe("stage labels", () => {
+  it("give every stage its own words, and say approval is by any regulator", () => {
+    assert.equal(new Set(Object.values(STAGE_LABELS)).size, STAGES.length)
+    assert.match(STAGE_LABELS.approved, /any regulator/)
+    assert.doesNotMatch(Object.values(STAGE_LABELS).join(" "), /FDA/)
+  })
+})
+
+describe("groupForReport", () => {
+  const result = (stage: Stage | undefined, category?: string): DockingResult => ({
+    name: `${stage ?? "none"}-${category ?? "none"}`,
+    poseScore: 0.5,
+    vinaAffinity: null, cnnAffinity: null,
+    mechanism: "",
+    fdaStatus: "",
+    source: "",
+    proteinTarget: "EGFR",
+    pdbId: "1ABC",
+    round: 1,
+    stage,
+    category,
+  })
+  const everything = [...STAGES, undefined].flatMap((stage) => ["mainstream", "repurposing_candidate", undefined].map((c) => result(stage, c)))
+
+  it("puts every result in exactly one of four blocks", () => {
+    const groups = groupForReport(everything)
+    assert.deepEqual(Object.keys(groups).sort(), ["disease_purposed", "not_approved", "repurposing", "set_aside"])
+    assert.equal(Object.values(groups).flat().length, everything.length)
+  })
+
+  it("only approved compounds are in a candidate block; withdrawn and unknown are set aside", () => {
+    const groups = groupForReport(everything)
+    for (const r of [...groups.disease_purposed, ...groups.repurposing]) assert.equal(r.stage, "approved", r.name)
+    assert.deepEqual(
+      [...new Set(groups.set_aside.map((r) => r.stage))].sort(),
+      [undefined, "unknown", "withdrawn"].sort()
+    )
+    assert.deepEqual([...new Set(groups.not_approved.map((r) => r.stage))].sort(), ["phase-1", "phase-2", "phase-3", "preclinical"])
+  })
+
+  it("does not change its input", () => {
+    const input = [result("approved", "mainstream")]
+    groupForReport(input)
+    assert.equal(input.length, 1)
+  })
 })
 
 describe("attachStages", () => {
