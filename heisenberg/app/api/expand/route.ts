@@ -6,7 +6,8 @@ import { llmProvider } from "@/lib/llm-provider"
 import { DrugNameListSchema } from "@/lib/llm-schemas"
 import { resolveCompounds, resolveStages, type Lookup } from "@/lib/lookups"
 import { search3dSimilar } from "@/lib/pubchem"
-import type { ReasoningDecision, DockingTarget, DockingResult, Ligand, Stage } from "@/lib/types"
+import { readDockingResults, type WorkerResult } from "@/lib/saved-scores"
+import type { ReasoningDecision, DockingTarget, Ligand, Stage } from "@/lib/types"
 import { shortenDrugName } from "@/lib/types"
 import { errorPayload, toWarning, type FailureWarning } from "@/lib/retry"
 import { reportError, traced } from "@/lib/observability"
@@ -22,7 +23,7 @@ async function handlePost(req: Request) {
       decision,
       proteins,
       existingTargets,
-      allDockingResults = [],
+      allDockingResults: sentResults = [],
       runId,
       round = 1,
     } = (await req.json()) as {
@@ -31,8 +32,10 @@ async function handlePost(req: Request) {
       decision: ReasoningDecision
       proteins: string[]
       existingTargets: DockingTarget[]
-      allDockingResults?: DockingResult[]
+      allDockingResults?: WorkerResult[]
     }
+    // A page opened before the score rename still sends the old names (lib/saved-scores.ts).
+    const allDockingResults = readDockingResults(sentResults)
 
     if (!decision || !proteins?.length) {
       return NextResponse.json(
@@ -68,7 +71,7 @@ async function handlePost(req: Request) {
       // Fallback: extract CIDs from top docking results
       if (seedCids.length === 0 && allDockingResults.length > 0) {
         const sorted = [...allDockingResults].sort(
-          (a, b) => b.confidenceScore - a.confidenceScore
+          (a, b) => b.poseScore - a.poseScore
         )
         for (const r of sorted) {
           const src = r.source || ""

@@ -150,7 +150,7 @@ describe("savedRunToPanelProps", () => {
     const p = savedRunToPanelProps(saved())
     assert.equal(p.drugs?.length, 1)
     const id = p.drugs![0].id
-    assert.deepEqual(p.metrics[id], { poseScore: 0.9, affinity: -8.4 })
+    assert.deepEqual(p.metrics[id], { poseScore: 0.9, vinaAffinity: -8.4 })
     assert.equal(p.dockStatuses[id], "complete")
     assert.equal(p.phase, "complete")
     assert.equal(p.maxRounds, MAX_DOCKING_ROUND)

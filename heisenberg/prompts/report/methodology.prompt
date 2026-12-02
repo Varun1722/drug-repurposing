@@ -13,7 +13,7 @@ Write a **Methodology** section for a research paper studying potential drug can
 
 Use the following factual details:
 
-1. **Molecular docking engine**: GNINA — a CNN-scored molecular docking tool built on AutoDock Vina's search algorithm, which rescores generated poses with an ensemble of trained convolutional neural networks. GNINA generates multiple binding poses per ligand–protein pair and ranks them by a learned CNN pose score (0 – 1, higher = better predicted binding).
+1. **Molecular docking engine**: GNINA — a CNN-scored molecular docking tool built on AutoDock Vina's search algorithm, which rescores generated poses with an ensemble of trained convolutional neural networks. GNINA generates multiple binding poses per ligand–protein pair and ranks them by a learned CNN pose score (0 – 1; higher means the network rates the pose more likely to be a good one, defined by GNINA as within 2 Å RMSD of a true binding pose. It rates the pose, not how strongly the drug binds).
 
 2. **Compute infrastructure**: All docking simulations were run on Modal serverless CPU workers. Each job was submitted to a dedicated serverless function, enabling parallel CPU inference without managing local hardware.
 

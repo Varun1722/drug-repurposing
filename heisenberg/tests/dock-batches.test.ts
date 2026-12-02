@@ -142,8 +142,8 @@ describe("chunkDockTargets", () => {
 describe("dockInBatches", () => {
   const result = (name: string): DockingResult => ({
     name,
-    confidenceScore: 0.5,
-    confidenceRaw: -7,
+    poseScore: 0.5,
+    vinaAffinity: -7, cnnAffinity: null,
     mechanism: "",
     fdaStatus: "",
     source: "",

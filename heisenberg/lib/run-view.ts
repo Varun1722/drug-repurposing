@@ -4,7 +4,7 @@
 
 import type { Drug, Protein } from "./display-types"
 import type { RunStatus, RunSummary } from "./db-schema"
-import { readSavedScores } from "./saved-scores"
+import { readSavedScores, type StoredScores } from "./saved-scores"
 import type { ChatMessage, DockingResult, DockingTarget, ReasoningDecision, ReviewDrug } from "./types"
 
 /** One row per drug name: target proteins merged, best pose score kept. */
@@ -71,7 +71,7 @@ export function dockingResultToDisplay(result: DockingResult, index: number): Dr
     category: "",
     smiles: null,
     source: result.source,
-    poseScore: result.confidenceScore,
+    poseScore: result.poseScore,
     proteinTarget: result.proteinTarget,
     round: result.round,
   }
@@ -120,7 +120,7 @@ export function dockableDrugs(reviewDrugs: ReviewDrug[], targets: DockingTarget[
 
 /** Docked drugs for the table: one row per drug, best score first. */
 export function dockedDrugs(results: DockingResult[]): Drug[] {
-  const sorted = [...results].sort((a, b) => b.confidenceScore - a.confidenceScore)
+  const sorted = [...results].sort((a, b) => b.poseScore - a.poseScore)
   return mergeDuplicateDrugs(sorted.map(dockingResultToDisplay))
 }
 
@@ -152,21 +152,19 @@ export interface SavedRun {
     createdAt: string
   }
   steps: { step: string; round: number; status: "done" | "failed"; output: unknown; error: string | null }[]
-  dockingResults: {
+  /** The scores are the row's own columns, real names and legacy ones (see readSavedScores in lib/saved-scores.ts). */
+  dockingResults: (StoredScores & {
     round: number
     protein: string
     drug: string
     pdbId: string | null
     stage: DockingResult["stage"] | null
     category: string | null
-    /** The stored name of the pose score (see lib/saved-scores.ts). */
-    confidence: number
-    affinity: number | null
     mechanism: string | null
     fdaStatus: string | null
     source: string | null
     poses: unknown[] | null
-  }[]
+  })[]
   chat: { id: string; role: ChatMessage["role"]; content: string; createdAt: string }[]
 }
 
@@ -208,12 +206,13 @@ export function runToView(saved: SavedRun): RunView {
   }
 
   const dockingResults: DockingResult[] = saved.dockingResults.map((r) => {
-    const { poseScore, affinity } = readSavedScores(r)
+    const { poseScore, cnnAffinity, vinaAffinity } = readSavedScores(r)
     return {
       name: r.drug,
       proteinTarget: r.protein,
-      confidenceScore: poseScore,
-      confidenceRaw: affinity,
+      poseScore,
+      cnnAffinity,
+      vinaAffinity,
       mechanism: r.mechanism ?? "",
       fdaStatus: r.fdaStatus ?? "",
       source: r.source ?? "",

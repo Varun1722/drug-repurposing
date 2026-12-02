@@ -29,6 +29,13 @@
       "when": 1796103838119,
       "tag": "0003_run_title_and_favorite",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796162484379,
+      "tag": "0004_named_docking_scores",
+      "breakpoints": true
     }
   ]
 }

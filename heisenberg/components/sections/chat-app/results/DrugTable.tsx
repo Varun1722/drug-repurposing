@@ -159,7 +159,7 @@ export function DrugTable({ drugs, phase, readOnly, metrics, statuses, selected,
                   {m && (
                     <div className="flex items-center gap-3 text-[11px]">
                       <PoseScore value={m.poseScore} />
-                      {m.affinity != null && <Affinity value={m.affinity} />}
+                      {m.vinaAffinity != null && <Affinity value={m.vinaAffinity} />}
                     </div>
                   )}
                 </div>

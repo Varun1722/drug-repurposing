@@ -4,6 +4,7 @@ import { claimRunCall, saveRunStep } from "@/lib/runs"
 import { queryPrompt } from "@/lib/llm"
 import { promptVersions } from "@/lib/prompts"
 import { errorPayload, routeBudget } from "@/lib/retry"
+import { readDockingResults, type WorkerResult } from "@/lib/saved-scores"
 import { STAGE_LABELS, classifyCompound } from "@/lib/stage"
 import type { DockingResult, DockingTarget } from "@/lib/types"
 import { reportError, traced } from "@/lib/observability"
@@ -26,7 +27,7 @@ function formatCategoryBlock(
   for (const target of targets) {
     const compounds = results
       .filter((r) => (r.proteinTarget || "unknown") === target.protein)
-      .sort((a, b) => b.confidenceScore - a.confidenceScore)
+      .sort((a, b) => b.poseScore - a.poseScore)
     if (compounds.length === 0) continue
     const header =
       `### Protein: ${target.protein}  (PDB: ${target.pdbId || "N/A"})\n` +
@@ -34,7 +35,7 @@ function formatCategoryBlock(
     const rows = compounds
       .map(
         (c, i) =>
-          `| ${i + 1} | ${c.name.slice(0, 80)} | ${c.confidenceScore.toFixed(4)} ` +
+          `| ${i + 1} | ${c.name.slice(0, 80)} | ${c.poseScore.toFixed(4)} ` +
           `| ${(c.mechanism || "").slice(0, 60)} | ${STAGE_LABELS[c.stage ?? "unknown"]} ` +
           `| ${c.source || ""} |\n`
       )
@@ -53,14 +54,16 @@ async function handlePost(req: Request) {
   if (user instanceof Response) return user
 
   try {
-    const { disease, allResults, targets, runId } = (await req.json()) as {
+    const { disease, allResults: sentResults, targets, runId } = (await req.json()) as {
       runId?: unknown
       disease: string
-      allResults: DockingResult[]
+      allResults?: WorkerResult[]
       targets: DockingTarget[]
     }
+    // A page opened before the score rename still sends the old names (lib/saved-scores.ts).
+    const allResults = readDockingResults(sentResults ?? [])
 
-    if (!disease || !allResults?.length) {
+    if (!disease || !allResults.length) {
       return NextResponse.json(
         { error: "disease and allResults are required" },
         { status: 400 }
@@ -82,7 +85,7 @@ async function handlePost(req: Request) {
     // Sort each target's results
     for (const prot of Object.keys(resultsByProtein)) {
       resultsByProtein[prot].sort(
-        (a, b) => b.confidenceScore - a.confidenceScore
+        (a, b) => b.poseScore - a.poseScore
       )
     }
 
@@ -110,7 +113,7 @@ async function handlePost(req: Request) {
       overviewText += `| Rank | Drug | Pose score | Stage (ChEMBL) | Mechanism |\n`
       overviewText += `|------|------|-------|------------|------------|\n`
       for (const [i, r] of results.slice(0, 15).entries()) {
-        overviewText += `| ${i + 1} | ${r.name} | ${r.confidenceScore.toFixed(4)} | ${STAGE_LABELS[r.stage ?? "unknown"]} | ${r.mechanism.slice(0, 60)} |\n`
+        overviewText += `| ${i + 1} | ${r.name} | ${r.poseScore.toFixed(4)} | ${STAGE_LABELS[r.stage ?? "unknown"]} | ${r.mechanism.slice(0, 60)} |\n`
       }
       overviewText += "\n"
     }

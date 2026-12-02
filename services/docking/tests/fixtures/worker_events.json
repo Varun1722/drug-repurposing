@@ -1,0 +1,54 @@
+{
+  "type": "target_complete",
+  "protein": "BTK",
+  "results": [
+    {
+      "name": "Baricitinib",
+      "poseScore": 0.875,
+      "cnnAffinity": 6.25,
+      "vinaAffinity": -8.5,
+      "mechanism": "JAK inhibitor",
+      "fdaStatus": "Approved",
+      "source": "pubchem_cid_44205240",
+      "proteinTarget": "BTK",
+      "pdbId": "3GEN",
+      "round": 1,
+      "allPoses": [
+        {
+          "poseScore": 0.875,
+          "cnnAffinity": 6.25,
+          "vinaAffinity": -8.5
+        },
+        {
+          "poseScore": 0.5,
+          "cnnAffinity": 6.0,
+          "vinaAffinity": -7.25
+        },
+        {
+          "poseScore": 0.25,
+          "cnnAffinity": null,
+          "vinaAffinity": -6.5
+        }
+      ]
+    },
+    {
+      "name": "Aspirin",
+      "poseScore": 0.75,
+      "cnnAffinity": 4.5,
+      "vinaAffinity": null,
+      "mechanism": "COX inhibitor",
+      "fdaStatus": "Approved",
+      "source": "pubchem_cid_2244",
+      "proteinTarget": "BTK",
+      "pdbId": "3GEN",
+      "round": 1,
+      "allPoses": [
+        {
+          "poseScore": 0.75,
+          "cnnAffinity": 4.5,
+          "vinaAffinity": null
+        }
+      ]
+    }
+  ]
+}
