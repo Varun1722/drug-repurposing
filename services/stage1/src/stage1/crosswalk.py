@@ -53,6 +53,7 @@ class DrugNode:
 class PrimeKGCrosswalk:
     def __init__(self, nodes: pd.DataFrame):
         self._diseases: dict[str, DiseaseNode] = {}
+        self._by_node: dict[str, DiseaseNode] = {}
         for row in nodes[nodes["node_type"] == "disease"].itertuples(index=False):
             members = tuple(mondo_ids_from_node_id(row.node_id))
             node = DiseaseNode(
@@ -64,6 +65,7 @@ class PrimeKGCrosswalk:
             )
             for mondo_id in members:
                 self._diseases[mondo_id] = node
+            self._by_node[row.node_id] = node
         self._drugs = {
             row.node_id: DrugNode(int(row.node_index), row.node_id, row.node_name)
             for row in nodes[nodes["node_type"] == "drug"].itertuples(index=False)
@@ -75,6 +77,9 @@ class PrimeKGCrosswalk:
 
     def disease(self, mondo_id: str) -> DiseaseNode | None:
         return self._diseases.get(mondo_id)
+
+    def node(self, node_id: str) -> DiseaseNode | None:
+        return self._by_node.get(node_id)
 
     def drug(self, drugbank_id: str | None) -> DrugNode | None:
         return None if drugbank_id is None else self._drugs.get(drugbank_id)
