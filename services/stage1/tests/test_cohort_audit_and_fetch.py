@@ -322,3 +322,35 @@ def test_a_sheet_must_name_exactly_one_cohort(tmp_path):
         score_sheet(_filled(tmp_path, [("y", "y", "y")] * 2, hashes=["a", "b"]), judge="t")
     with pytest.raises(ValueError):
         score_sheet(_filled(tmp_path, [("y", "y", "y")] * 2, hashes=["", ""]), judge="t")
+
+
+@pytest.mark.parametrize("text", ["=1+1", "+cmd", "-2", "@SUM(A1)", "\tx", "\rx"])
+def test_registry_text_that_looks_like_a_formula_is_neutralised(tmp_path, text):
+    from stage1.cohort import csv_safe
+
+    assert csv_safe(text) == "'" + text
+    trial = Trial(
+        "NCT8",
+        text,
+        "X",
+        ["PHASE2"],
+        None,
+        None,
+        "2026-04-01",
+        [text],
+        [Intervention("DRUG", text, [])],
+        [Arm(text, "EXPERIMENTAL", [])],
+    )
+    rows = sheet_rows([_pair(8)], {"NCT8": trial}, "h")
+    write_sheet(rows, tmp_path / "s.csv")
+    with (tmp_path / "s.csv").open(newline="") as f:
+        cell = next(csv.DictReader(f))
+    assert cell["title"] == "'" + text and cell["conditions"] == "'" + text
+
+
+def test_ordinary_text_and_non_strings_are_untouched():
+    from stage1.cohort import csv_safe
+
+    assert csv_safe("Asthma") == "Asthma" and csv_safe("") == "" and csv_safe(7) == 7
+    assert csv_safe(True) is True and csv_safe("a=b") == "a=b"
+    assert csv_safe("MONDO:1 -x") == "MONDO:1 -x"

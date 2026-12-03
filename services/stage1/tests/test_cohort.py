@@ -677,3 +677,17 @@ def test_an_audit_of_another_cohort_is_marked_not_passed_off(tmp_path):
     none = {"cohort_hash": "abc"}
     attach_audit(none, tmp_path / "missing.json")
     assert "audit" not in none
+
+
+def test_the_pair_and_exclusion_csvs_neutralise_formula_like_text(cohort_sources, edges, tmp_path):
+    result = build(cohort_sources, edges)
+    result.pairs[0] = replace(result.pairs[0], drug_name="=HYPERLINK(1)")
+    result.ambiguous_conditions.append(
+        {"nct_id": "N", "kind": "ambiguous_condition", "text": "@cmd", "detail": "-x"}
+    )
+    write_outputs(result, tmp_path, summarise(result))
+    with (tmp_path / "cohort_pairs.csv").open(newline="") as f:
+        assert "'=HYPERLINK(1)" in {r["drug_name"] for r in csv.DictReader(f)}
+    with (tmp_path / "mapping_exclusions.csv").open(newline="") as f:
+        last = list(csv.DictReader(f))[-1]
+    assert last["text"] == "'@cmd" and last["detail"] == "'-x"

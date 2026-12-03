@@ -23,7 +23,7 @@ import random
 from collections import Counter
 from pathlib import Path
 
-from stage1.cohort import COHORT_DIR, CohortResult, Pair
+from stage1.cohort import COHORT_DIR, CohortResult, Pair, csv_safe
 from stage1.trials_fetch import Trial, read_trials
 
 SHEET_COLUMNS = [
@@ -91,7 +91,7 @@ def write_sheet(rows: list[dict], path: Path) -> None:
     with open(path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=SHEET_COLUMNS)
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows({k: csv_safe(v) for k, v in row.items()} for row in rows)
 
 
 def wilson(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:

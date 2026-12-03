@@ -755,6 +755,18 @@ def summarise(result: CohortResult) -> dict:
     return report
 
 
+def csv_safe(value):
+    """Stop a spreadsheet reading registry text as a formula.
+
+    Titles, conditions and drug names are written by anyone who registers a trial. A cell that
+    starts with `=`, `+`, `-`, `@`, a tab or a carriage return would be evaluated by Excel or
+    Sheets, so such a string gets a leading quote. Numbers and booleans pass through.
+    """
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 PAIR_COLUMNS = [
     "status",
     "primary_reason",
@@ -788,12 +800,17 @@ def write_outputs(result: CohortResult, out_dir: Path, report: dict) -> None:
         for p in result.pairs:
             row = asdict(p)
             writer.writerow(
-                [";".join(v) if isinstance(v, list) else v for v in (row[c] for c in PAIR_COLUMNS)]
+                [
+                    csv_safe(";".join(v) if isinstance(v, list) else v)
+                    for v in (row[c] for c in PAIR_COLUMNS)
+                ]
             )
     with open(out_dir / "mapping_exclusions.csv", "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=["nct_id", "kind", "text", "detail"])
         writer.writeheader()
-        writer.writerows(result.ambiguous_conditions)
+        writer.writerows(
+            {k: csv_safe(v) for k, v in row.items()} for row in result.ambiguous_conditions
+        )
 
 
 def attach_audit(report: dict, audit_file: Path) -> None:
