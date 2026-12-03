@@ -80,6 +80,32 @@ class MatrixStore:
             [mondo_id],
         ).df()
 
+    def pair_status(self, pairs: pd.DataFrame, flag_columns: tuple[str, ...]) -> pd.DataFrame:
+        """What MATRIX holds for each (drug, disease) pair: a score row, flags, or a trained label.
+
+        `pairs` has `ec_id` (Every Cure drug id), `curie` (the drug's translator id, which is all a
+        label row carries) and `mondo`. The answer has one row per input pair with `scored`,
+        `label` (known_positive, known_negative or null) and one boolean column per flag, null
+        read as false. A pair with a label has no score row, so the two never both hold.
+        """
+        self.con.register("cohort_pairs", pairs[["ec_id", "curie", "mondo"]])
+        try:
+            flags = ", ".join(f"coalesce(s.{c}, false) AS {c}" for c in flag_columns)
+            return self.con.execute(
+                f"""
+                SELECT p.ec_id, p.mondo, s.source_ec_id IS NOT NULL AS scored,
+                    CASE WHEN l.source IS NULL THEN NULL
+                         WHEN coalesce(l.is_known_positive, false) THEN 'known_positive'
+                         ELSE 'known_negative' END AS label,
+                    {flags}
+                FROM cohort_pairs p
+                LEFT JOIN scores s ON s.source_ec_id = p.ec_id AND s.target = p.mondo
+                LEFT JOIN labels l ON l.source = p.curie AND l.target = p.mondo
+                """
+            ).df()
+        finally:
+            self.con.unregister("cohort_pairs")
+
     def columns(self) -> list[str]:
         return [row[0] for row in self.con.execute("DESCRIBE scores").fetchall()]
 

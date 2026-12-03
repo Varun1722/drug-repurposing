@@ -75,7 +75,12 @@ class DiseaseLookup:
             prevalence_world=None if pd.isna(prevalence) else str(prevalence),
         )
 
-    def resolve(self, query: str, limit: int = 5) -> LookupResult:
+    def resolve_exact(self, query: str) -> LookupResult:
+        """Id, exact name or exact synonym only: `exact`, `ambiguous` or `none`, never a guess.
+
+        `resolve` adds substring and fuzzy matches, which cost a scan of every name. A caller that
+        maps many strings and accepts no approximate match (005a) uses this.
+        """
         text = query.strip()
         key = normalise(text)
         if not key:
@@ -92,7 +97,15 @@ class DiseaseLookup:
             if ids:
                 matches = [self._match(i, match_type, text) for i in ids]
                 return LookupResult(query, "exact" if len(ids) == 1 else "ambiguous", matches)
+        return LookupResult(query, "none", [])
 
+    def resolve(self, query: str, limit: int = 5) -> LookupResult:
+        exact = self.resolve_exact(query)
+        if exact.status != "none" or _MONDO_ID.match(query.strip()):
+            return exact
+        key = normalise(query.strip())
+        if not key:
+            return exact
         close = self._close_matches(key, limit)
         return LookupResult(query, "close" if close else "none", close)
 

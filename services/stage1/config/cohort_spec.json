@@ -1,0 +1,49 @@
+{
+  "cohort_id": "reference-cohort-005a",
+  "status": "provisional: 005b freezes the cutoff, the splits and the hash before any result is read",
+  "endpoint": "A (drug, disease) pair is a reference positive when a phase 2 or 3 interventional trial of that drug for that condition was first posted on ClinicalTrials.gov on or after the cutoff, tests the drug alone in an experimental arm, and no earlier public trial or model-held record already covers the pair. It measures whether a model ranks what researchers go on to test. It is not evidence that the drug works, and a trial that starts is not a trial that succeeds.",
+  "first_public_availability": {
+    "field": "studyFirstPostDate",
+    "meaning": "The date the registry first showed the record to the public. Start dates can be reported late or entered in advance, so they are kept but never used to decide 'new'."
+  },
+  "cutoff": "2026-03-01",
+  "cutoff_basis": "stage1-spec section 5.2, window W2. MATRIX's own graph cutoff is not confirmed (open question in project.md), so this is provisional.",
+  "boundaries": {
+    "txgnn_weights_file_date": {
+      "date": "2023-02-16",
+      "basis": "The bundle's model.pt, config.pkl and full_graph_split1_eval.pkl are dated this day (config/txgnn_checkpoint.json, training.evidence). TxGNN's real data cutoff is unknown."
+    },
+    "spec_w2_cutoff": {
+      "date": "2026-03-01",
+      "basis": "stage1-spec section 5.2."
+    },
+    "matrix_revision_date": {
+      "date": "2026-07-01",
+      "basis": "The pinned matrix-scores revision's last_modified (data/raw/matrix_manifest.json). It is an upload date, not a graph cutoff."
+    }
+  },
+  "trial_scope": {
+    "study_type": "INTERVENTIONAL",
+    "phases": ["PHASE2", "PHASE3"],
+    "intervention_types": ["DRUG", "BIOLOGICAL"],
+    "tested_arm_type": "EXPERIMENTAL",
+    "single_agent": "The drug is the only drug or biological, placebo aside, in at least one experimental arm. A drug that only ever appears alongside another active agent is `combination_only`."
+  },
+  "mapping": {
+    "disease": "A condition maps to a MONDO disease only by exact normalised name or synonym on the Every Cure disease list. A condition that matches several diseases is `ambiguous_condition` and is never resolved.",
+    "drug": "An intervention maps to an Every Cure drug only by exact normalised name or synonym, over its name and its other names. Two different drugs is `ambiguous_intervention`; a drug the list has deleted is `deleted_drug`."
+  },
+  "grouping": "A pair's group is its disease's PrimeKG node: a merged node groups the MONDO diseases PrimeKG folded together, so one hit on a merged node is one group, never credited to a subtype. A disease PrimeKG lacks is its own group. A group that contains a development disease is flagged.",
+  "exclusions": [
+    {"code": "known_to_a_model", "meaning": "MATRIX trained on the pair (a known positive or negative label) or flags it as known (indications list, off-label), or PrimeKG, the graph the TxGNN checkpoint scored with, holds an indication, off-label or contraindication edge for the drug and the disease's node."},
+    {"code": "prior_disclosure_trial", "meaning": "A phase 2 or 3 trial of the same pair was first posted before the cutoff."},
+    {"code": "prior_disclosure_matrix_trial", "meaning": "MATRIX carries a trial-outcome flag for the pair, so a trial of it was public before MATRIX was built."},
+    {"code": "combination_only", "meaning": "No supporting trial tests the drug alone in an experimental arm."}
+  ],
+  "audit": {
+    "sample_size": 100,
+    "seed": 1,
+    "frame": "the eligible pairs",
+    "judged": ["drug_ok", "disease_ok", "tested_ok"]
+  }
+}
