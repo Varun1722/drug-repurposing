@@ -80,6 +80,35 @@ class MatrixStore:
             [mondo_id],
         ).df()
 
+    def pool_rows(self, mondo_id: str) -> pd.DataFrame:
+        """Which drugs MATRIX scores for a disease and which it flags as known, in id order.
+
+        It reads no score, rank or quantile, so a benchmark can build its ranking pool without
+        looking at a model's ordering (005b).
+        """
+        known = " OR ".join(f"coalesce({flag}, false)" for flag in KNOWN_FLAGS)
+        return self.con.execute(
+            f"SELECT source_ec_id, ({known}) AS already_known FROM scores "
+            "WHERE target = ? ORDER BY source_ec_id",
+            [mondo_id],
+        ).df()
+
+    def known_pairs(self) -> pd.DataFrame:
+        """Every pair MATRIX holds as a known positive: training labels and flagged scored rows.
+
+        Columns `source` (the drug's translator id), `source_ec_id`, `target` and `via`
+        (`label` or `flag`). A label row carries no drug id, so it is `source_ec_id` null.
+        """
+        known = " OR ".join(f"coalesce({flag}, false)" for flag in KNOWN_FLAGS)
+        return self.con.execute(
+            f"""
+            SELECT source, source_ec_id, target, 'label' AS via FROM labels
+            WHERE coalesce(is_known_positive, false)
+            UNION ALL
+            SELECT source, source_ec_id, target, 'flag' AS via FROM scores WHERE {known}
+            """
+        ).df()
+
     def pair_status(self, pairs: pd.DataFrame, flag_columns: tuple[str, ...]) -> pd.DataFrame:
         """What MATRIX holds for each (drug, disease) pair: a score row, flags, or a trained label.
 
