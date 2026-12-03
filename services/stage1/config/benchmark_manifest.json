@@ -1,0 +1,703 @@
+{
+  "benchmark_id": "benchmark-005b",
+  "frozen_on": "2026-12-03",
+  "spec_hash": "2a771d25275c24bdd297bbdfb8dda739457e8d5034065ac2e5aa62ffe5cd8358",
+  "inputs": {
+    "trial_snapshot_sha256": "5ed912d2063687af6fa0c26fac2f4a7111485228be29b63465e1336d00c70b42",
+    "development_diseases_sha256": "aa90f002af4da65410ef2fa596607c5df40b905c8324732c09a16bae3a73df7e",
+    "txgnn_checkpoint_record_sha256": "6f8c81337628c1ed4157fea91936a0fc0aadc91b1b7312f8161e943c7555ab3a",
+    "primekg_kg_sha256": "0a5a010fcd88dcec572a573d98c26c1c244a11567092b6161d3ded611cfb5c69",
+    "cohort_spec_hash": "d2d939ed28f8524fc7277a1cbbcbc73ef26b1791d17e222606086d867c3c14b2",
+    "matrix_revision": "d6b121bf38112cf28e7c813d0a062651757c52a1",
+    "matrix_upload": "2026-07-01",
+    "drug_list_revision": "25640b38181d9953566f21aa7d363b13ab4640be",
+    "disease_list_revision": "c302a048c4018c94c855635a14849ca4a848e95f",
+    "txgnn_checkpoint_id": "txgnn-40be1a9c43f3"
+  },
+  "reproduces_005a": {
+    "published_cohort_hash": "19940f13e0ddfe53f9fe8d6eac2797a538239d888126d2ccab04791cb75302d1",
+    "rebuilt_cohort_hash": "19940f13e0ddfe53f9fe8d6eac2797a538239d888126d2ccab04791cb75302d1",
+    "match": true
+  },
+  "cohorts": {
+    "w2_matrix_revision": {
+      "cutoff": "2026-07-01",
+      "primary": true,
+      "include_retrospective": false,
+      "drop_related_disease": false,
+      "cohort_spec_hash": "e64a118aab44ee0dd72df23a0b10e5fb1a58e3df1cfd1f591bd1e2fb48552ef8",
+      "cohort_hash": "047430014860f79d99e98cc0f2b27e9c203db7f45cccd4468f974dd23750aff8",
+      "n_cohort_eligible": 65,
+      "excluded_from_evaluation": {
+        "primary": {
+          "development_group": 3,
+          "not_matrix_scored": 6,
+          "retrospective": 12
+        },
+        "any": {
+          "development_group": 3,
+          "not_matrix_scored": 6,
+          "retrospective": 14
+        }
+      },
+      "evaluation": {
+        "n_pairs": 44,
+        "n_diseases": 42,
+        "n_groups": 41,
+        "n_distinct_trials": 31,
+        "n_distinct_drugs": 29,
+        "pairs_hash": "e4be5f162e54c85b5a4308280c8b591173d346e89f57a3f5e920f235b0efa53b",
+        "enough_groups_for_a_claim": true,
+        "strata": {
+          "disease_density": {
+            "few": {
+              "pairs": 19,
+              "groups": 18
+            },
+            "many": {
+              "pairs": 18,
+              "groups": 16
+            },
+            "none": {
+              "pairs": 7,
+              "groups": 7
+            }
+          },
+          "rarity": {
+            "not_rare": {
+              "pairs": 8,
+              "groups": 8
+            },
+            "rare": {
+              "pairs": 14,
+              "groups": 13
+            },
+            "unknown": {
+              "pairs": 22,
+              "groups": 20
+            }
+          },
+          "drug_popularity": {
+            "high": {
+              "pairs": 14,
+              "groups": 13
+            },
+            "low": {
+              "pairs": 16,
+              "groups": 16
+            },
+            "medium": {
+              "pairs": 14,
+              "groups": 14
+            }
+          },
+          "related_disease_earlier_trial": {
+            "no": {
+              "pairs": 38,
+              "groups": 36
+            },
+            "yes": {
+              "pairs": 6,
+              "groups": 6
+            }
+          },
+          "merged_node": {
+            "no": {
+              "pairs": 35,
+              "groups": 34
+            },
+            "yes": {
+              "pairs": 9,
+              "groups": 7
+            }
+          }
+        }
+      },
+      "scorers": {
+        "matrix": {
+          "eligible": true,
+          "upper_bound_on_graph_cutoff": "2026-07-01",
+          "reasons": []
+        },
+        "txgnn": {
+          "eligible": false,
+          "checkpoint_id": "txgnn-40be1a9c43f3",
+          "status": "exploratory",
+          "reasons": [
+            "training:split_and_seed: the training split and seed ('full_graph' split with seed 1) is only inferred. The bundle holds TxGNNExplorer/full_graph_split1_eval.pkl, a 3.8 GB file dated 2023-02-16, the same day as model.pt and config.pkl. Nothing inside model.pt or config.pkl records the split or seed.",
+            "training:data_cutoff: the date the training data stops is not known",
+            "graph:release: the PrimeKG release is not known"
+          ]
+        },
+        "baselines": {
+          "eligible": true,
+          "reasons": []
+        }
+      },
+      "clean_matrix_comparison": true
+    },
+    "w2_spec_cutoff": {
+      "cutoff": "2026-03-01",
+      "primary": false,
+      "include_retrospective": false,
+      "drop_related_disease": false,
+      "cohort_spec_hash": "d2d939ed28f8524fc7277a1cbbcbc73ef26b1791d17e222606086d867c3c14b2",
+      "cohort_hash": "19940f13e0ddfe53f9fe8d6eac2797a538239d888126d2ccab04791cb75302d1",
+      "n_cohort_eligible": 144,
+      "excluded_from_evaluation": {
+        "primary": {
+          "development_group": 8,
+          "not_matrix_scored": 9,
+          "retrospective": 14
+        },
+        "any": {
+          "development_group": 8,
+          "not_matrix_scored": 10,
+          "retrospective": 17
+        }
+      },
+      "evaluation": {
+        "n_pairs": 113,
+        "n_diseases": 100,
+        "n_groups": 98,
+        "n_distinct_trials": 79,
+        "n_distinct_drugs": 67,
+        "pairs_hash": "3d83a48275ccbadb78a59674c798e1905273d6875661fe42da91a865f91998b5",
+        "enough_groups_for_a_claim": true,
+        "strata": {
+          "disease_density": {
+            "few": {
+              "pairs": 47,
+              "groups": 44
+            },
+            "many": {
+              "pairs": 36,
+              "groups": 31
+            },
+            "none": {
+              "pairs": 30,
+              "groups": 23
+            }
+          },
+          "rarity": {
+            "not_rare": {
+              "pairs": 30,
+              "groups": 27
+            },
+            "rare": {
+              "pairs": 34,
+              "groups": 30
+            },
+            "unknown": {
+              "pairs": 49,
+              "groups": 42
+            }
+          },
+          "drug_popularity": {
+            "high": {
+              "pairs": 43,
+              "groups": 38
+            },
+            "low": {
+              "pairs": 38,
+              "groups": 36
+            },
+            "medium": {
+              "pairs": 32,
+              "groups": 31
+            }
+          },
+          "related_disease_earlier_trial": {
+            "no": {
+              "pairs": 95,
+              "groups": 83
+            },
+            "yes": {
+              "pairs": 18,
+              "groups": 18
+            }
+          },
+          "merged_node": {
+            "no": {
+              "pairs": 91,
+              "groups": 80
+            },
+            "yes": {
+              "pairs": 22,
+              "groups": 18
+            }
+          }
+        }
+      },
+      "scorers": {
+        "matrix": {
+          "eligible": false,
+          "upper_bound_on_graph_cutoff": "2026-07-01",
+          "reasons": [
+            "its graph cutoff is bounded only by its upload date 2026-07-01, which is after this cutoff 2026-03-01, so it cannot be shown to predate the evaluation"
+          ]
+        },
+        "txgnn": {
+          "eligible": false,
+          "checkpoint_id": "txgnn-40be1a9c43f3",
+          "status": "exploratory",
+          "reasons": [
+            "training:split_and_seed: the training split and seed ('full_graph' split with seed 1) is only inferred. The bundle holds TxGNNExplorer/full_graph_split1_eval.pkl, a 3.8 GB file dated 2023-02-16, the same day as model.pt and config.pkl. Nothing inside model.pt or config.pkl records the split or seed.",
+            "training:data_cutoff: the date the training data stops is not known",
+            "graph:release: the PrimeKG release is not known"
+          ]
+        },
+        "baselines": {
+          "eligible": false,
+          "reasons": [
+            "its graph cutoff is bounded only by its upload date 2026-07-01, which is after this cutoff 2026-03-01, so it cannot be shown to predate the evaluation"
+          ]
+        }
+      },
+      "clean_matrix_comparison": false
+    },
+    "with_retrospective": {
+      "cutoff": "2026-07-01",
+      "primary": false,
+      "include_retrospective": true,
+      "drop_related_disease": false,
+      "cohort_spec_hash": "e64a118aab44ee0dd72df23a0b10e5fb1a58e3df1cfd1f591bd1e2fb48552ef8",
+      "cohort_hash": "047430014860f79d99e98cc0f2b27e9c203db7f45cccd4468f974dd23750aff8",
+      "n_cohort_eligible": 65,
+      "excluded_from_evaluation": {
+        "primary": {
+          "development_group": 3,
+          "not_matrix_scored": 6
+        },
+        "any": {
+          "development_group": 3,
+          "not_matrix_scored": 6
+        }
+      },
+      "evaluation": {
+        "n_pairs": 56,
+        "n_diseases": 53,
+        "n_groups": 52,
+        "n_distinct_trials": 42,
+        "n_distinct_drugs": 38,
+        "pairs_hash": "4e75960ab099386a55b936ac07c27852656e01babf6d3f975652961978bd2786",
+        "enough_groups_for_a_claim": true,
+        "strata": {
+          "disease_density": {
+            "few": {
+              "pairs": 24,
+              "groups": 22
+            },
+            "many": {
+              "pairs": 18,
+              "groups": 16
+            },
+            "none": {
+              "pairs": 14,
+              "groups": 14
+            }
+          },
+          "rarity": {
+            "not_rare": {
+              "pairs": 8,
+              "groups": 8
+            },
+            "rare": {
+              "pairs": 20,
+              "groups": 18
+            },
+            "unknown": {
+              "pairs": 28,
+              "groups": 26
+            }
+          },
+          "drug_popularity": {
+            "high": {
+              "pairs": 22,
+              "groups": 21
+            },
+            "low": {
+              "pairs": 17,
+              "groups": 17
+            },
+            "medium": {
+              "pairs": 17,
+              "groups": 17
+            }
+          },
+          "related_disease_earlier_trial": {
+            "no": {
+              "pairs": 48,
+              "groups": 45
+            },
+            "yes": {
+              "pairs": 8,
+              "groups": 8
+            }
+          },
+          "merged_node": {
+            "no": {
+              "pairs": 47,
+              "groups": 45
+            },
+            "yes": {
+              "pairs": 9,
+              "groups": 7
+            }
+          }
+        }
+      },
+      "scorers": {
+        "matrix": {
+          "eligible": true,
+          "upper_bound_on_graph_cutoff": "2026-07-01",
+          "reasons": []
+        },
+        "txgnn": {
+          "eligible": false,
+          "checkpoint_id": "txgnn-40be1a9c43f3",
+          "status": "exploratory",
+          "reasons": [
+            "training:split_and_seed: the training split and seed ('full_graph' split with seed 1) is only inferred. The bundle holds TxGNNExplorer/full_graph_split1_eval.pkl, a 3.8 GB file dated 2023-02-16, the same day as model.pt and config.pkl. Nothing inside model.pt or config.pkl records the split or seed.",
+            "training:data_cutoff: the date the training data stops is not known",
+            "graph:release: the PrimeKG release is not known"
+          ]
+        },
+        "baselines": {
+          "eligible": true,
+          "reasons": []
+        }
+      },
+      "clean_matrix_comparison": true
+    },
+    "without_related_disease": {
+      "cutoff": "2026-07-01",
+      "primary": false,
+      "include_retrospective": false,
+      "drop_related_disease": true,
+      "cohort_spec_hash": "e64a118aab44ee0dd72df23a0b10e5fb1a58e3df1cfd1f591bd1e2fb48552ef8",
+      "cohort_hash": "047430014860f79d99e98cc0f2b27e9c203db7f45cccd4468f974dd23750aff8",
+      "n_cohort_eligible": 65,
+      "excluded_from_evaluation": {
+        "primary": {
+          "development_group": 3,
+          "not_matrix_scored": 6,
+          "retrospective": 12,
+          "related_disease": 6
+        },
+        "any": {
+          "development_group": 3,
+          "not_matrix_scored": 6,
+          "retrospective": 14,
+          "related_disease": 8
+        }
+      },
+      "evaluation": {
+        "n_pairs": 38,
+        "n_diseases": 37,
+        "n_groups": 36,
+        "n_distinct_trials": 26,
+        "n_distinct_drugs": 24,
+        "pairs_hash": "072a29986829709278ee870e532cd279657b730b8a27dedad6a8b3cc0f00f73a",
+        "enough_groups_for_a_claim": true,
+        "strata": {
+          "disease_density": {
+            "few": {
+              "pairs": 16,
+              "groups": 15
+            },
+            "many": {
+              "pairs": 16,
+              "groups": 15
+            },
+            "none": {
+              "pairs": 6,
+              "groups": 6
+            }
+          },
+          "rarity": {
+            "not_rare": {
+              "pairs": 7,
+              "groups": 7
+            },
+            "rare": {
+              "pairs": 12,
+              "groups": 12
+            },
+            "unknown": {
+              "pairs": 19,
+              "groups": 17
+            }
+          },
+          "drug_popularity": {
+            "high": {
+              "pairs": 13,
+              "groups": 12
+            },
+            "low": {
+              "pairs": 12,
+              "groups": 12
+            },
+            "medium": {
+              "pairs": 13,
+              "groups": 13
+            }
+          },
+          "related_disease_earlier_trial": {
+            "no": {
+              "pairs": 38,
+              "groups": 36
+            }
+          },
+          "merged_node": {
+            "no": {
+              "pairs": 32,
+              "groups": 31
+            },
+            "yes": {
+              "pairs": 6,
+              "groups": 5
+            }
+          }
+        }
+      },
+      "scorers": {
+        "matrix": {
+          "eligible": true,
+          "upper_bound_on_graph_cutoff": "2026-07-01",
+          "reasons": []
+        },
+        "txgnn": {
+          "eligible": false,
+          "checkpoint_id": "txgnn-40be1a9c43f3",
+          "status": "exploratory",
+          "reasons": [
+            "training:split_and_seed: the training split and seed ('full_graph' split with seed 1) is only inferred. The bundle holds TxGNNExplorer/full_graph_split1_eval.pkl, a 3.8 GB file dated 2023-02-16, the same day as model.pt and config.pkl. Nothing inside model.pt or config.pkl records the split or seed.",
+            "training:data_cutoff: the date the training data stops is not known",
+            "graph:release: the PrimeKG release is not known"
+          ]
+        },
+        "baselines": {
+          "eligible": true,
+          "reasons": []
+        }
+      },
+      "clean_matrix_comparison": true
+    }
+  },
+  "development": {
+    "n_diseases_declared": 20,
+    "n_pairs": 52,
+    "n_diseases": 15,
+    "n_groups": 15,
+    "pairs_hash": "1551b0a8fb00da5cdec7b786b9f309211940530eef956d0b1453c23ac99da59a"
+  },
+  "baselines": {
+    "knowledge": {
+      "n_pairs": 19324,
+      "n_from_labels": 16366,
+      "n_from_flags": 2958,
+      "n_dropped_not_a_live_drug": 8680
+    },
+    "seed": 20261203,
+    "n_diseases": 126,
+    "diseases_hash": "a89da7c2aa3ada4a7c79439f019842c768a00ee7ee31d6e2f452d4e44ebecc4e",
+    "tables": {
+      "random": {
+        "n_tables": 126,
+        "n_no_evidence": 0,
+        "hash": "9f27cc79a40d3d600cf4b47a9167664880371c8840b4bd31def1150ea0b1cb49"
+      },
+      "popularity": {
+        "n_tables": 126,
+        "n_no_evidence": 1,
+        "hash": "4edb35da1c6cf781039546b8c344c13cd5966a8d6b9f0fe4918214ee9d430953"
+      },
+      "similar_disease": {
+        "n_tables": 126,
+        "n_no_evidence": 31,
+        "hash": "e4311e08d5545b9ac70dc4880fef5e4403f0b12431013ef2536b4d30ddff0a77"
+      },
+      "similar_disease_ontology": {
+        "n_tables": 126,
+        "n_no_evidence": 32,
+        "hash": "fcc07b37006cc89b28cadb93a7478bf1f06ce39720906079643684f7377545e7"
+      }
+    }
+  },
+  "development_results": {
+    "n_pairs": 52,
+    "n_diseases": 15,
+    "n_groups": 15,
+    "metric": "macro Recall@50 over the development groups",
+    "metrics": {
+      "random": {
+        "n_positives": 52,
+        "n_groups": 15,
+        "coverage": 1.0,
+        "recall_at_10": 0.005894,
+        "recall_at_50": 0.02947,
+        "recall_at_100": 0.05894,
+        "mrr": 0.004723,
+        "median_percentile": 50.03
+      },
+      "popularity": {
+        "n_positives": 52,
+        "n_groups": 15,
+        "coverage": 1.0,
+        "recall_at_10": 0.0,
+        "recall_at_50": 0.0,
+        "recall_at_100": 0.053114,
+        "mrr": 0.003025,
+        "median_percentile": 58.495
+      },
+      "similar_disease": {
+        "n_positives": 52,
+        "n_groups": 15,
+        "coverage": 1.0,
+        "recall_at_10": 0.017049,
+        "recall_at_50": 0.09836,
+        "recall_at_100": 0.129145,
+        "mrr": 0.011063,
+        "median_percentile": 86.78
+      },
+      "similar_disease_ontology": {
+        "n_positives": 52,
+        "n_groups": 15,
+        "coverage": 1.0,
+        "recall_at_10": 0.035729,
+        "recall_at_50": 0.056629,
+        "recall_at_100": 0.085295,
+        "mrr": 0.028206,
+        "median_percentile": 49.68
+      },
+      "matrix_transformed": {
+        "n_positives": 52,
+        "n_groups": 15,
+        "coverage": 1.0,
+        "recall_at_10": 0.042857,
+        "recall_at_50": 0.083114,
+        "recall_at_100": 0.120037,
+        "mrr": 0.03153,
+        "median_percentile": 78.52
+      },
+      "matrix_raw": {
+        "n_positives": 52,
+        "n_groups": 15,
+        "coverage": 1.0,
+        "recall_at_10": 0.042857,
+        "recall_at_50": 0.10978,
+        "recall_at_100": 0.114908,
+        "mrr": 0.030997,
+        "median_percentile": 74.99
+      }
+    },
+    "paired_vs_comparator_recall_at_50": {
+      "random": {
+        "n_groups": 15,
+        "estimate": -0.06889,
+        "low": -0.144244,
+        "high": -0.006379
+      },
+      "popularity": {
+        "n_groups": 15,
+        "estimate": -0.09836,
+        "low": -0.17359,
+        "high": -0.03576
+      },
+      "similar_disease_ontology": {
+        "n_groups": 15,
+        "estimate": -0.041731,
+        "low": -0.090711,
+        "high": 0.002253
+      },
+      "matrix_transformed": {
+        "n_groups": 15,
+        "estimate": -0.015247,
+        "low": -0.06716,
+        "high": 0.034753
+      },
+      "matrix_raw": {
+        "n_groups": 15,
+        "estimate": 0.01142,
+        "low": -0.03858,
+        "high": 0.063333
+      }
+    },
+    "comparator": {
+      "chosen": "similar_disease",
+      "rule": "The candidate with the highest value. A tie to nine decimals goes to the earlier in the list. The comparator is the strongest simple baseline, so a model has to beat the hardest control, not the easiest.",
+      "candidates": {
+        "random": 0.02947,
+        "popularity": 0.0,
+        "similar_disease": 0.09836,
+        "similar_disease_ontology": 0.056629
+      }
+    },
+    "primary_method": {
+      "chosen": "matrix_raw",
+      "rule": "The candidate with the highest value. A tie goes to matrix_transformed.",
+      "candidates": {
+        "matrix_transformed": 0.083114,
+        "matrix_raw": 0.10978
+      }
+    },
+    "caveat": "The development set is small (tens of pairs in fewer than twenty groups). The choice is the best guess on that set, and the manifest records its size so no one reads it as proven."
+  },
+  "locked": {
+    "comparator": "similar_disease",
+    "primary_method": "matrix_raw",
+    "primary_metric": "Recall@50: the share of a group's positives inside the top 50 of the ranking pool, tie-aware, averaged over groups.",
+    "primary_k": 50,
+    "ks": [
+      10,
+      50,
+      100
+    ],
+    "threshold": {
+      "gate": "Gate A: the primary method beats the locked comparator if the lower end of the paired 95% bootstrap interval for the Recall@50 difference is above zero.",
+      "minimum_groups": 30,
+      "too_little_data": "With fewer than 30 evaluable groups, no superiority is claimed whatever the interval says; the decision reports the estimate and the interval and says the evidence is insufficient.",
+      "disclosures": [
+        "coverage of each method",
+        "the distinct trials and drugs behind the evaluation groups, and the Recall@50 interval again with the bootstrap resampling by first trial instead of by group",
+        "how the similar-disease baselines do on groups with no known drug, where they cannot do better than random",
+        "any stratum where the primary method does worse than the comparator",
+        "the scorers excluded and why"
+      ]
+    },
+    "bootstrap": {
+      "resamples": 10000,
+      "seed": 20261203,
+      "resample": "groups, with replacement; the same draw is used for both methods (paired)",
+      "interval": "2.5th to 97.5th percentile"
+    },
+    "budget": {
+      "candidate_list": {
+        "length": 100,
+        "unit": "ranks kept in a candidate table; the metrics read the whole ranking pool"
+      },
+      "compute": "CPU only; no GPU; no model training or retraining; no paid call; no live search.",
+      "locked_run": "One pass over the frozen cases, within 30 minutes of wall-clock on the development machine.",
+      "no_new_scoring": "No model is run on an untouched disease for 005b or 006 except a read of MATRIX's pinned scores. TxGNN scoring of untouched diseases waits for its provenance to be resolved."
+    },
+    "tie_rule": "Tied drugs occupy a span of ranks. A positive scores the share of its span that falls inside the top k. Percentile uses the middle of the span. The displayed rank breaks a tie by drug id.",
+    "ranking_population": "The ranking pool above, for every percentile and every metric.",
+    "scorers_out_of_a_clean_comparison": {
+      "w2_matrix_revision": [
+        "txgnn"
+      ],
+      "w2_spec_cutoff": [
+        "matrix",
+        "txgnn"
+      ],
+      "with_retrospective": [
+        "txgnn"
+      ],
+      "without_related_disease": [
+        "txgnn"
+      ]
+    }
+  },
+  "manifest_hash": "adbd62bbddfbb3597f5d537a6e3e429db62efd478d54e6179a9d863a7dd81cfe"
+}

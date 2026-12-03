@@ -6,6 +6,7 @@ dependencies = [
     "duckdb>=1.5.6",
     "fastapi>=0.165.0",
     "huggingface-hub>=2.1.1",
+    "numpy>=2.5.3",
     "pandas>=3.0.6",
     "pyarrow>=25.0.1",
     "requests>=2.34.2",
@@ -38,3 +39,5 @@ extend-exclude = ["docker/txgnn"]
 # reads as a redefinition each time a test names one.
 "tests/test_combine.py" = ["F811"]
 "tests/test_serve.py" = ["F811"]
+"tests/test_baselines.py" = ["F811"]
+"tests/test_benchmark_lock.py" = ["F811"]
