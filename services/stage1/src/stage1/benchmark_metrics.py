@@ -103,3 +103,60 @@ def paired_bootstrap(
         "low": float(low),
         "high": float(high),
     }
+
+
+def cluster_bootstrap(
+    diffs: Sequence[float],
+    groups: Sequence[str],
+    clusters: Sequence[str],
+    *,
+    resamples: int,
+    seed: int,
+) -> dict:
+    """Mean over groups of the mean pair difference, with a 95% interval from resampling clusters.
+
+    One trial can supply several pairs and several groups, so the groups are not independent. This
+    draws whole clusters (the pair's first trial) with replacement, keeps every pair of a drawn
+    cluster once per draw, averages the pair differences within each group, then averages the
+    groups, each weighted by how often its pairs were drawn (a group whose only trial is drawn
+    twice counts twice, as in `paired_bootstrap`). Without resampling, the estimate equals
+    `paired_bootstrap`'s, and when every group has one pair and its own trial, and the sorted
+    group and cluster ids line up, the two intervals are the same draws.
+    """
+    if not (len(diffs) == len(groups) == len(clusters)):
+        raise ValueError("one difference, group and cluster per pair")
+    if not diffs:
+        return {"n_clusters": 0, "estimate": None, "low": None, "high": None}
+    cluster_ids, group_ids = sorted(set(clusters)), sorted(set(groups))
+    row = {c: i for i, c in enumerate(cluster_ids)}
+    col = {g: i for i, g in enumerate(group_ids)}
+    total = np.zeros((len(cluster_ids), len(group_ids)))
+    count = np.zeros_like(total)
+    for d, g, c in zip(diffs, groups, clusters):
+        total[row[c], col[g]] += d
+        count[row[c], col[g]] += 1
+
+    pairs_in_group = count.sum(axis=0)
+
+    def macro_of(draws_of_cluster: np.ndarray) -> np.ndarray:
+        """Group means weighted by how often the group's pairs were drawn, per original pair."""
+        num, den = draws_of_cluster @ total, draws_of_cluster @ count
+        weight = den / pairs_in_group
+        with np.errstate(invalid="ignore", divide="ignore"):
+            mean = np.where(den > 0, num / den, 0.0)
+        return (weight * mean).sum(axis=1) / weight.sum(axis=1)
+
+    estimate = float(macro_of(np.ones((1, len(cluster_ids))))[0])
+    draws = np.random.default_rng(seed).integers(
+        0, len(cluster_ids), size=(resamples, len(cluster_ids))
+    )
+    weights = np.zeros((resamples, len(cluster_ids)))
+    for i in range(len(cluster_ids)):
+        weights[:, i] = (draws == i).sum(axis=1)
+    low, high = np.percentile(macro_of(weights), [2.5, 97.5])
+    return {
+        "n_clusters": len(cluster_ids),
+        "estimate": estimate,
+        "low": float(low),
+        "high": float(high),
+    }

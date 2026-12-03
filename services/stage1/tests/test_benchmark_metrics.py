@@ -4,6 +4,7 @@ import pytest
 
 from stage1.benchmark_metrics import (
     Positive,
+    cluster_bootstrap,
     group_mrr,
     group_recall,
     hit_credit,
@@ -101,3 +102,56 @@ def test_the_bootstrap_is_reproducible_and_the_seed_matters():
 def test_a_paired_comparison_needs_the_same_groups():
     with pytest.raises(ValueError, match="same groups"):
         paired_bootstrap({"G1": 1.0}, {"G2": 1.0}, resamples=10, seed=1)
+
+
+# --- 006: resampling by first trial ----------------------------------------------------------
+
+
+def test_the_trial_bootstrap_estimate_is_the_mean_over_groups_of_the_mean_pair_difference():
+    # g1 has two pairs from different trials (1 and 0) and g2 one pair (1): (0.5 + 1) / 2.
+    out = cluster_bootstrap(
+        [1, 0, 1], ["g1", "g1", "g2"], ["t1", "t2", "t1"], resamples=200, seed=1
+    )
+    assert out["estimate"] == 0.75 and out["n_clusters"] == 2
+
+
+def test_the_trial_estimate_equals_the_group_estimate_when_each_group_has_its_own_trial():
+    diffs = {"a": 0.5, "b": 0.0, "c": 1.0, "d": -0.5}
+    by_group = paired_bootstrap(diffs, {g: 0.0 for g in diffs}, resamples=500, seed=3)
+    by_trial = cluster_bootstrap(
+        list(diffs.values()), list(diffs), [f"t{g}" for g in diffs], resamples=500, seed=3
+    )
+    assert by_trial["estimate"] == by_group["estimate"] == 0.25
+    # One draw per cluster, the same seed and size: the two resamplings are the same draw.
+    assert (by_trial["low"], by_trial["high"]) == (by_group["low"], by_group["high"])
+
+
+def test_groups_that_share_a_trial_are_not_treated_as_independent():
+    # Three groups gain 1 and all come from one trial; three gain nothing, one trial each.
+    diffs, groups = [1, 1, 1, 0, 0, 0], ["g1", "g2", "g3", "g4", "g5", "g6"]
+    by_group = paired_bootstrap(
+        dict(zip(groups, diffs)), {g: 0 for g in groups}, resamples=4000, seed=7
+    )
+    by_trial = cluster_bootstrap(
+        diffs, groups, ["A", "A", "A", "B", "C", "D"], resamples=4000, seed=7
+    )
+    assert by_group["estimate"] == by_trial["estimate"] == 0.5
+    # Treating the six groups as independent, "all zeros" is 1 draw in 64 and the lower end stays
+    # above zero. Resampling the four trials, trial A is missed 3 times in 8 and the lower end is 0.
+    assert by_group["low"] > 0
+    assert by_trial["low"] == 0.0 and 0.5 < by_trial["high"] <= 1.0
+
+
+def test_one_cluster_has_no_spread_and_the_trial_bootstrap_is_reproducible():
+    one = cluster_bootstrap([1, 0], ["g1", "g2"], ["t", "t"], resamples=100, seed=1)
+    assert (one["low"], one["high"], one["n_clusters"]) == (0.5, 0.5, 1)
+    args = ([1, 0, 1, 0], ["a", "b", "c", "d"], ["x", "y", "z", "w"])
+    assert cluster_bootstrap(*args, resamples=300, seed=5) == cluster_bootstrap(
+        *args, resamples=300, seed=5
+    )
+
+
+def test_the_trial_bootstrap_needs_one_value_per_pair_and_says_so_when_empty():
+    with pytest.raises(ValueError, match="one difference, group and cluster per pair"):
+        cluster_bootstrap([1], ["g"], [], resamples=10, seed=1)
+    assert cluster_bootstrap([], [], [], resamples=10, seed=1)["estimate"] is None

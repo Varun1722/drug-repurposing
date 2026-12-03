@@ -33,6 +33,7 @@ import pandas as pd
 
 from stage1.baselines import (
     MODELS,
+    RANDOM,
     BaselineTable,
     Knowledge,
     baseline_tables,
@@ -266,16 +267,18 @@ def development_pairs(
     return sorted((eval_pair(p, known, sources) for p in keep), key=lambda p: (p.mondo_id, p.ec_id))
 
 
+STRATA_DIMS = {
+    "disease_density": lambda p: p.density,
+    "rarity": lambda p: p.rarity,
+    "drug_popularity": lambda p: p.popularity,
+    "related_disease_earlier_trial": lambda p: "yes" if p.related_disease else "no",
+    "merged_node": lambda p: "yes" if p.merged_node else "no",
+}
+
+
 def strata_counts(pairs: list[EvalPair]) -> dict:
-    dims = {
-        "disease_density": lambda p: p.density,
-        "rarity": lambda p: p.rarity,
-        "drug_popularity": lambda p: p.popularity,
-        "related_disease_earlier_trial": lambda p: "yes" if p.related_disease else "no",
-        "merged_node": lambda p: "yes" if p.merged_node else "no",
-    }
     out = {}
-    for dim, label in dims.items():
+    for dim, label in STRATA_DIMS.items():
         bins: dict[str, list[EvalPair]] = defaultdict(list)
         for p in pairs:
             bins[label(p)].append(p)
@@ -367,6 +370,13 @@ def matrix_spans(
             f"{mondo_id} is not a development disease: the benchmark does not read MATRIX "
             "scores for an untouched disease before it is frozen"
         )
+    return read_matrix_spans(sources, mondo_id, pool_ids, variant)
+
+
+def read_matrix_spans(
+    sources: LocalSources, mondo_id: str, pool_ids: set[str], variant: str
+) -> dict[str, tuple[int, int]]:
+    """MATRIX's tie-aware rank spans over the pool. No guard: callers decide who may read."""
     column = VARIANT_COLUMNS[variant]
     frame = sources.store.top_drugs(mondo_id, n=ALL_ROWS, by=column)
     scores = {
@@ -416,6 +426,34 @@ def clean(value):
     return value
 
 
+def method_positives(
+    pairs: list[EvalPair], tables: list[BaselineTable], read_matrix, label: str = "development"
+) -> dict[str, list[Positive]]:
+    """Each method's rank span for each pair, in pair order. 005b's choice and 006's run share this.
+
+    `read_matrix(mondo_id, pool_ids, variant)` is the only way MATRIX scores are read, so the
+    caller decides which diseases it may open. A pair outside a baseline's pool stops the run.
+    """
+    baseline_spans = index_tables(tables)
+    by_method: dict[str, list[Positive]] = {}
+    for model in MODELS:
+        spans = {m: v for (name, m), v in baseline_spans.items() if name == model}
+        positives, outside = positives_for(pairs, spans)
+        if outside:
+            raise BenchmarkError(f"{outside} {label} pairs are outside the ranking pool")
+        by_method[model] = positives
+    by_method[RANDOM] = random_expectation(by_method[RANDOM])
+
+    pools = {m: {r for r in v[0]} for (name, m), v in baseline_spans.items() if name == RANDOM}
+    for method, variant in MATRIX_METHODS.items():
+        spans = {
+            mondo: (read_matrix(mondo, pools[mondo], variant), len(pools[mondo]))
+            for mondo in sorted({p.mondo_id for p in pairs})
+        }
+        by_method[method], _ = positives_for(pairs, spans)
+    return by_method
+
+
 def evaluate_development(
     bspec: dict,
     dev_pairs: list[EvalPair],
@@ -426,24 +464,12 @@ def evaluate_development(
     ks = bspec["metrics"]["ks"]
     boot = bspec["bootstrap"]
     selection = bspec["selection"]
-    baseline_spans = index_tables(tables)
 
-    by_method: dict[str, list[Positive]] = {}
-    for model in MODELS:
-        spans = {m: v for (name, m), v in baseline_spans.items() if name == model}
-        positives, outside = positives_for(dev_pairs, spans)
-        if outside:
-            raise BenchmarkError(f"{outside} development pairs are outside the ranking pool")
-        by_method[model] = positives
-    by_method["random"] = random_expectation(by_method["random"])
-
-    pools = {m: {r for r in v[0]} for (name, m), v in baseline_spans.items() if name == "random"}
-    for method, variant in MATRIX_METHODS.items():
-        spans = {
-            mondo: (matrix_spans(sources, mondo, pools[mondo], variant, dev_ids), len(pools[mondo]))
-            for mondo in sorted({p.mondo_id for p in dev_pairs})
-        }
-        by_method[method], _ = positives_for(dev_pairs, spans)
+    by_method = method_positives(
+        dev_pairs,
+        tables,
+        lambda mondo, pool, variant: matrix_spans(sources, mondo, pool, variant, dev_ids),
+    )
 
     metrics = {method: summarise(positives, ks) for method, positives in by_method.items()}
     primary_key = f"recall_at_{bspec['metrics']['primary_k']}"
@@ -708,15 +734,20 @@ def differences(stored, rebuilt, path: str = "") -> list[str]:
     return [] if stored == rebuilt else [f"{path}: stored {stored!r}, rebuilt {rebuilt!r}"]
 
 
-def verify_manifest(stored: dict, inputs: Inputs, bspec: dict) -> list[str]:
-    """Rebuild everything from the pinned inputs; return what differs. Empty means it matches."""
+def verify_with_artefacts(stored: dict, inputs: Inputs, bspec: dict) -> tuple[list[str], dict]:
+    """Rebuild everything from the pinned inputs; return what differs and the rebuilt artefacts."""
     problems = []
     if stored.get("manifest_hash") != manifest_hash(stored):
         problems.append("manifest_hash: the stored manifest was edited after it was frozen")
     if stored.get("spec_hash") != spec_hash(bspec):
         problems.append("spec_hash: the rules file is not the one the manifest was frozen with")
-    rebuilt, _ = compute_freeze(inputs, bspec)
-    return problems + differences(stored, rebuilt)
+    rebuilt, artefacts = compute_freeze(inputs, bspec)
+    return problems + differences(stored, rebuilt), artefacts
+
+
+def verify_manifest(stored: dict, inputs: Inputs, bspec: dict) -> list[str]:
+    """Rebuild everything from the pinned inputs; return what differs. Empty means it matches."""
+    return verify_with_artefacts(stored, inputs, bspec)[0]
 
 
 def write_artefacts(manifest: dict, artefacts: dict, out_dir: Path = OUT_DIR) -> None:
