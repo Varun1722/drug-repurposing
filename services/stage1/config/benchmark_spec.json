@@ -1,0 +1,144 @@
+{
+  "benchmark_id": "benchmark-005b",
+  "frozen_on": "2026-12-03",
+  "status": "The rules below were written before any development or untouched-evaluation result was computed. Changing one means a new benchmark_id and a new manifest, never an edit. Revised once, before any use and after independent review: the scorer rule (cutoff test for TxGNN, the same bound for the baselines, deny by default), the wording of the metric unit, the disclosures, a pinned 005a hash and a machine-readable primary k. The selection rules and the development results did not change.",
+  "purpose": "Fix how candidate generation will be judged, so slice 006 cannot adjust the test after seeing a result.",
+  "cohort": {
+    "source_spec": "config/cohort_spec.json",
+    "published_cohort_hash": "19940f13e0ddfe53f9fe8d6eac2797a538239d888126d2ccab04791cb75302d1",
+    "published_cohort_hash_basis": "The cohort hash 005a published for its 2026-03-01 cohort. A rebuild that does not reproduce it stops the freeze.",
+    "primary": {
+      "name": "w2_matrix_revision",
+      "cutoff": "2026-07-01",
+      "include_retrospective": false,
+      "drop_related_disease": false,
+      "basis": "Stage 1 spec 5.2 puts the head-to-head cutoff just after MATRIX's upload. The pinned MATRIX revision was uploaded 2026-07-01 (data/raw/matrix_manifest.json). MATRIX's own graph cutoff is not confirmed, and an upload date is never earlier than the graph it holds, so using it can only make a trial look more recent than the model's knowledge, never leak it. 005a's provisional 2026-03-01 assumed an earlier upload."
+    },
+    "variants": [
+      {
+        "name": "w2_spec_cutoff",
+        "cutoff": "2026-03-01",
+        "include_retrospective": false,
+        "drop_related_disease": false,
+        "basis": "The cutoff 005a published. It gives a larger cohort and cannot rule out MATRIX having seen trials first posted between 2026-03-01 and 2026-07-01."
+      },
+      {
+        "name": "with_retrospective",
+        "cutoff": "2026-07-01",
+        "include_retrospective": true,
+        "drop_related_disease": false,
+        "basis": "Keeps pairs whose first trial started before the cutoff but was posted after it (registered late). Shows what excluding them costs."
+      },
+      {
+        "name": "without_related_disease",
+        "cutoff": "2026-07-01",
+        "include_retrospective": false,
+        "drop_related_disease": true,
+        "basis": "Drops pairs whose drug had an earlier trial for a parent or child disease. Similar-disease borrowing is built to find those, so this shows how much of its score comes from them."
+      }
+    ]
+  },
+  "positives": {
+    "untouched_evaluation": [
+      "The pair is eligible under 005a's rules at the variant's cutoff (no model-held record, no earlier public trial in any role, not combination-only, no unresolved name).",
+      "The pair is testable: MATRIX scores it (the drug and disease are in MATRIX's universe).",
+      "The pair is not in a development group: none of the 20 development diseases, and no disease PrimeKG merged with one, is in the evaluation.",
+      "A retrospective pair is out unless the variant includes it. A pair with an earlier trial of the same drug for a parent or child disease stays in and is reported as its own stratum, unless the variant drops it."
+    ],
+    "rule_for_the_unclear": "Anything unresolved counts against newness, so it removes a pair and never adds one."
+  },
+  "development": {
+    "diseases": "config/test_diseases.csv",
+    "set": [
+      "A pair for one of the 20 development diseases itself.",
+      "MATRIX scores it, no model holds it (no known basis, no MATRIX trial flag), and at least one phase 2 or 3 trial tests the drug alone.",
+      "Any trial date is allowed, but the cohort builder only keeps a pair with a trial first posted on or after 2023-02-16, its earliest boundary. The set exists to choose among options and carries no claim: a trial that predates the cutoff may have been read by a model, so the development numbers are never evidence that a method generalises."
+    ],
+    "use": "Choose the comparator and the primary method, once, by the rules below. Development diseases never enter the untouched evaluation."
+  },
+  "baselines": {
+    "knowledge": "Known positives in the pinned MATRIX snapshot: its training labels with y = 1 and its scored rows with any known flag, kept for live drugs on the Every Cure list. Nothing dated after the snapshot, no trial, no score.",
+    "ranking_pool": "For each disease, the drugs on the Every Cure list that MATRIX scores for it and does not flag as known (003a's candidates). Every method, baseline or model, ranks this same pool.",
+    "random": {"seed": 20261203, "metric_value": "the exact expectation under a uniform shuffle (k / pool size), not one draw"},
+    "popularity": "Number of disease groups, other than the target's, the drug is known for.",
+    "similar_disease": "Sum over every disease group that shares a known drug with the target of (Jaccard overlap of known drugs) x (the drug is known for that group). No neighbour cap.",
+    "similar_disease_ontology": "Number of PrimeKG disease groups one hierarchy step away (either direction) the drug is known for.",
+    "tie_rule": "Tied drugs occupy a span of ranks. A positive scores the share of its span that falls inside the top k. Percentile uses the middle of the span. The displayed rank breaks a tie by drug id.",
+    "population": "The ranking pool above, for every percentile and every metric."
+  },
+  "scorers": {
+    "rule": "A scorer enters the primary comparison only if its provenance lets the benchmark prove it could not have seen the evaluation: a pinned artefact, and a data cutoff, or an upper bound on it, on or before the benchmark cutoff. A scorer this rule does not name is ineligible. Anything else is excluded from the primary comparison and the gate, shown only in a block labelled exploratory, and its exclusion is stated in any decision.",
+    "matrix": {
+      "provenance": "Revision pinned by SHA in data/raw/matrix_manifest.json. Graph cutoff unconfirmed; the upload date 2026-07-01 is an upper bound on it.",
+      "bound": "2026-07-01"
+    },
+    "txgnn": {
+      "provenance": "config/txgnn_checkpoint.json, judged by 004a's checker.",
+      "rule": "Eligible only if the checker reports clean_temporal_comparison = eligible (status verified) and the record gives a data cutoff on or before the benchmark cutoff. Otherwise excluded.",
+      "scores_available_for": "the 19 development diseases only; scoring the untouched diseases needs a container run that has not been made"
+    },
+    "baselines": "They read only the MATRIX snapshot's known positives, so they carry MATRIX's bound: eligible at a cutoff on or after 2026-07-01, not before."
+  },
+  "selection": {
+    "comparator": {
+      "candidates": ["random", "popularity", "similar_disease", "similar_disease_ontology"],
+      "metric": "macro Recall@50 over the development groups",
+      "rule": "The candidate with the highest value. A tie to nine decimals goes to the earlier in the list. The comparator is the strongest simple baseline, so a model has to beat the hardest control, not the easiest.",
+      "disclosed_not_used": "paired bootstrap intervals on the development groups"
+    },
+    "primary_method": {
+      "candidates": ["matrix_transformed", "matrix_raw"],
+      "metric": "macro Recall@50 over the development groups",
+      "rule": "The candidate with the highest value. A tie goes to matrix_transformed.",
+      "not_candidates": ["txgnn", "rank_fusion"],
+      "why_not": "TxGNN is excluded from the primary comparison by the scorer rule, and a fusion that includes it inherits the exclusion."
+    },
+    "caveat": "The development set is small (tens of pairs in fewer than twenty groups). The choice is the best guess on that set, and the manifest records its size so no one reads it as proven."
+  },
+  "metrics": {
+    "unit": "disease group (the PrimeKG node). Pairs in a group are averaged first, then groups are averaged, so a merged node counts once. One trial can still supply several groups, so the groups are not fully independent; the manifest records the distinct trials and drugs behind them.",
+    "primary_k": 50,
+    "primary": "Recall@50: the share of a group's positives inside the top 50 of the ranking pool, tie-aware, averaged over groups.",
+    "secondary": ["Recall@10", "Recall@100", "MRR (tie-aware)", "median percentile of the positives", "coverage (share of positives the method scores)"],
+    "ks": [10, 50, 100]
+  },
+  "threshold": {
+    "gate": "Gate A: the primary method beats the locked comparator if the lower end of the paired 95% bootstrap interval for the Recall@50 difference is above zero.",
+    "minimum_groups": 30,
+    "too_little_data": "With fewer than 30 evaluable groups, no superiority is claimed whatever the interval says; the decision reports the estimate and the interval and says the evidence is insufficient.",
+    "disclosures": ["coverage of each method", "the distinct trials and drugs behind the evaluation groups, and the Recall@50 interval again with the bootstrap resampling by first trial instead of by group", "how the similar-disease baselines do on groups with no known drug, where they cannot do better than random", "any stratum where the primary method does worse than the comparator", "the scorers excluded and why"]
+  },
+  "bootstrap": {
+    "resamples": 10000,
+    "seed": 20261203,
+    "resample": "groups, with replacement; the same draw is used for both methods (paired)",
+    "interval": "2.5th to 97.5th percentile"
+  },
+  "strata": {
+    "disease_density": {
+      "basis": "drugs the baselines' knowledge holds for the disease's group",
+      "bins": {"none": "0", "few": "1 to 9", "many": "10 or more"}
+    },
+    "rarity": {
+      "basis": "prevalence_world on the Every Cure disease list",
+      "bins": {"rare": "under 10 in 100,000", "not_rare": "10 in 100,000 or more", "unknown": "no value listed"}
+    },
+    "drug_popularity": {
+      "basis": "disease groups the drug is known for in the baselines' knowledge, over all live curated drugs (tertiles of that distribution)",
+      "bins": {"low": "0 to 1", "medium": "2 to 7", "high": "8 or more"}
+    },
+    "also_reported": ["related_disease_earlier_trial (yes/no)", "merged_node (yes/no)"],
+    "small_strata": "A stratum with fewer than 5 groups is reported as a count only, with no interval."
+  },
+  "secondary_variants": {
+    "cohort": ["w2_spec_cutoff", "with_retrospective", "without_related_disease"],
+    "method": ["the MATRIX score variant not chosen as primary"],
+    "fusion": "Reciprocal rank fusion, score = sum over models of 1 / (60 + rank in the ranking pool), over MATRIX and TxGNN. Exploratory while TxGNN is excluded; run only on diseases both score."
+  },
+  "budget": {
+    "candidate_list": {"length": 100, "unit": "ranks kept in a candidate table; the metrics read the whole ranking pool"},
+    "compute": "CPU only; no GPU; no model training or retraining; no paid call; no live search.",
+    "locked_run": "One pass over the frozen cases, within 30 minutes of wall-clock on the development machine.",
+    "no_new_scoring": "No model is run on an untouched disease for 005b or 006 except a read of MATRIX's pinned scores. TxGNN scoring of untouched diseases waits for its provenance to be resolved."
+  }
+}
