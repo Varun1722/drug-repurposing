@@ -1,0 +1,1207 @@
+{
+  "run_id": "benchmark-005b/gate-a",
+  "benchmark_id": "benchmark-005b",
+  "manifest_hash": "adbd62bbddfbb3597f5d537a6e3e429db62efd478d54e6179a9d863a7dd81cfe",
+  "spec_hash": "2a771d25275c24bdd297bbdfb8dda739457e8d5034065ac2e5aa62ffe5cd8358",
+  "locked": {
+    "comparator": "similar_disease",
+    "primary_method": "matrix_raw",
+    "primary_k": 50,
+    "ks": [
+      10,
+      50,
+      100
+    ]
+  },
+  "primary_cohort": "w2_matrix_revision",
+  "decision": {
+    "outcome": "insufficient_evidence",
+    "superiority_claimed": false,
+    "primary_method": "matrix_raw",
+    "comparator": "similar_disease",
+    "metric": "Recall@50",
+    "n_groups": 41,
+    "minimum_groups": 30,
+    "estimate": -0.066858,
+    "low": -0.165829,
+    "high": 0.025939,
+    "not_clean": [],
+    "consequence": "The interval includes zero: the data cannot separate matrix_raw from similar_disease. No claim of superiority. matrix_raw is carried into milestone B as a working candidate source, labelled not shown to beat similar_disease, and similar_disease stays the reference the dossier is judged against at gate B.",
+    "interval_by_first_trial": {
+      "n_clusters": 31,
+      "estimate": -0.066858,
+      "low": -0.177328,
+      "high": 0.024959
+    },
+    "disclosures": {
+      "coverage": "Every method ranks the one shared pool, so each covers every evaluation positive. MATRIX could not score 6 of 65 cohort-eligible pairs; they are out of the evaluation and out of every method.",
+      "strata_worse_than_comparator": [
+        {
+          "dimension": "disease_density",
+          "stratum": "few",
+          "groups": 18,
+          "n_groups": 18,
+          "estimate": -0.057799,
+          "low": -0.22831,
+          "high": 0.110462
+        },
+        {
+          "dimension": "disease_density",
+          "stratum": "many",
+          "groups": 16,
+          "n_groups": 16,
+          "estimate": -0.09375,
+          "low": -0.25,
+          "high": 0.0
+        },
+        {
+          "dimension": "disease_density",
+          "stratum": "none",
+          "groups": 7,
+          "n_groups": 7,
+          "estimate": -0.028686,
+          "low": -0.028686,
+          "high": -0.028686
+        },
+        {
+          "dimension": "rarity",
+          "stratum": "not_rare",
+          "groups": 8,
+          "n_groups": 8,
+          "estimate": -0.125,
+          "low": -0.375,
+          "high": 0.0
+        },
+        {
+          "dimension": "rarity",
+          "stratum": "rare",
+          "groups": 13,
+          "n_groups": 13,
+          "estimate": -0.049495,
+          "low": -0.128624,
+          "high": -0.00662
+        },
+        {
+          "dimension": "rarity",
+          "stratum": "unknown",
+          "groups": 20,
+          "n_groups": 20,
+          "estimate": -0.054887,
+          "low": -0.211609,
+          "high": 0.097131
+        },
+        {
+          "dimension": "drug_popularity",
+          "stratum": "high",
+          "groups": 13,
+          "n_groups": 13,
+          "estimate": -0.083544,
+          "low": -0.318726,
+          "high": 0.15164
+        },
+        {
+          "dimension": "drug_popularity",
+          "stratum": "low",
+          "groups": 16,
+          "n_groups": 16,
+          "estimate": -0.129316,
+          "low": -0.315753,
+          "high": -0.002523
+        },
+        {
+          "dimension": "drug_popularity",
+          "stratum": "medium",
+          "groups": 14,
+          "n_groups": 14,
+          "estimate": -0.006147,
+          "low": -0.012294,
+          "high": 0.0
+        },
+        {
+          "dimension": "related_disease_earlier_trial",
+          "stratum": "no",
+          "groups": 36,
+          "n_groups": 36,
+          "estimate": -0.005578,
+          "low": -0.088115,
+          "high": 0.077755
+        },
+        {
+          "dimension": "related_disease_earlier_trial",
+          "stratum": "yes",
+          "groups": 6,
+          "n_groups": 6,
+          "estimate": -0.506728,
+          "low": -0.838114,
+          "high": -0.172508
+        },
+        {
+          "dimension": "merged_node",
+          "stratum": "no",
+          "groups": 34,
+          "n_groups": 34,
+          "estimate": -0.063386,
+          "low": -0.181033,
+          "high": 0.052574
+        },
+        {
+          "dimension": "merged_node",
+          "stratum": "yes",
+          "groups": 7,
+          "n_groups": 7,
+          "estimate": -0.083724,
+          "low": -0.22658,
+          "high": -0.008196
+        }
+      ],
+      "cold_start": {
+        "evaluation_diseases": 42,
+        "tables_with_no_evidence": {
+          "similar_disease": 9,
+          "similar_disease_ontology": 11
+        },
+        "pairs_with_no_known_drug_for_the_disease": 7,
+        "groups_with_no_known_drug": 7,
+        "recall_at_50": {
+          "random": 0.028686,
+          "popularity": 0.0,
+          "similar_disease": 0.028686,
+          "similar_disease_ontology": 0.165426,
+          "matrix_raw": 0.0
+        }
+      },
+      "scorers_excluded": [
+        "txgnn"
+      ],
+      "n_distinct_trials": 31,
+      "n_distinct_drugs": 29
+    }
+  },
+  "cohorts": {
+    "w2_matrix_revision": {
+      "cutoff": "2026-07-01",
+      "clean_comparison": true,
+      "n_pairs": 44,
+      "n_groups": 41,
+      "n_distinct_trials": 31,
+      "n_distinct_drugs": 29,
+      "metrics": {
+        "random": {
+          "n_positives": 44,
+          "n_groups": 41,
+          "coverage": 1.0,
+          "recall_at_10": 0.005804,
+          "recall_at_50": 0.029018,
+          "recall_at_100": 0.058037,
+          "mrr": 0.00466,
+          "median_percentile": 50.03
+        },
+        "popularity": {
+          "n_positives": 44,
+          "n_groups": 41,
+          "coverage": 1.0,
+          "recall_at_10": 0.0,
+          "recall_at_50": 0.0,
+          "recall_at_100": 0.02439,
+          "mrr": 0.002309,
+          "median_percentile": 56.35
+        },
+        "similar_disease": {
+          "n_positives": 44,
+          "n_groups": 41,
+          "coverage": 1.0,
+          "recall_at_10": 0.015467,
+          "recall_at_50": 0.091248,
+          "recall_at_100": 0.171394,
+          "mrr": 0.011282,
+          "median_percentile": 50.03
+        },
+        "similar_disease_ontology": {
+          "n_positives": 44,
+          "n_groups": 41,
+          "coverage": 1.0,
+          "recall_at_10": 0.024332,
+          "recall_at_50": 0.078841,
+          "recall_at_100": 0.109651,
+          "mrr": 0.010653,
+          "median_percentile": 49.955
+        },
+        "matrix_transformed": {
+          "n_positives": 44,
+          "n_groups": 41,
+          "coverage": 1.0,
+          "recall_at_10": 0.0,
+          "recall_at_50": 0.02439,
+          "recall_at_100": 0.073171,
+          "mrr": 0.00458,
+          "median_percentile": 81.185
+        },
+        "matrix_raw": {
+          "n_positives": 44,
+          "n_groups": 41,
+          "coverage": 1.0,
+          "recall_at_10": 0.0,
+          "recall_at_50": 0.02439,
+          "recall_at_100": 0.170732,
+          "mrr": 0.004352,
+          "median_percentile": 75.155
+        }
+      },
+      "coverage_note": "Every method ranks the one shared pool, so each covers every evaluation positive. MATRIX could not score 6 of 65 cohort-eligible pairs; they are out of the evaluation and out of every method.",
+      "txgnn": {
+        "eligible": false,
+        "coverage": 0.0,
+        "scored": false
+      },
+      "paired_recall_at_50": {
+        "random__minus__similar_disease": {
+          "n_groups": 41,
+          "estimate": -0.06223,
+          "low": -0.153141,
+          "high": 0.010024
+        },
+        "popularity__minus__similar_disease": {
+          "n_groups": 41,
+          "estimate": -0.091248,
+          "low": -0.182004,
+          "high": -0.019062
+        },
+        "similar_disease_ontology__minus__similar_disease": {
+          "n_groups": 41,
+          "estimate": -0.012407,
+          "low": -0.102881,
+          "high": 0.063764
+        },
+        "matrix_transformed__minus__similar_disease": {
+          "n_groups": 41,
+          "estimate": -0.066858,
+          "low": -0.165829,
+          "high": 0.025939
+        },
+        "matrix_raw__minus__similar_disease": {
+          "n_groups": 41,
+          "estimate": -0.066858,
+          "low": -0.165829,
+          "high": 0.025939
+        },
+        "matrix_raw__minus__random": {
+          "n_groups": 41,
+          "estimate": -0.004628,
+          "low": -0.029184,
+          "high": 0.044275
+        },
+        "matrix_raw__minus__popularity": {
+          "n_groups": 41,
+          "estimate": 0.02439,
+          "low": 0.0,
+          "high": 0.073171
+        },
+        "matrix_raw__minus__similar_disease_ontology": {
+          "n_groups": 41,
+          "estimate": -0.054451,
+          "low": -0.142137,
+          "high": 0.025366
+        },
+        "matrix_raw__minus__matrix_transformed": {
+          "n_groups": 41,
+          "estimate": 0.0,
+          "low": 0.0,
+          "high": 0.0
+        }
+      },
+      "primary_minus_comparator_by_trial": {
+        "n_clusters": 31,
+        "estimate": -0.066858,
+        "low": -0.177328,
+        "high": 0.024959
+      },
+      "strata": {
+        "disease_density": {
+          "few": {
+            "pairs": 19,
+            "groups": 18,
+            "recall_at_50": {
+              "random": 0.028829,
+              "popularity": 0.0,
+              "similar_disease": 0.113354,
+              "similar_disease_ontology": 0.076358,
+              "matrix_transformed": 0.055556,
+              "matrix_raw": 0.055556
+            },
+            "primary_minus_comparator": {
+              "n_groups": 18,
+              "estimate": -0.057799,
+              "low": -0.22831,
+              "high": 0.110462
+            }
+          },
+          "many": {
+            "pairs": 18,
+            "groups": 16,
+            "recall_at_50": {
+              "random": 0.029377,
+              "popularity": 0.0,
+              "similar_disease": 0.09375,
+              "similar_disease_ontology": 0.043754,
+              "matrix_transformed": 0.0,
+              "matrix_raw": 0.0
+            },
+            "primary_minus_comparator": {
+              "n_groups": 16,
+              "estimate": -0.09375,
+              "low": -0.25,
+              "high": 0.0
+            }
+          },
+          "none": {
+            "pairs": 7,
+            "groups": 7,
+            "recall_at_50": {
+              "random": 0.028686,
+              "popularity": 0.0,
+              "similar_disease": 0.028686,
+              "similar_disease_ontology": 0.165426,
+              "matrix_transformed": 0.0,
+              "matrix_raw": 0.0
+            },
+            "primary_minus_comparator": {
+              "n_groups": 7,
+              "estimate": -0.028686,
+              "low": -0.028686,
+              "high": -0.028686
+            }
+          }
+        },
+        "rarity": {
+          "not_rare": {
+            "pairs": 8,
+            "groups": 8,
+            "recall_at_50": {
+              "random": 0.029227,
+              "popularity": 0.0,
+              "similar_disease": 0.125,
+              "similar_disease_ontology": 0.022612,
+              "matrix_transformed": 0.0,
+              "matrix_raw": 0.0
+            },
+            "primary_minus_comparator": {
+              "n_groups": 8,
+              "estimate": -0.125,
+              "low": -0.375,
+              "high": 0.0
+            }
+          },
+          "rare": {
+            "pairs": 14,
+            "groups": 13,
+            "recall_at_50": {
+              "random": 0.028833,
+              "popularity": 0.0,
+              "similar_disease": 0.049495,
+              "similar_disease_ontology": 0.124608,
+              "matrix_transformed": 0.0,
+              "matrix_raw": 0.0
+            },
+            "primary_minus_comparator": {
+              "n_groups": 13,
+              "estimate": -0.049495,
+              "low": -0.128624,
+              "high": -0.00662
+            }
+          },
+          "unknown": {
+            "pairs": 22,
+            "groups": 20,
+            "recall_at_50": {
+              "random": 0.029056,
+              "popularity": 0.0,
+              "similar_disease": 0.104887,
+              "similar_disease_ontology": 0.071585,
+              "matrix_transformed": 0.05,
+              "matrix_raw": 0.05
+            },
+            "primary_minus_comparator": {
+              "n_groups": 20,
+              "estimate": -0.054887,
+              "low": -0.211609,
+              "high": 0.097131
+            }
+          }
+        },
+        "drug_popularity": {
+          "high": {
+            "pairs": 14,
+            "groups": 13,
+            "recall_at_50": {
+              "random": 0.028918,
+              "popularity": 0.0,
+              "similar_disease": 0.160467,
+              "similar_disease_ontology": 0.021441,
+              "matrix_transformed": 0.076923,
+              "matrix_raw": 0.076923
+            },
+            "primary_minus_comparator": {
+              "n_groups": 13,
+              "estimate": -0.083544,
+              "low": -0.318726,
+              "high": 0.15164
+            }
+          },
+          "low": {
+            "pairs": 16,
+            "groups": 16,
+            "recall_at_50": {
+              "random": 0.029002,
+              "popularity": 0.0,
+              "similar_disease": 0.129316,
+              "similar_disease_ontology": 0.127217,
+              "matrix_transformed": 0.0,
+              "matrix_raw": 0.0
+            },
+            "primary_minus_comparator": {
+              "n_groups": 16,
+              "estimate": -0.129316,
+              "low": -0.315753,
+              "high": -0.002523
+            }
+          },
+          "medium": {
+            "pairs": 14,
+            "groups": 14,
+            "recall_at_50": {
+              "random": 0.029165,
+              "popularity": 0.0,
+              "similar_disease": 0.006147,
+              "similar_disease_ontology": 0.091761,
+              "matrix_transformed": 0.0,
+              "matrix_raw": 0.0
+            },
+            "primary_minus_comparator": {
+              "n_groups": 14,
+              "estimate": -0.006147,
+              "low": -0.012294,
+              "high": 0.0
+            }
+          }
+        },
+        "related_disease_earlier_trial": {
+          "no": {
+            "pairs": 38,
+            "groups": 36,
+            "recall_at_50": {
+              "random": 0.029034,
+              "popularity": 0.0,
+              "similar_disease": 0.033356,
+              "similar_disease_ontology": 0.023839,
+              "matrix_transformed": 0.027778,
+              "matrix_raw": 0.027778
+            },
+            "primary_minus_comparator": {
+              "n_groups": 36,
+              "estimate": -0.005578,
+              "low": -0.088115,
+              "high": 0.077755
+            }
+          },
+          "yes": {
+            "pairs": 6,
+            "groups": 6,
+            "recall_at_50": {
+              "random": 0.028929,
+              "popularity": 0.0,
+              "similar_disease": 0.506728,
+              "similar_disease_ontology": 0.452051,
+              "matrix_transformed": 0.0,
+              "matrix_raw": 0.0
+            },
+            "primary_minus_comparator": {
+              "n_groups": 6,
+              "estimate": -0.506728,
+              "low": -0.838114,
+              "high": -0.172508
+            }
+          }
+        },
+        "merged_node": {
+          "no": {
+            "pairs": 35,
+            "groups": 34,
+            "recall_at_50": {
+              "random": 0.029001,
+              "popularity": 0.0,
+              "similar_disease": 0.092797,
+              "similar_disease_ontology": 0.052419,
+              "matrix_transformed": 0.029412,
+              "matrix_raw": 0.029412
+            },
+            "primary_minus_comparator": {
+              "n_groups": 34,
+              "estimate": -0.063386,
+              "low": -0.181033,
+              "high": 0.052574
+            }
+          },
+          "yes": {
+            "pairs": 9,
+            "groups": 7,
+            "recall_at_50": {
+              "random": 0.029103,
+              "popularity": 0.0,
+              "similar_disease": 0.083724,
+              "similar_disease_ontology": 0.207178,
+              "matrix_transformed": 0.0,
+              "matrix_raw": 0.0
+            },
+            "primary_minus_comparator": {
+              "n_groups": 7,
+              "estimate": -0.083724,
+              "low": -0.22658,
+              "high": -0.008196
+            }
+          }
+        }
+      },
+      "strata_note": "Strata count pairs. A group with pairs in two bins of one dimension is in both, so a dimension's group counts can add up to more than the cohort's groups.",
+      "strata_worse_than_comparator": [
+        {
+          "dimension": "disease_density",
+          "stratum": "few",
+          "groups": 18,
+          "n_groups": 18,
+          "estimate": -0.057799,
+          "low": -0.22831,
+          "high": 0.110462
+        },
+        {
+          "dimension": "disease_density",
+          "stratum": "many",
+          "groups": 16,
+          "n_groups": 16,
+          "estimate": -0.09375,
+          "low": -0.25,
+          "high": 0.0
+        },
+        {
+          "dimension": "disease_density",
+          "stratum": "none",
+          "groups": 7,
+          "n_groups": 7,
+          "estimate": -0.028686,
+          "low": -0.028686,
+          "high": -0.028686
+        },
+        {
+          "dimension": "rarity",
+          "stratum": "not_rare",
+          "groups": 8,
+          "n_groups": 8,
+          "estimate": -0.125,
+          "low": -0.375,
+          "high": 0.0
+        },
+        {
+          "dimension": "rarity",
+          "stratum": "rare",
+          "groups": 13,
+          "n_groups": 13,
+          "estimate": -0.049495,
+          "low": -0.128624,
+          "high": -0.00662
+        },
+        {
+          "dimension": "rarity",
+          "stratum": "unknown",
+          "groups": 20,
+          "n_groups": 20,
+          "estimate": -0.054887,
+          "low": -0.211609,
+          "high": 0.097131
+        },
+        {
+          "dimension": "drug_popularity",
+          "stratum": "high",
+          "groups": 13,
+          "n_groups": 13,
+          "estimate": -0.083544,
+          "low": -0.318726,
+          "high": 0.15164
+        },
+        {
+          "dimension": "drug_popularity",
+          "stratum": "low",
+          "groups": 16,
+          "n_groups": 16,
+          "estimate": -0.129316,
+          "low": -0.315753,
+          "high": -0.002523
+        },
+        {
+          "dimension": "drug_popularity",
+          "stratum": "medium",
+          "groups": 14,
+          "n_groups": 14,
+          "estimate": -0.006147,
+          "low": -0.012294,
+          "high": 0.0
+        },
+        {
+          "dimension": "related_disease_earlier_trial",
+          "stratum": "no",
+          "groups": 36,
+          "n_groups": 36,
+          "estimate": -0.005578,
+          "low": -0.088115,
+          "high": 0.077755
+        },
+        {
+          "dimension": "related_disease_earlier_trial",
+          "stratum": "yes",
+          "groups": 6,
+          "n_groups": 6,
+          "estimate": -0.506728,
+          "low": -0.838114,
+          "high": -0.172508
+        },
+        {
+          "dimension": "merged_node",
+          "stratum": "no",
+          "groups": 34,
+          "n_groups": 34,
+          "estimate": -0.063386,
+          "low": -0.181033,
+          "high": 0.052574
+        },
+        {
+          "dimension": "merged_node",
+          "stratum": "yes",
+          "groups": 7,
+          "n_groups": 7,
+          "estimate": -0.083724,
+          "low": -0.22658,
+          "high": -0.008196
+        }
+      ],
+      "cold_start": {
+        "evaluation_diseases": 42,
+        "tables_with_no_evidence": {
+          "similar_disease": 9,
+          "similar_disease_ontology": 11
+        },
+        "pairs_with_no_known_drug_for_the_disease": 7,
+        "groups_with_no_known_drug": 7,
+        "recall_at_50": {
+          "random": 0.028686,
+          "popularity": 0.0,
+          "similar_disease": 0.028686,
+          "similar_disease_ontology": 0.165426,
+          "matrix_raw": 0.0
+        }
+      },
+      "error_analysis": {
+        "found_in_top_50": {
+          "both": 0,
+          "only_primary": 1,
+          "only_comparator": 4,
+          "neither": 39
+        },
+        "only_primary": [
+          "Anakinra for Myelodysplastic syndrome"
+        ],
+        "only_comparator": [
+          "Glofitamab for Relapsed/refractory diffuse large b-cell lymphoma",
+          "Sotatercept for Pulmonary hypertension",
+          "Atorvastatin for Graves disease",
+          "Eplerenone for Heart disorder"
+        ],
+        "neither": [
+          "Ublituximab for Schizophrenia",
+          "Luspatercept for Chronic kidney disease",
+          "Revumenib for Myelofibrosis",
+          "Acetylcysteine for Aplastic anemia",
+          "Gemfibrozil for Neuronal ceroid lipofuscinosis 3",
+          "Gemfibrozil for Neuronal ceroid lipofuscinosis 2",
+          "Gemfibrozil for Krabbe disease",
+          "Gemfibrozil for Sandhoff disease",
+          "Terbinafine for Acute kidney injury",
+          "Emapalumab for Hepatitis",
+          "Empagliflozin for Coronary artery disorder",
+          "Indapamide for Multiple sclerosis",
+          "Bimekizumab for Pyoderma gangrenosum",
+          "Romosozumab for Breast cancer",
+          "Delgocitinib for Primary cutaneous t-cell non-hodgkin lymphoma",
+          "Delgocitinib for Mycosis fungoides",
+          "Teclistamab for Waldenstrom macroglobulinemia",
+          "Oteseconazole for Blastomycosis",
+          "Oteseconazole for Coccidioidomycosis",
+          "Oteseconazole for Histoplasmosis",
+          "Amivantamab for Squamous cell carcinoma of penis",
+          "Colchicine for Head and neck cancer",
+          "Pirfenidone for Peritoneum cancer",
+          "Pirfenidone for Peritoneal carcinoma",
+          "Pirfenidone for Peritoneal carcinomatosis",
+          "Ascorbic acid for Chronic rhinosinusitis",
+          "Botulinum toxin type a for Neuralgia",
+          "Empagliflozin for Breast cancer",
+          "Mirdametinib for Melanoma",
+          "Mirdametinib for Neurocutaneous melanocytosis",
+          "Mirdametinib for Ependymoma",
+          "Mirdametinib for Astrocytoma (excluding glioblastoma)",
+          "Mirdametinib for Large congenital melanocytic nevus",
+          "Belzutifan for Thrombotic disease",
+          "Belzutifan for Pulmonary hypertension",
+          "Retifanlimab for Anal carcinoma",
+          "Upadacitinib for Systemic sclerosis",
+          "Anakinra for Myeloproliferative neoplasm",
+          "Inebilizumab for Endocrine exophthalmos"
+        ],
+        "note": "found means at least half of the pair's rank span is inside the top 50"
+      }
+    },
+    "w2_spec_cutoff": {
+      "cutoff": "2026-03-01",
+      "clean_comparison": false,
+      "n_pairs": 113,
+      "n_groups": 98,
+      "n_distinct_trials": 79,
+      "n_distinct_drugs": 67,
+      "metrics": {
+        "random": {
+          "n_positives": 113,
+          "n_groups": 98,
+          "coverage": 1.0,
+          "recall_at_10": 0.00579,
+          "recall_at_50": 0.028951,
+          "recall_at_100": 0.057903,
+          "mrr": 0.00465,
+          "median_percentile": 50.03
+        },
+        "popularity": {
+          "n_positives": 113,
+          "n_groups": 98,
+          "coverage": 1.0,
+          "recall_at_10": 0.006803,
+          "recall_at_50": 0.022109,
+          "recall_at_100": 0.081323,
+          "mrr": 0.004745,
+          "median_percentile": 56.04
+        },
+        "similar_disease": {
+          "n_positives": 113,
+          "n_groups": 98,
+          "coverage": 1.0,
+          "recall_at_10": 0.017664,
+          "recall_at_50": 0.120545,
+          "recall_at_100": 0.228432,
+          "mrr": 0.010275,
+          "median_percentile": 50.03
+        },
+        "similar_disease_ontology": {
+          "n_positives": 113,
+          "n_groups": 98,
+          "coverage": 1.0,
+          "recall_at_10": 0.028049,
+          "recall_at_50": 0.066058,
+          "recall_at_100": 0.094541,
+          "mrr": 0.010812,
+          "median_percentile": 49.97
+        },
+        "matrix_transformed": {
+          "n_positives": 113,
+          "n_groups": 98,
+          "coverage": 1.0,
+          "recall_at_10": 0.020408,
+          "recall_at_50": 0.151361,
+          "recall_at_100": 0.217687,
+          "mrr": 0.011733,
+          "median_percentile": 83.39
+        },
+        "matrix_raw": {
+          "n_positives": 113,
+          "n_groups": 98,
+          "coverage": 1.0,
+          "recall_at_10": 0.020408,
+          "recall_at_50": 0.132653,
+          "recall_at_100": 0.232993,
+          "mrr": 0.009554,
+          "median_percentile": 79.9
+        }
+      },
+      "coverage_note": "Every method ranks the one shared pool, so each covers every evaluation positive. MATRIX could not score 10 of 144 cohort-eligible pairs; they are out of the evaluation and out of every method.",
+      "txgnn": {
+        "eligible": false,
+        "coverage": 0.0,
+        "scored": false
+      },
+      "paired_recall_at_50": {
+        "random__minus__similar_disease": {
+          "n_groups": 98,
+          "estimate": -0.091594,
+          "low": -0.154331,
+          "high": -0.036817
+        },
+        "popularity__minus__similar_disease": {
+          "n_groups": 98,
+          "estimate": -0.098436,
+          "low": -0.160396,
+          "high": -0.044024
+        },
+        "similar_disease_ontology__minus__similar_disease": {
+          "n_groups": 98,
+          "estimate": -0.054487,
+          "low": -0.124425,
+          "high": 0.011464
+        },
+        "matrix_transformed__minus__similar_disease": {
+          "n_groups": 98,
+          "estimate": 0.030816,
+          "low": -0.049071,
+          "high": 0.110588
+        },
+        "matrix_raw__minus__similar_disease": {
+          "n_groups": 98,
+          "estimate": 0.012108,
+          "low": -0.064236,
+          "high": 0.086211
+        },
+        "matrix_raw__minus__random": {
+          "n_groups": 98,
+          "estimate": 0.103702,
+          "low": 0.042566,
+          "high": 0.173302
+        },
+        "matrix_raw__minus__popularity": {
+          "n_groups": 98,
+          "estimate": 0.110544,
+          "low": 0.054422,
+          "high": 0.176871
+        },
+        "matrix_raw__minus__similar_disease_ontology": {
+          "n_groups": 98,
+          "estimate": 0.066595,
+          "low": -0.006078,
+          "high": 0.14078
+        },
+        "matrix_raw__minus__matrix_transformed": {
+          "n_groups": 98,
+          "estimate": -0.018707,
+          "low": -0.054422,
+          "high": 0.008503
+        }
+      },
+      "primary_minus_comparator_by_trial": {
+        "n_clusters": 79,
+        "estimate": 0.012108,
+        "low": -0.06157,
+        "high": 0.082172
+      }
+    },
+    "with_retrospective": {
+      "cutoff": "2026-07-01",
+      "clean_comparison": true,
+      "n_pairs": 56,
+      "n_groups": 52,
+      "n_distinct_trials": 42,
+      "n_distinct_drugs": 38,
+      "metrics": {
+        "random": {
+          "n_positives": 56,
+          "n_groups": 52,
+          "coverage": 1.0,
+          "recall_at_10": 0.005791,
+          "recall_at_50": 0.028954,
+          "recall_at_100": 0.057908,
+          "mrr": 0.004651,
+          "median_percentile": 50.03
+        },
+        "popularity": {
+          "n_positives": 56,
+          "n_groups": 52,
+          "coverage": 1.0,
+          "recall_at_10": 0.019231,
+          "recall_at_50": 0.019231,
+          "recall_at_100": 0.067308,
+          "mrr": 0.005617,
+          "median_percentile": 59.185
+        },
+        "similar_disease": {
+          "n_positives": 56,
+          "n_groups": 52,
+          "coverage": 1.0,
+          "recall_at_10": 0.032198,
+          "recall_at_50": 0.114269,
+          "recall_at_100": 0.200553,
+          "mrr": 0.01255,
+          "median_percentile": 50.03
+        },
+        "similar_disease_ontology": {
+          "n_positives": 56,
+          "n_groups": 52,
+          "coverage": 1.0,
+          "recall_at_10": 0.020102,
+          "recall_at_50": 0.067727,
+          "recall_at_100": 0.098108,
+          "mrr": 0.009221,
+          "median_percentile": 49.97
+        },
+        "matrix_transformed": {
+          "n_positives": 56,
+          "n_groups": 52,
+          "coverage": 1.0,
+          "recall_at_10": 0.0,
+          "recall_at_50": 0.105769,
+          "recall_at_100": 0.163462,
+          "mrr": 0.008236,
+          "median_percentile": 83.29
+        },
+        "matrix_raw": {
+          "n_positives": 56,
+          "n_groups": 52,
+          "coverage": 1.0,
+          "recall_at_10": 0.0,
+          "recall_at_50": 0.096154,
+          "recall_at_100": 0.240385,
+          "mrr": 0.007212,
+          "median_percentile": 80.15
+        }
+      },
+      "coverage_note": "Every method ranks the one shared pool, so each covers every evaluation positive. MATRIX could not score 6 of 65 cohort-eligible pairs; they are out of the evaluation and out of every method.",
+      "txgnn": {
+        "eligible": false,
+        "coverage": 0.0,
+        "scored": false
+      },
+      "paired_recall_at_50": {
+        "random__minus__similar_disease": {
+          "n_groups": 52,
+          "estimate": -0.085315,
+          "low": -0.172227,
+          "high": -0.012285
+        },
+        "popularity__minus__similar_disease": {
+          "n_groups": 52,
+          "estimate": -0.095038,
+          "low": -0.190416,
+          "high": -0.009051
+        },
+        "similar_disease_ontology__minus__similar_disease": {
+          "n_groups": 52,
+          "estimate": -0.046542,
+          "low": -0.137212,
+          "high": 0.030619
+        },
+        "matrix_transformed__minus__similar_disease": {
+          "n_groups": 52,
+          "estimate": -0.0085,
+          "low": -0.121678,
+          "high": 0.104354
+        },
+        "matrix_raw__minus__similar_disease": {
+          "n_groups": 52,
+          "estimate": -0.018115,
+          "low": -0.125545,
+          "high": 0.08843
+        },
+        "matrix_raw__minus__random": {
+          "n_groups": 52,
+          "estimate": 0.0672,
+          "low": -0.009696,
+          "high": 0.163265
+        },
+        "matrix_raw__minus__popularity": {
+          "n_groups": 52,
+          "estimate": 0.076923,
+          "low": 0.0,
+          "high": 0.173077
+        },
+        "matrix_raw__minus__similar_disease_ontology": {
+          "n_groups": 52,
+          "estimate": 0.028427,
+          "low": -0.067393,
+          "high": 0.130045
+        },
+        "matrix_raw__minus__matrix_transformed": {
+          "n_groups": 52,
+          "estimate": -0.009615,
+          "low": -0.028846,
+          "high": 0.0
+        }
+      },
+      "primary_minus_comparator_by_trial": {
+        "n_clusters": 42,
+        "estimate": -0.018115,
+        "low": -0.127901,
+        "high": 0.092829
+      }
+    },
+    "without_related_disease": {
+      "cutoff": "2026-07-01",
+      "clean_comparison": true,
+      "n_pairs": 38,
+      "n_groups": 36,
+      "n_distinct_trials": 26,
+      "n_distinct_drugs": 24,
+      "metrics": {
+        "random": {
+          "n_positives": 38,
+          "n_groups": 36,
+          "coverage": 1.0,
+          "recall_at_10": 0.005807,
+          "recall_at_50": 0.029034,
+          "recall_at_100": 0.058068,
+          "mrr": 0.004662,
+          "median_percentile": 50.03
+        },
+        "popularity": {
+          "n_positives": 38,
+          "n_groups": 36,
+          "coverage": 1.0,
+          "recall_at_10": 0.0,
+          "recall_at_50": 0.0,
+          "recall_at_100": 0.027778,
+          "mrr": 0.002497,
+          "median_percentile": 59.185
+        },
+        "similar_disease": {
+          "n_positives": 38,
+          "n_groups": 36,
+          "coverage": 1.0,
+          "recall_at_10": 0.001116,
+          "recall_at_50": 0.033356,
+          "recall_at_100": 0.123024,
+          "mrr": 0.005324,
+          "median_percentile": 50.03
+        },
+        "similar_disease_ontology": {
+          "n_positives": 38,
+          "n_groups": 36,
+          "coverage": 1.0,
+          "recall_at_10": 0.003193,
+          "recall_at_50": 0.023839,
+          "recall_at_100": 0.052589,
+          "mrr": 0.003601,
+          "median_percentile": 49.955
+        },
+        "matrix_transformed": {
+          "n_positives": 38,
+          "n_groups": 36,
+          "coverage": 1.0,
+          "recall_at_10": 0.0,
+          "recall_at_50": 0.027778,
+          "recall_at_100": 0.055556,
+          "mrr": 0.00428,
+          "median_percentile": 80.01
+        },
+        "matrix_raw": {
+          "n_positives": 38,
+          "n_groups": 36,
+          "coverage": 1.0,
+          "recall_at_10": 0.0,
+          "recall_at_50": 0.027778,
+          "recall_at_100": 0.166667,
+          "mrr": 0.004312,
+          "median_percentile": 71.55
+        }
+      },
+      "coverage_note": "Every method ranks the one shared pool, so each covers every evaluation positive. MATRIX could not score 6 of 65 cohort-eligible pairs; they are out of the evaluation and out of every method.",
+      "txgnn": {
+        "eligible": false,
+        "coverage": 0.0,
+        "scored": false
+      },
+      "paired_recall_at_50": {
+        "random__minus__similar_disease": {
+          "n_groups": 36,
+          "estimate": -0.004322,
+          "low": -0.061631,
+          "high": 0.025952
+        },
+        "popularity__minus__similar_disease": {
+          "n_groups": 36,
+          "estimate": -0.033356,
+          "low": -0.090505,
+          "high": -0.003187
+        },
+        "similar_disease_ontology__minus__similar_disease": {
+          "n_groups": 36,
+          "estimate": -0.009516,
+          "low": -0.066811,
+          "high": 0.021065
+        },
+        "matrix_transformed__minus__similar_disease": {
+          "n_groups": 36,
+          "estimate": -0.005578,
+          "low": -0.088115,
+          "high": 0.077755
+        },
+        "matrix_raw__minus__similar_disease": {
+          "n_groups": 36,
+          "estimate": -0.005578,
+          "low": -0.088115,
+          "high": 0.077755
+        },
+        "matrix_raw__minus__random": {
+          "n_groups": 36,
+          "estimate": -0.001256,
+          "low": -0.029218,
+          "high": 0.054436
+        },
+        "matrix_raw__minus__popularity": {
+          "n_groups": 36,
+          "estimate": 0.027778,
+          "low": 0.0,
+          "high": 0.083333
+        },
+        "matrix_raw__minus__similar_disease_ontology": {
+          "n_groups": 36,
+          "estimate": 0.003938,
+          "low": -0.025462,
+          "high": 0.060719
+        },
+        "matrix_raw__minus__matrix_transformed": {
+          "n_groups": 36,
+          "estimate": 0.0,
+          "low": 0.0,
+          "high": 0.0
+        }
+      },
+      "primary_minus_comparator_by_trial": {
+        "n_clusters": 26,
+        "estimate": -0.005578,
+        "low": -0.089815,
+        "high": 0.074103
+      }
+    }
+  },
+  "not_run": {
+    "txgnn": {
+      "scored": false,
+      "eligible": false,
+      "status": "exploratory",
+      "reasons": [
+        "training:split_and_seed: the training split and seed ('full_graph' split with seed 1) is only inferred. The bundle holds TxGNNExplorer/full_graph_split1_eval.pkl, a 3.8 GB file dated 2023-02-16, the same day as model.pt and config.pkl. Nothing inside model.pt or config.pkl records the split or seed.",
+        "training:data_cutoff: the date the training data stops is not known",
+        "graph:release: the PrimeKG release is not known"
+      ],
+      "scores_exist_for": "19 development diseases, none in the evaluation"
+    },
+    "rank_fusion": {
+      "run": false,
+      "diseases_scored_by_both": 0,
+      "reason": "Reciprocal rank fusion over MATRIX and TxGNN runs only on diseases both score (the frozen rule). TxGNN has scores for the development diseases only, and development diseases are out of every evaluation, so no evaluation disease has both."
+    },
+    "w1": {
+      "run": false,
+      "reason": "W1 (mid-2022 to 2026-02) was planned for TxGNN and the baselines, with MATRIX excluded because it trained later. The frozen benchmark declares no W1 cohort, and TxGNN, the scorer it was for, is excluded by the scorer rule and has no scores for an untouched disease. A W1 cohort would be a new benchmark, not part of this locked pass."
+    }
+  },
+  "result_hash": "53e8a6c8eb531cf6dde0cf4864d1ec2478e8a30d6941a43d0602286fec5e4a6d",
+  "recorded": {
+    "date": "2026-12-03",
+    "code_sha256": {
+      "benchmark_run.py": "8ceeb63723e9f3351d598c8d242c34e4aa259384e9c775bb10d1b4fb89fee6ae",
+      "benchmark_metrics.py": "243605731dfaeaa0f4cd1895478052302b7a0e1bb2e56cbaf14d95e290e31d96",
+      "benchmark_lock.py": "674535dfea2c345ad38c91b0ebed7fdc00d75ae3292502c05402a0febc723b2c",
+      "baselines.py": "fc911bec7c300144424b1f6a4b46bd214943ae67ba09e52d4a14e5daf77826eb"
+    }
+  }
+}
