@@ -30,3 +30,8 @@ testpaths = ["tests"]
 line-length = 100
 # The container scripts run on Python 3.8, so newer-syntax lint advice (pairwise, removeprefix) would break them.
 extend-exclude = ["docker/txgnn"]
+
+[tool.ruff.lint.per-file-ignores]
+# The join tests reuse the 003a and 004b fixtures by importing them, which pytest needs and ruff
+# reads as a redefinition each time a test names one.
+"tests/test_combine.py" = ["F811"]
