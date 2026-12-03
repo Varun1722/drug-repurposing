@@ -4,10 +4,12 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "duckdb>=1.5.6",
+    "fastapi>=0.165.0",
     "huggingface-hub>=2.1.1",
     "pandas>=3.0.6",
     "pyarrow>=25.0.1",
     "requests>=2.34.2",
+    "uvicorn>=0.55.0",
 ]
 
 [dependency-groups]
@@ -35,3 +37,4 @@ extend-exclude = ["docker/txgnn"]
 # The join tests reuse the 003a and 004b fixtures by importing them, which pytest needs and ruff
 # reads as a redefinition each time a test names one.
 "tests/test_combine.py" = ["F811"]
+"tests/test_serve.py" = ["F811"]
