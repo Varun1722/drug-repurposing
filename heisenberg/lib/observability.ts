@@ -32,7 +32,7 @@ import {
 } from "@langfuse/tracing"
 import * as Sentry from "@sentry/nextjs"
 import { after } from "next/server"
-import { compactError, ExternalCallError } from "./retry"
+import { compactError, ExternalCallError, RunBudgetError } from "./retry"
 
 // ---------------------------------------------------------------------------
 // Setup
@@ -158,6 +158,11 @@ export function setRunContext(userId: string, runId: string): void {
   state.userId = userId
   state.runId = runId
   if (state.root) stampTraceAttributes(state.root)
+}
+
+/** The run this request is for, once setRunContext has recorded it (lib/llm.ts charges its tokens to it). */
+export function currentRunId(): string | undefined {
+  return requestTrace.getStore()?.runId
 }
 
 /** Every span of a trace carries user and session, so Langfuse can group them. */
@@ -301,6 +306,12 @@ export function reportError(
   error: unknown,
   options: { level?: "error" | "warning"; extra?: Record<string, unknown> } = {}
 ): void {
+  // A spent run budget is the user's limit working, not a fault: log it, but keep it out of Sentry,
+  // like the call-budget refusal. Storage being down (503) is still reported.
+  if (error instanceof RunBudgetError && error.status === 429) {
+    console.warn(`[${where}]`, error.message)
+    return
+  }
   const level = options.level ?? "error"
   ;(level === "warning" ? console.warn : console.error)(`[${where}]`, error)
   Sentry.captureException(error, { level, ...sentryGrouping(where, error), extra: options.extra })

@@ -14,14 +14,17 @@
 // Failure handling (see lib/retry.ts): transient API failures (429/5xx,
 // timeouts, dropped connections) are retried with backoff and, if they persist,
 // throw ExternalCallError. An unusable *reply* throws LLMOutputError; an empty
-// or malformed one is asked for once more first.
+// or malformed one is asked for once more first. A call for a run that has spent
+// its token budget (MAX_TOKENS_PER_RUN, lib/runs.ts) throws RunBudgetError before
+// it is made; nothing retries that.
 
 import { z } from "zod/v4"
 import { SCHEMAS } from "./llm-schemas"
 import { llmProvider, providerConfig } from "./llm-provider"
-import { observe, observeGeneration, type GenerationResult } from "./observability"
+import { currentRunId, observe, observeGeneration, reportError, type GenerationResult } from "./observability"
 import { PromptError, renderPrompt, type PromptValue } from "./prompts"
 import { compactError, ExternalCallError, fetchWithRetry, type RetryPolicy } from "./retry"
+import { chargeRunTokens, checkRunTokens } from "./runs"
 import { toStrictJsonSchema } from "./strict-schema"
 
 interface ChatChoice {
@@ -47,6 +50,36 @@ const LLM_POLICY: RetryPolicy = {
   maxRetryAfterMs: 20_000,
 }
 
+/** Tokens a reply used: total_tokens, else prompt + completion, or undefined if the provider sent neither. */
+function usedTokens(usage: GenerationResult["usage"]): number | undefined {
+  const total = usage?.total_tokens
+  if (typeof total === "number") return total
+  const prompt = usage?.prompt_tokens
+  const completion = usage?.completion_tokens
+  if (typeof prompt === "number" && typeof completion === "number") return prompt + completion
+  return undefined
+}
+
+/**
+ * Add a finished call's tokens to its run. Never throws: the reply is already paid for, so a failed
+ * write is reported and the reply still reaches the caller (the run is undercharged by that call).
+ */
+async function chargeTokens(runId: string, provider: string, usage: GenerationResult["usage"]): Promise<void> {
+  const tokens = usedTokens(usage)
+  if (tokens === undefined || !Number.isSafeInteger(tokens) || tokens < 0) {
+    reportError("llm.tokens", new Error(`${provider}: reply had no usable token usage; call not charged`), {
+      level: "warning",
+      extra: { runId, usage },
+    })
+    return
+  }
+  try {
+    await chargeRunTokens(runId, tokens)
+  } catch (error) {
+    reportError("llm.tokens", error, { level: "warning", extra: { runId, tokens } })
+  }
+}
+
 /**
  * One chat completion, traced as a Langfuse generation (model, messages,
  * reply, token usage). `read` turns the reply into the caller's result; it
@@ -61,6 +94,9 @@ async function postChatCompletion<T>(
   metadata: Record<string, unknown> = {}
 ): Promise<T> {
   const { provider, url, apiKey, model, params } = providerConfig()
+  // No run in context (scripts, tests, a route that has not claimed a run): no token budget applies.
+  const runId = currentRunId()
+  if (runId) await checkRunTokens(runId)
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: userPrompt },
@@ -102,6 +138,8 @@ async function postChatCompletion<T>(
       } catch {
         throw new ExternalCallError(provider, "bad_response", `${provider}: response was not valid JSON`)
       }
+      // Charged before the reply is checked: an unusable reply was still paid for.
+      if (runId) await chargeTokens(runId, provider, data.usage)
       const choice = data.choices?.[0]
       if (!choice) {
         throw new ExternalCallError(provider, "bad_response", `${provider}: response had no choices[0]`)

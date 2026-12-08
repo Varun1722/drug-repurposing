@@ -53,6 +53,8 @@ export const runs = pgTable(
     model: text("model"),
     /** Paid route calls made for this run, capped by MAX_CALLS_PER_RUN (claimRunCall in lib/runs.ts). */
     calls: integer("calls").notNull().default(0),
+    /** LLM tokens (prompt + completion) spent for this run, capped by MAX_TOKENS_PER_RUN (lib/llm.ts, chargeRunTokens in lib/runs.ts). */
+    tokens: integer("tokens").notNull().default(0),
     /** Creation order. Timestamps can tie, so lists sort on this. */
     seq: integer("seq").generatedAlwaysAsIdentity(),
     createdAt: createdAt(),

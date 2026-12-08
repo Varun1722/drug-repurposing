@@ -19,12 +19,24 @@ import {
   type StepStatus,
 } from "./db-schema"
 import { reportError, setRunContext } from "./observability"
-import { ExternalCallError, toWarning, type FailureWarning } from "./retry"
+import { ExternalCallError, RunBudgetError, toWarning, type FailureWarning } from "./retry"
 import type { DockingResult } from "./types"
 
 export const DEFAULT_MAX_RUNS_PER_DAY = 10
 /** A full run is estimated (not measured) at 30 to 60 paid calls: review, structures, docking jobs, analyze, expand, report, paper, chat. */
 export const DEFAULT_MAX_CALLS_PER_RUN = 200
+/**
+ * Estimated, not measured (about 4 characters per token):
+ * - Largest prompt in: the review's first pass, 15 PubMed abstracts x ~700 chars + 10 Exa results x
+ *   ~1,000 chars + ~700 chars of prompt = ~21,000 chars = ~5,000 tokens. Chat is capped at
+ *   4,000 + 20,000 chars = ~6,000 tokens. Report and paper prompts send at most ~5,000 chars of context.
+ * - Out, with hidden reasoning: up to ~4,000 tokens. So one call is at most ~10,000 tokens.
+ * - A heavy run: review ~5 calls, 2 rounds of analyze + expand ~4, report 3, paper 4, 20 chat
+ *   questions = ~33 calls x 10,000 = ~330,000 tokens.
+ * 1,000,000 is 3x that, so a real run should not meet it, while a runaway stops after ~100 calls of
+ * the largest size, well before 200 route calls (MAX_CALLS_PER_RUN) of several model calls each.
+ */
+export const DEFAULT_MAX_TOKENS_PER_RUN = 1_000_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DOCK_ROWS_PER_INSERT = 100
 
@@ -43,6 +55,12 @@ export function maxRunsPerDay(): number {
 export function maxCallsPerRun(): number {
   const n = Number(process.env.MAX_CALLS_PER_RUN)
   return Number.isInteger(n) && n > 0 ? n : DEFAULT_MAX_CALLS_PER_RUN
+}
+
+/** LLM tokens allowed per run (MAX_TOKENS_PER_RUN, default 1,000,000). */
+export function maxTokensPerRun(): number {
+  const n = Number(process.env.MAX_TOKENS_PER_RUN)
+  return Number.isInteger(n) && n > 0 ? n : DEFAULT_MAX_TOKENS_PER_RUN
 }
 
 // ---------- runs ----------
@@ -330,6 +348,37 @@ export async function claimRunCall(ownerId: string, runId: unknown): Promise<{ r
   } catch (error) {
     return storageUnavailable(error)
   }
+}
+
+/**
+ * Called by lib/llm.ts before every model call of a run: throws RunBudgetError (429) once the run has
+ * spent its tokens. A database failure refuses too (503), as claimRunCall does: a paid call that cannot
+ * be counted is unbounded spend. (The lookup cache degrades open instead, because a miss there only
+ * costs a free public lookup.)
+ * shortcut: reads before the call and charges after it, so a run can overshoot its budget by the
+ * calls in flight when it crosses (one per concurrent call); reserve tokens up front if that matters.
+ */
+export async function checkRunTokens(runId: string): Promise<void> {
+  const max = maxTokensPerRun()
+  let spent: { tokens: number }[]
+  try {
+    spent = await getDb().select({ tokens: runs.tokens }).from(runs).where(eq(runs.id, runId))
+  } catch (error) {
+    reportError("runs.database", error)
+    throw new RunBudgetError(503, "Run storage is unavailable.")
+  }
+  // No row: the run was deleted during this request, after claimRunCall checked it; nothing to count against.
+  if (spent.length > 0 && spent[0].tokens >= max) {
+    throw new RunBudgetError(429, `This run has used all ${max} of its LLM tokens. Start a new run.`)
+  }
+}
+
+/** Add one finished call's tokens to the run: one atomic UPDATE, so parallel calls cannot lose a count. */
+export async function chargeRunTokens(runId: string, tokens: number): Promise<void> {
+  await getDb()
+    .update(runs)
+    .set({ tokens: sql`${runs.tokens} + ${tokens}` })
+    .where(eq(runs.id, runId))
 }
 
 /** A refusal with a message that is safe to show the user (not a database failure). */
