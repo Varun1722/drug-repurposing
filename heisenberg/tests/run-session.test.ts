@@ -3,7 +3,7 @@
 // approval, the report and follow-up questions, and what the thread and panel state look like after each.
 
 import assert from "node:assert/strict"
-import { afterEach, beforeEach, describe, it } from "node:test"
+import { afterEach, describe, it } from "node:test"
 
 import { RunSession } from "../components/sections/chat-app/run-session"
 import type { AssistantMessage } from "../components/sections/chat-app/conversation-store"
@@ -35,7 +35,7 @@ const structuresStream = () =>
   sse([
     { type: "progress", message: "Looking up JAK1" },
     { type: "target", target: target("JAK1", ["Baricitinib"]), index: 0, total: 2 },
-    { type: "complete", targets: [target("JAK1", ["Baricitinib"])], warnings: [], proteinsWithoutDrugs: [], drugsWithoutProtein: [] },
+    { type: "complete", targets: [target("JAK1", ["Baricitinib"])], warnings: [], proteinsWithoutDrugs: [], drugsWithoutProtein: [], drugsWithoutStructure: [{ protein: "TNFSF13B", drug: "Belimumab", reason: "no_structure" }] },
   ])
 
 type Routes = Parameters<typeof mockFetch>[0]
@@ -85,7 +85,7 @@ describe("start: review and structures", () => {
     assert.equal(answer.text, "REVIEW TEXT")
     assert.deepEqual(answer.trace.map((t) => [t.id, t.status]), [["review", "done"], ["structures", "done"]])
     assert.equal(answer.trace[0].output, "2 proteins, 2 drugs, 12 papers")
-    assert.ok(note.role === "assistant" && /1 dockable candidate/.test(note.text) && /1 drug left out/.test(note.text))
+    assert.ok(note.role === "assistant" && /1 dockable candidate/.test(note.text) && /1 drug left out: no structure in PubChem: Belimumab\./.test(note.text))
   })
 
   it("sends the run id with every call, so the server can count and save them", async () => {

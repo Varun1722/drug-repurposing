@@ -8,7 +8,8 @@ import { after, afterEach, before, beforeEach, describe, it } from "node:test"
 
 import { POST as structures } from "../app/api/structures/route"
 import { readSSEStream } from "../lib/sse"
-import type { DockingTarget, ReviewDrug } from "../lib/types"
+import type { DockingTarget, DrugWithoutStructure, ReviewDrug } from "../lib/types"
+import type { FailureWarning } from "../lib/retry"
 import { instantTimers, mockFetch, res } from "./_fetch"
 import { testRun } from "./_run"
 
@@ -58,6 +59,8 @@ async function run(proteins: string[], drugs: ReviewDrug[]) {
     targets: DockingTarget[]
     proteinsWithoutDrugs: string[]
     drugsWithoutProtein: string[]
+    drugsWithoutStructure: DrugWithoutStructure[]
+    warnings: FailureWarning[]
   }
   return { events, complete, ligands: Object.fromEntries(complete.targets.map((t) => [t.protein, t.ligands.map((l) => l.name)])) }
 }
@@ -168,5 +171,30 @@ describe("/api/structures drug matching", () => {
     assert.equal(complete.targets.length, 1)
     assert.deepEqual(complete.proteinsWithoutDrugs, [])
     assert.deepEqual(complete.drugsWithoutProtein, [])
+    assert.deepEqual(complete.drugsWithoutStructure, [])
+  })
+
+  it("records a drug PubChem has no structure for, with its protein, and keeps a failed lookup in warnings only", async () => {
+    http.restore()
+    http = mockFetch({
+      "search.rcsb.org": res(204),
+      "compound/name/": ({ url }) => {
+        const name = decodeURIComponent(url.split("compound/name/")[1].split("/")[0])
+        if (name === "nosuchdrug") return res(404)
+        if (name === "nosmiles") return res(200, { PropertyTable: { Properties: [{ CID: 7, IUPACName: name }] } })
+        if (name === "outage") return res(500)
+        return res(200, { PropertyTable: { Properties: [{ CID: name.length, CanonicalSMILES: `C${name}`, IUPACName: name, MolecularFormula: "C" }] } })
+      },
+    })
+    const { ligands, complete } = await run(
+      ["EGFR", "HER2"],
+      [drug("gefitinib", ["EGFR"]), drug("nosuchdrug", ["HER2"]), drug("nosmiles", ["EGFR"]), drug("outage", ["EGFR"])]
+    )
+    assert.deepEqual(ligands, { EGFR: ["gefitinib"], HER2: [] })
+    assert.deepEqual(complete.drugsWithoutStructure, [
+      { protein: "EGFR", drug: "nosmiles", reason: "no_structure" },
+      { protein: "HER2", drug: "nosuchdrug", reason: "no_structure" },
+    ])
+    assert.deepEqual(complete.warnings.map((w) => w.target), ["EGFR/outage"], "a failed lookup is not \"no structure\"")
   })
 })

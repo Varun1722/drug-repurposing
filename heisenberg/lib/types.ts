@@ -42,6 +42,17 @@ export interface DockingTarget {
   ligands: Ligand[]
 }
 
+/**
+ * A review drug the structures step left out of a protein's ligands because PubChem has no structure
+ * (no record, or a record without SMILES; lib/pubchem.ts does not tell the two apart). A lookup that
+ * failed is a warning instead, not one of these.
+ */
+export interface DrugWithoutStructure {
+  protein: string
+  drug: string
+  reason: "no_structure"
+}
+
 export interface DockingResult {
   name: string
   // The three numbers GNINA gives the best pose, kept apart (services/docking/gnina_worker.py says what

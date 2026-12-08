@@ -4,8 +4,9 @@ import { claimRunCall, saveRunStep, withoutPdbText } from "@/lib/runs"
 import { compoundResolver, stageResolver } from "@/lib/lookups"
 import { linkDrugsToProteins, uniqueProteins } from "@/lib/protein-match"
 import { errorPayload, toWarning, type FailureWarning } from "@/lib/retry"
-import type { ReviewDrug, DockingTarget, Ligand, Stage } from "@/lib/types"
+import type { ReviewDrug, DockingTarget, DrugWithoutStructure, Ligand, Stage } from "@/lib/types"
 import { reportError, traced } from "@/lib/observability"
+import { assert } from "@/lib/assert"
 
 export const maxDuration = 120
 
@@ -74,6 +75,10 @@ async function handlePost(req: Request) {
           send({ type: "warning", warning })
         }
 
+        // Drugs PubChem has no structure for, per protein (index as in `proteins`), so the saved list keeps
+        // protein order whichever protein finishes first.
+        const withoutStructure: DrugWithoutStructure[][] = proteins.map(() => [])
+
         // Each distinct drug is looked up once for the whole request, the shared cache first (one read for
         // all names), and stages in ChEMBL batches (docs/upstream-rate-limits.md). Each protein waits only
         // for its own drugs, so it streams as soon as they are done; PDB searches run meanwhile.
@@ -82,6 +87,10 @@ async function handlePost(req: Request) {
         const cacheRead = lookupCompound.prefetch(links.drugsByProtein.flat().map((d) => d.drug))
 
         try {
+          // Inside this try, so a broken invariant is reported and saved as a failed step.
+          assert(links.drugsByProtein.length === proteins.length, "linkDrugsToProteins returned one drug list per protein")
+          const pairs = links.drugsByProtein.reduce((n, list) => n + list.length, 0)
+          assert(pairs <= MAX_PAIRS, `${pairs} drug-protein pairs passed the ${MAX_PAIRS} check`)
           send({
             type: "progress",
             message: `Processing ${proteins.length} protein targets in parallel...`,
@@ -152,24 +161,22 @@ async function handlePost(req: Request) {
                   continue
                 }
                 const result = found.value
+                if (!result?.smiles) {
+                  withoutStructure[pi].push({ protein, drug: drugInfo.drug, reason: "no_structure" })
+                  continue
+                }
                 // A ChEMBL failure costs the drug its stage, not its place in the run.
                 let stage: Stage = "unknown"
-                const staged = result?.inchiKey ? stages.get(result.inchiKey) : undefined
+                const staged = result.inchiKey ? stages.get(result.inchiKey) : undefined
                 if (staged && "error" in staged) warn(staged.error, `${protein}/${drugInfo.drug}`)
                 else if (staged) stage = staged.value
-                const smiles = result?.smiles || ""
-                if (smiles) {
-                  console.log(`[structures] ✓ ${drugInfo.drug} → CID ${result?.cid}`)
-                } else {
-                  console.log(`[structures] ✗ ${drugInfo.drug} — no SMILES found`)
-                }
 
                 ligands.push({
                   name: drugInfo.drug,
-                  smiles,
+                  smiles: result.smiles,
                   mechanism: drugInfo.mechanism || "",
                   fdaStatus: drugInfo.fdaStatus || "Unknown",
-                  source: result ? `pubchem_cid_${result.cid}` : "no_smiles",
+                  source: `pubchem_cid_${result.cid}`,
                   stage,
                   category: drugInfo.category,
                 })
@@ -179,18 +186,13 @@ async function handlePost(req: Request) {
             })()
 
             // Run PDB and SMILES lookups concurrently
-            const [pdbResult, drugLigands] = await Promise.all([pdbPromise, smilesPromise])
-
-            // Keep only drugs with valid SMILES
-            const validLigands = drugLigands.filter((l) => l.smiles)
-
-            console.log(`[structures] ${protein}: ${validLigands.length} valid ligands (PDB: ${pdbResult.pdbId || "none"})`)
+            const [pdbResult, ligands] = await Promise.all([pdbPromise, smilesPromise])
 
             const target: DockingTarget = {
               protein,
               pdbId: pdbResult.pdbId,
               pdbContentB64: pdbResult.pdbContentB64,
-              ligands: validLigands,
+              ligands,
             }
 
             // Emit this target immediately
@@ -214,12 +216,14 @@ async function handlePost(req: Request) {
             }
           }
 
+          const drugsWithoutStructure = withoutStructure.flat()
           const saved = await saveRunStep(user.userId, run.runId, {
             step: "structures",
             output: {
               targets: withoutPdbText(targets),
               proteinsWithoutDrugs: links.proteinsWithoutDrugs,
               drugsWithoutProtein: links.drugsWithoutProtein,
+              drugsWithoutStructure,
             },
             warnings,
           })
@@ -234,6 +238,7 @@ async function handlePost(req: Request) {
             warnings,
             proteinsWithoutDrugs: links.proteinsWithoutDrugs,
             drugsWithoutProtein: links.drugsWithoutProtein,
+            drugsWithoutStructure,
           })
         } catch (err) {
           reportError("structures", err)

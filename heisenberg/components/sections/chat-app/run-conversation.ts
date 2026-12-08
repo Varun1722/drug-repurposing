@@ -1,7 +1,7 @@
 import type { Drug } from "@/lib/display-types";
 import type { RunStatus, RunSummary } from "@/lib/db-schema";
 import { MAX_DOCKING_ROUND } from "@/lib/rounds";
-import { runToView, type SavedRun } from "@/lib/run-view";
+import { describeDrugsWithoutStructure, runToView, type SavedRun } from "@/lib/run-view";
 import { readDockSettings } from "@/lib/dock-settings";
 import { readSummary } from "@/lib/saved-scores";
 import type { DockingResult } from "@/lib/types";
@@ -117,6 +117,8 @@ export function savedRunToMessages(saved: SavedRun): Message[] {
   if (view.status === "failed" && !document) notes.push("_This run failed before it produced a review._");
   else if (view.status === "running") notes.push(NOT_FINISHED);
   for (const f of view.failedSteps) notes.push(`_${STEP_LABEL[f.step] ?? f.step} failed: ${f.error}_`);
+  const withoutStructure = describeDrugsWithoutStructure(view.drugsWithoutStructure);
+  if (withoutStructure) notes.push(withoutStructure);
 
   const answer: AssistantMessage = {
     id: `${saved.run.id}-answer`,

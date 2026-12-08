@@ -63,19 +63,10 @@ type PropertyTable = { PropertyTable?: { Properties?: PubChemProps[] } }
 async function tryLookup(name: string): Promise<PubChemCompound | null> {
   const encoded = encodeURIComponent(name.trim())
   const url = `${PUBCHEM_BASE}/compound/name/${encoded}/property/${PROPERTIES}/JSON`
-  console.log(`[pubchem] tryLookup "${name}" → ${url}`)
   const data = await getJson<PropertyTable>(url, 15_000, NO_MATCH)
   const props = data?.PropertyTable?.Properties?.[0]
-  if (!props) {
-    console.log(`[pubchem] tryLookup "${name}" → not found`)
-    return null
-  }
-  const smiles = smilesOf(props)
-  if (!smiles) {
-    console.log(`[pubchem] tryLookup "${name}" → no SMILES in props`)
-    return null
-  }
-  console.log(`[pubchem] tryLookup "${name}" → CID ${props.CID}, SMILES ${smiles.slice(0, 40)}...`)
+  // A record without SMILES cannot be docked, so it counts as no match and the next spelling is tried.
+  if (!props || !smilesOf(props)) return null
   return toCompound(props)
 }
 

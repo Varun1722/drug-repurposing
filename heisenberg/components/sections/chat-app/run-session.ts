@@ -5,11 +5,11 @@ import type { Drug, Protein } from "@/lib/display-types";
 import { describeNotDocked } from "@/lib/protein-match";
 import type { FailureWarning } from "@/lib/retry";
 import { expansionDrugs, seedCids } from "@/lib/run-expansion";
-import { dockableDrugs, dockingResultToDisplay, mergeDuplicateDrugs, mergeTargets, reviewDrugToDisplay, reviewProteinsToDisplay } from "@/lib/run-view";
+import { describeDrugsWithoutStructure, dockableDrugs, dockingResultToDisplay, mergeDuplicateDrugs, mergeTargets, reviewDrugToDisplay, reviewProteinsToDisplay } from "@/lib/run-view";
 import { mayExpandAfter } from "@/lib/rounds";
 import { StreamError, readSSEStream } from "@/lib/sse";
 import { attachStages } from "@/lib/stage";
-import type { DockingResult, DockingTarget, ReasoningDecision, ReviewDrug } from "@/lib/types";
+import type { DockingResult, DockingTarget, DrugWithoutStructure, ReasoningDecision, ReviewDrug } from "@/lib/types";
 import { describeSaveFailure, describeWarnings, errorMessageFrom } from "@/lib/warnings";
 import { readDockSettings } from "@/lib/dock-settings";
 import type { AssistantMessage, Message } from "./conversation-store";
@@ -237,6 +237,7 @@ export class RunSession {
       if (!structRes.ok) throw new Error(await errorMessageFrom(structRes, `Structures API error: ${structRes.status}`));
       const collected: DockingTarget[] = [];
       let notDocked = { proteinsWithoutDrugs: [] as string[], drugsWithoutProtein: [] as string[] };
+      let withoutStructure: DrugWithoutStructure[] = [];
       try {
         await readSSEStream(
           structRes,
@@ -252,6 +253,7 @@ export class RunSession {
                 proteinsWithoutDrugs: (event.proteinsWithoutDrugs as string[]) ?? [],
                 drugsWithoutProtein: (event.drugsWithoutProtein as string[]) ?? [],
               };
+              withoutStructure = (event.drugsWithoutStructure as DrugWithoutStructure[]) ?? [];
             } else if (event.type === "warning") failedCalls.push(event.warning as FailureWarning);
           },
           "structure lookup",
@@ -276,10 +278,9 @@ export class RunSession {
         phase: "ready",
       });
       this.finishTurn(turn, this.reviewMd || "The literature review returned no text.");
-      const left = describeNotDocked(notDocked);
+      const left = [describeDrugsWithoutStructure(withoutStructure), describeNotDocked(notDocked)].filter(Boolean).join("\n\n");
       this.note(
         `I analysed ${plural(papers, "paper")} and found ${plural(this.proteinNames.length, "protein target")} with ${plural(dockable.length, "dockable candidate")}.` +
-          (excluded.length > 0 ? ` ${plural(excluded.length, "drug")} left out: no structure was found.` : "") +
           (left ? `\n\n${left}` : "") +
           (dockable.length > 0 ? "\n\nAll dockable drugs are selected. Deselect any you do not want, then run GNINA from the panel." : ""),
       );

@@ -114,6 +114,18 @@ describe("savedRunToMessages", () => {
     assert.match(answer.text, /Results report failed: model timed out/)
   })
 
+  it("names the drugs PubChem had no structure for, once each, and says nothing for runs saved before they were recorded", () => {
+    const missing = (drug: string, protein: string) => ({ protein, drug, reason: "no_structure" })
+    const steps = saved().steps.map((s) =>
+      s.step === "structures" ? { ...s, output: { ...(s.output as object), drugsWithoutStructure: [missing("Belimumab", "BTK"), missing("Belimumab", "JAK1"), missing("Anifrolumab", "BTK")] } } : s
+    )
+    const answer = savedRunToMessages(saved({ steps }))[1]
+    assert.ok(answer.role === "assistant")
+    assert.match(answer.text, /2 drugs left out: no structure in PubChem: Belimumab, Anifrolumab\./)
+    const old = savedRunToMessages(saved())[1]
+    assert.ok(old.role === "assistant" && !/left out/.test(old.text))
+  })
+
   it("says a run that never finished did not finish, and a failed one with nothing says it failed", () => {
     const running = savedRunToMessages(saved({}, "running"))[1]
     assert.ok(running.role === "assistant")
