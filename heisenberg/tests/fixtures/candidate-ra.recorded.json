@@ -4,8 +4,10 @@
     "source_file": "services/stage1/data/examples/rheumatoid-arthritis.served.json (git-ignored)",
     "source_file_sha256": "239c2a9fa6c99d1270a68222a28768fb5305b192984d7423be2a4aab99a662fd",
     "recorded_by": "services/stage1 serve.py, submitted and polled through heisenberg/lib/candidate-service.ts during slice 003c's live check",
-    "trimmed": "candidates, known_controls and excluded each cut to one row (Teriflunomide, Azathioprine, Chlophedianol); every other field is exactly as recorded",
-    "licence": "MATRIX scores and labels: everycure/matrix-scores revision d6b121bf38112cf28e7c813d0a062651757c52a1 (Hugging Face); the dataset card says research use only and states no licence (checked 2026-12-09). TxGNN scores: frozen table txgnn-dev-scores-ebfafbbee312, checkpoint txgnn-40be1a9c43f3, whose licence is not stated (services/stage1/config/txgnn_checkpoint.json). Reproduced as a three-row research test fixture with attribution; remove on the owner's request.",
+    "trimmed": "candidates, known_controls and excluded each cut to one row (Teriflunomide, Azathioprine, Chlophedianol); every other field is exactly as recorded. A manifest saved from this fixture hashes the three-row cut (its result_sha256 is not the job's); the job's own result is source_result_sha256 below.",
+    "source_result_sha256": "dcb69d02383e1da0ffa034a743102a3ea28988086fe695eb9525c1f3eba91b8f",
+    "source_result_bytes": 161187,
+    "licence": "MATRIX scores and labels: everycure/matrix-scores revision d6b121bf38112cf28e7c813d0a062651757c52a1 (Hugging Face); the dataset card says research use only and states no licence (checked 2026-12-09). TxGNN scores: frozen table txgnn-dev-scores-ebfafbbee312, checkpoint txgnn-40be1a9c43f3, whose licence is not stated (services/stage1/config/txgnn_checkpoint.json). Drug and disease names, prevalence and deletion reasons: Every Cure drug-list revision 25640b38181d9953566f21aa7d363b13ab4640be and disease-list revision c302a048c4018c94c855635a14849ca4a848e95f (Hugging Face), CC BY 4.0. Reproduced as a three-row research test fixture with attribution; remove on the owner's request.",
     "science_note": "Teriflunomide is the active metabolite of leflunomide, which is approved for rheumatoid arthritis. The recorded table does not mark it as known because known-use flags match exact drug ids. Stored as recorded; slice 007b traces this."
   },
   "request": {

@@ -50,6 +50,13 @@
       "when": 1796645967129,
       "tag": "0006_run_token_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796772167721,
+      "tag": "0007_candidate_records",
+      "breakpoints": true
     }
   ]
 }
