@@ -2,38 +2,46 @@
 slice: 016-perturbation-evidence
 status: pending
 created: 2026-12-01
-updated: 2026-12-02
+updated: 2026-12-09
 ---
 
 # 016. Add a narrow public perturbation evidence source
 
 ## Purpose
 
-An optional extension. Run only if a suitable dataset passes a feasibility check.
+Optional after Gate C. No adapter until a public, appropriately licensed dataset can address a named decision in matched cellular context with stress and cytotoxicity controls.
 
 ## Planned pull requests
 
-Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
+Scoped outlines, not approved contracts; [delivery order](../project.md#delivery-order) is unchanged. Agree numerical limits and independently test the failure cases before science sign-off.
 
 ### 016a
 
 **Check perturbation data feasibility if needed.** Requires 014d.
 
-After gate C, specify the decision a cellular observation could change and inspect a narrow public dataset for matching cell, dose, duration and controls.
+Inspect feasibility only: specify the decision that could change; match compound/form, cell identity, dose and duration; verify vehicle, stress and cytotoxicity controls and applicable artifact terms.
 
-**Review and test.** Inspect one context match and one mismatch. Record a go or defer decision with terms and coverage before adapter work.
+- Lane: science/security
+- Limits and budgets / explicit options: one pinned public dataset, bounded sample and inspection time; predeclare acceptable contexts, units and controls.
+- Invariants / placement: Python offline inspection; an independent reviewer traces matched rows and control IDs to the source. No production ingestion.
+- Failure cases / dropped data: demo a dose/time mismatch and absent viability control; report counts and reasons, not negative observations.
+- Formal check: none; record go/defer with terms, coverage and suitability for a held-out comparison. Defer blocks 016b.
 
 ### 016b
 
 **Test incremental perturbation evidence.** Requires 016a.
 
-For a feasible dataset, add one adapter and run a prespecified matched-context comparison with and without its evidence.
+Only on a feasibility go, add one adapter and compare decisions with and without perturbation evidence on identical held-out cases and budgets. An observed cellular response is not proof of human benefit.
 
-**Review and test.** Show held-out changes in decisions and errors alongside stress controls and missingness. Keep the extension only if the comparison justifies it.
+- Lane: science/security
+- Limits and budgets / explicit options: freeze cases, matching tolerances, stress/cytotoxicity thresholds, reviewer slots, spend and acceptable incremental gain/error before review.
+- Invariants / placement: Python normalizes data; TS renders matched observation and controls. Check form, context, units, source and control status at emission and dossier readback.
+- Failure cases / dropped data: demo a cytotoxic or stress-associated signal and unmatched context; flag confounding and retain missing/excluded counts and reasons, never present them as therapeutic reversal.
+- Formal check: none; independently compare held-out decision changes, errors, coverage and costs. Retain only on prespecified benefit; otherwise leave the extension off.
 
 ## Design reference
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S7).
+[Canonical v3 plan §§6, 8–9](../../../house-md-v3-plan.md).
 
 ## Implementation Notes
 

@@ -13,7 +13,7 @@ Separate a model's explanation from a therapeutic mechanism, and make contradict
 
 ## Planned pull requests
 
-Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
+Pending outlines, not approved contracts. Use the [delivery table](../project.md#delivery-order) for cross-file order.
 
 ### 011a
 
@@ -23,6 +23,11 @@ Join ChEMBL mechanism records to Open Targets disease evidence with target, spec
 
 **Review and test.** Display a supported path and a contradiction fixture. Missing direction yields unresolved, with the source visible.
 
+- Lane: science/security
+- Limits and options: pin both releases and mapping policy; estimate join size from candidate and target caps, and bound edges per path.
+- Invariants and placement: TS validates exact target, action and disease context before writing linked evidence and when rendering direction. A model resemblance cannot supply a missing action.
+- Dropped data and gate: retain unsupported mappings and unknown tissue with reasons; independently trace opposite-direction and unresolved examples to source fields. Formal check: none.
+
 ### 011b
 
 **Distinguish explanation from mechanism.** Requires 011a.
@@ -31,9 +36,14 @@ Display available TxGNN resemblance paths using the corrected neighbour selectio
 
 **Review and test.** Count recovered and missed curated paths with a denominator. A shared side-effect path remains a model explanation, and candidates lacking a path remain visible.
 
+- Lane: science/security
+- Limits and options: pin graph, checkpoint, neighbour rule and curated subset; bound path depth and neighbours to estimate worst-case edges per candidate.
+- Invariants and placement: Python reads frozen explanations; TS checks path types and lineage against the returned evidence references. Overlapping graph sources are not confirmations.
+- Dropped data and gate: count unavailable paths, restricted records and misses separately; independently inspect recovered and missed paths without treating recovery as efficacy. Formal check: none.
+
 ## Design reference
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan section 4.4).
+[House MD v3 §§6–8](../../../house-md-v3-plan.md#6-what-the-researcher-sees).
 
 ## Implementation Notes
 

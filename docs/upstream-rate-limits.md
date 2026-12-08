@@ -68,8 +68,8 @@ users") with fair queueing per user. Do this together with the durable-run item,
 | 1 | Shared lookup cache in Postgres (migration `0002`), each answer stored as it arrives, expired rows purged | done 2026-11-30 |
 | 1 | Batch ChEMBL stage lookups (50 per call) | done 2026-11-30 |
 | 1 | Pace one request's PubChem lookups: 3 at a time, at least 750 ms each, so at most 4 lookups/s (a lookup of an unknown name tries up to 4 spellings 250 ms apart, so requests can briefly run higher) | done 2026-11-30 |
-| 2 | Shared limiter per service | not started (Option A preferred) |
-| 3 | Background structures job | not started (with the workflow engine) |
+| 2 | Shared limiter per service | planned: Inngest `throttle` and `concurrency` per service, with slice 008 (replaces Options A and B) |
+| 3 | Background structures job | planned: an Inngest step, with slice 008 |
 
 Where it lives: `lib/lookups.ts` (resolvers), `lib/lookup-cache.ts` (cache), `lib/chembl.ts` `lookupStages` (batch),
 `app/api/structures/route.ts` and `app/api/expand/route.ts` (callers). Tests: `tests/lookups.test.ts`,

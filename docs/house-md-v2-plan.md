@@ -1,5 +1,7 @@
 # House MD evidence driven repurposing plan revision 2
 
+> Superseded by the [canonical House MD v3 plan](house-md-v3-plan.md). This revision is retained for historical rationale, not current scope or delivery status.
+
 30 November 2026 · Proposed implementation plan · Public datasets only
 
 ## 1. Outcome and scope
@@ -10,7 +12,7 @@ The recommended next milestone is **one dependable disease-first path from norma
 
 **Confirmed constraint:** public datasets only for the next few months. No wet-lab or CRO access is assumed. Public retrospective validation can establish benchmark performance and evidence quality; it cannot experimentally validate our new hypotheses. Preserve an experiment handoff format for future collaborators, without making external experiments a prerequisite for completing this phase.
 
-This is **revision 2 of the overall plan**, not a declaration that the old target-first product milestone called “v2” is complete or now first priority. Read alongside [problem statement](problem-statement.md), [Stage 1 specification](stage1-spec.md), [roadmap](roadmap.md), and [source-by-source review](house-md-v2-source-review.md).
+This is **revision 2 of the overall plan**, not a declaration that the old target-first product milestone called “v2” is complete or now first priority. Read alongside [roadmap](roadmap.md), and [source-by-source review](house-md-v2-source-review.md).
 
 ### Decisions this revision proposes
 
@@ -56,7 +58,7 @@ Code baseline inspected: `e0f087831ecc9bde515f783768f38757cf2a7ab9`. Existing un
 
 ### Resolve conflicting older instructions before implementation
 
-- The README and roadmap choose **TypeScript orchestration**, while older problem-statement tables still propose Python orchestration. Retain the newer architectural decision.
+- The README and roadmap choose **TypeScript orchestration**, while older planning tables proposed Python orchestration. Retain the newer architectural decision.
 - Stage 1 records CPU smoke-test success but retains an older “CPU is unproven” risk. Preserve measured results and remove stale wording when updating that specification.
 - The TxGNN smoke script defaults to `complex_disease`, seed 42; the spec describes an example `full_graph` checkpoint and uncertain seed. A validated manifest must settle the configuration; a filename or plausible rankings are insufficient.
 - Replace the Stage 1 assertion that post-cutoff trial start dates guarantee unseen trials. Registration, earlier phases and publications can predate the start date.
@@ -88,17 +90,19 @@ All stages write to a shared evidence store and immutable artifact storage. Eval
 
 Resolve diseases to MONDO with original text, matched synonym, mapping method and ambiguity. Preserve model-specific merged nodes and all member diseases. Never silently choose the first close match. Ask the user when a choice changes the scientific question; a disease unavailable in a model is a coverage result, not a reason to substitute another disease.
 
+A public research profile can enter without a diagnosis. Compare its observed findings with pinned disease annotations; show the matching, conflicting and unassessed findings for each analogue. Researcher-confirmed identity joins the name path. Otherwise retain the profile ID and the named donor for each borrowed hypothesis; no donor model score belongs to the profile. See the [profile-to-analogue walkthrough](rolling-wave/heisenberg/slices/007-evidence-records.md#007c).
+
 Resolve drugs using stable source IDs, parent structure and form-specific identifiers. Preserve stereochemistry, salt, prodrug, active metabolite, combination product and formulation relationships. Parent-level deduplication must not erase differences relevant to exposure or activity. Non-small-molecule candidates need their own identity and analysis paths.
 
 Target input includes UniProt/sequence identity, organism, isoform/mutation, chain and relevant tissue. Store whether the hypothesis concerns direct binding, pathway modulation, symptomatic action or phenotypic rescue. These are different questions even when they involve the same drug–disease pair.
 
 ### 4.2 Candidate generation
 
-Finish `generate_candidates` from the Stage 1 spec. Preserve MATRIX raw/transformed variants, TxGNN outputs, model versions, native ranks, coverage and known-pair flags. Restrict the default product view to the declared compound universe. Retain research compounds and known treatments as explicit optional groups, with known treatments useful as controls.
+Finish `generate_candidates`. Preserve MATRIX raw/transformed variants, TxGNN outputs, model versions, native ranks, coverage and known-pair flags. Restrict the default product view to the declared compound universe. Retain research compounds and known treatments as explicit optional groups, with known treatments useful as controls.
 
 Compare models on both their common eligible universe and their full native coverage. Report how many candidates disappear through mapping, unavailable scores or eligibility filtering. Missing predictions are not zero scores or negative evidence.
 
-Start with inspectable individual rankings. Benchmark reciprocal-rank fusion as an optional heuristic; choose no ensemble by default until it earns its place. Shared graph sources count as correlated support. Avoid averaging raw scores or rewarding the number of sources without investigating duplicated evidence.
+Keep each source's rank as the reason a drug was retrieved. Do not compute a weighted retrieval score or fuse ranks for the shortlist. Records with shared graph or study origins are not independent support.
 
 ### 4.3 Evidence and counter-evidence retrieval
 
@@ -144,6 +148,8 @@ Prefer a transparent decision table over a single composite confidence number. S
 
 The dossier includes: exact hypothesis and entities; source-specific scores; supporting and conflicting records; assumptions; exclusions; coverage and failures; structural controls if run; next evidence needed; and a run manifest. Every claim is labeled observed, curated, predicted, inferred or unverified. A citation link passing validation is necessary but does not prove that the passage supports the claim.
 
+Lead with “drug, subtype, proposed effect, endpoint”: distinguish symptom relief, disease modification and unknown. Show the strongest applicable finding for and against that same claim, or the search state if none was found. Prefer direct, independently sourced evidence in the relevant population and endpoint over indirect analogies; retain conflicting studies side by side. Show the decisive unknown separately. End with investigate, defer or set aside and the observation that would change that decision; a model rank cannot override a documented contradiction.
+
 Generate canonical results tables and methods from structured records. Use the LLM for bounded explanation with evidence IDs, then check claim support. Reports and scientific-paper exports share the same facts. Avoid automatic claims of novelty, patentability, freedom to operate, clinical benefit or experimental validation.
 
 ## 5. Data contracts and durable execution
@@ -166,7 +172,7 @@ Store raw data and normalized data separately. Source evidence can be updated or
 
 ### 5.2 Execution model
 
-Use a durable TypeScript workflow with persisted stages and Python job APIs. Keep DuckDB/Parquet for analytical model data; choose transactional storage for run state and artifact metadata. Avoid introducing a graph database until real query patterns justify it.
+Use a durable TypeScript workflow with persisted stages and Python job APIs. Keep DuckDB/Parquet for bulk model and reference data; use the app's Postgres store for run-specific claims, evidence links and decisions. Render the selected dossier's typed, directed edges from those records. A graph database is not required to draw them; consider a rebuildable graph index only if measured, open-ended traversal queries justify another service.
 
 Stage states include `pending`, `running`, `succeeded`, `failed`, `cancelled`, `blocked` and `skipped`. Separately track `artifact_validated` and `scientific_review_status`. A supervisor cannot mark scientific acceptance merely because a tool returned without error.
 
@@ -292,7 +298,7 @@ Resolve during the relevant slice: development disease and independent benchmark
 
 The first milestone is done when a researcher can reproduce the shortlist, trace its claims, inspect evidence against it, identify missing evidence, compare it with a simple baseline, and resume its computation after interruption. No clinical or efficacy claim follows solely from that milestone.
 
-### Ambition Standards review
+### Research-quality review
 
 | Standard | How this plan satisfies it |
 |---|---|

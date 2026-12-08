@@ -2,7 +2,7 @@
 
 Open work for the repo, and the decisions already made. Repo layout is in the [root README](../README.md). Items marked ~~struck through~~ are done and kept for the reasoning.
 
-The proposed [House MD plan revision 2](house-md-v2-plan.md) reconciles the sketch, current implementation and six external sources into a public-data-only delivery plan. Its [source review](house-md-v2-source-review.md) records what to adopt and the evidence limits. It preserves disease-first priority and the TypeScript/Python boundary; it does not mark the older target-first v2 milestone complete. The [PR delivery table](rolling-wave/heisenberg/project.md#delivery-order) is the implementation order. After completed 001, start with 002a (read a saved docking score), then 003a (inspect a local MATRIX candidate table). Gate A evaluates candidate selection, gate B evaluates all of disease-first v1, and gate C evaluates target-first v2 before either optional extension.
+The [canonical House MD v3 plan](house-md-v3-plan.md) defines product scope, scientific policy and release gates. This roadmap covers platform work; the [PR delivery table](rolling-wave/heisenberg/project.md#delivery-order) tracks implementation order. Gate A evaluated candidate retrieval; Gate B evaluates the disease-first dossier and Gate C the controlled target-first path. The [source review](house-md-v2-source-review.md) retains the research behind revision 2.
 
 ## 1. ~~Decide the primary pipeline implementation~~ — decided
 **TypeScript orchestrates; Python provides model and chemistry services.**
@@ -18,7 +18,7 @@ The TS pipeline dropped these. Each one is a work item, with the removed file as
 - [x] ~~**Compound classifier**~~ — done (audit issue 3): the stage now comes from ChEMBL (`heisenberg/lib/chembl.ts`, `lib/stage.ts`) instead of parsing the LLM's FDA-status text; the Python `classify_compound` was not ported (it needs the literal "fda", matches any disease word over 3 letters, and still counts "Not FDA-approved" as approved).
 - [ ] **PubMed XML parsing**: `review.py` uses a real XML parser (`defusedxml`); `app/api/review/route.ts` parses with regexes. Replace with a maintained TS XML library (check its entity/security behaviour first) and test against a recorded PubMed response.
 - [ ] **Paper sections**: the legacy paper has 6 sections, the app 4. Decide whether to port `therapeutic_landscape` and `conclusion` (prompts are at `f60f892:legacy/python-pipeline/prompts/paper/`).
-- [ ] **Durable run state and workflow** (replaces `--resume`, the state file and the browser-driven control loop in `app/page.tsx`): persisted run state plus a durable workflow engine, with an approval policy (`ask` | `auto`) so a run can be unattended. The engine is not chosen yet (candidates: Vercel Workflow SDK, Inngest, DBOS). The storage half is specified in section 8.2 (Neon Postgres, `runs` + `run_steps`); the engine and the control loop are still open.
+- [ ] **Durable run state and workflow** (replaces `--resume`, the state file and the browser-driven control loop in `app/page.tsx`): persisted run state plus a durable workflow engine, with an approval policy (`ask` | `auto`) so a run can be unattended. **Engine decided 2026-12-08: Inngest on Inngest Cloud's Free plan** (local Dev Server for development); slice 008a confirms it with a recovery test. Reasons and limits: `docs/rolling-wave/heisenberg/slices/008-durable-workflow.md`, Decisions. The storage half is specified in section 8.2 (Neon Postgres, `runs` + `run_steps`); the control loop is still open.
 - [ ] **Unattended runs**: a thin client over "start run / read status / export artifacts" once the workflow exists. Until then there is no unattended path: the old CLI was removed.
 - [ ] **Run record**: persist `promptVersions` per run (the legacy state file did). Specified as `runs.prompt_versions` in section 8.2.
 - [x] ~~Remove the synchronous `dock` endpoint from `services/docking/gnina_worker.py`~~ — removed from the code; **a Modal redeploy is still needed** to stop serving it.
@@ -124,6 +124,70 @@ Goal: see every LLM call of a run (prompt, reply, `finish_reason`, tokens, cost,
 
 ### 8.5 AI gateway: decided not now
 All LLM calls go to one provider through one function, `lib/retry.ts` already retries, and 8.4 gives per-call logs, cost and latency, so a gateway adds nothing yet. Revisit if a second LLM provider is added, repeated identical calls become worth caching (for example re-running one disease while developing), or a provider-side rate limit is needed. If revisited: Cloudflare AI Gateway (core features free, your own provider key, no markup), by changing `OPENAI_API_URL` in `lib/openai.ts`, with the gateway's authentication turned on. Its log limits depend on when the first gateway was created: on or after 2026-09-24, Workers Logs rules apply (200,000 events a day kept 3 days; from 2026-12-01, 0.5 GB a day kept 7 days); before that date, 100,000 logs in total. Either way it is not a run history.
+
+## 9. Follow-ups from the TigerStyle review (2026-12-05 to 2026-12-08)
+The style rules are in `.claude/skills/tigerstyle/SKILL.md`. Nothing below is built yet unless marked done. Take these up with slice 008 (durable workflow) or before the first deployment of a Python service, whichever comes first.
+
+### 9.1 Protect the Python services: they are outside Clerk
+Clerk checks the person calling a Next.js route. The call from our server to a Python service is a second hop that nothing checks:
+`browser --(Clerk)--> Next.js route --(plain HTTP, unchecked)--> Python service`. Anyone who has a Python service's URL can skip Next.js and call it directly.
+- **Docking on Modal is open today.** `services/docking/README.md`: "unauthenticated by design, anyone with the URL can submit/poll jobs". The only backstops are `MAX_TARGETS_PER_JOB` (10), `MAX_LIGANDS_PER_JOB` (50) and the 1-hour job timeout. The URL is used only server-side (`GNINA_JOB_API_URL`), but a leaked URL (logs, screenshots, a shared `.env`) lets anyone spend our Modal compute.
+- **Stage 1 is safe only because it listens on `127.0.0.1`.** It must be protected before it is deployed anywhere reachable.
+- [ ] **Fix: Modal proxy tokens, not Clerk.** Add `requires_proxy_auth=True` to `@modal.asgi_app` on every Python service. Modal then rejects a request without the `Modal-Key` / `Modal-Secret` headers before a container starts (no cost, no auth code in the worker). The TypeScript clients (`lib/dock-jobs.ts`, `lib/candidate-service.ts`) send the headers from server-only env vars. Clerk is for people; a server calling a server uses a service credential.
+- [ ] **By hand:** create a proxy token in Modal settings, add the two env vars locally and in Vercel, then redeploy the worker.
+- [ ] **Check first:** whether a proxy token can be scoped to one app or works for every endpoint in the workspace.
+- The ownership check ("is this the caller's run?") stays in TypeScript, before it calls Python. Python trusts the caller because only our server holds the token.
+
+### 9.2 One job contract for every Python service
+Docking (`gnina_worker.py`) and Stage 1 (`serve.py`) already use submit/poll. Make it the one contract and add what it lacks:
+- `POST /submit` returns a job id. `GET /status/{id}` returns `queued | running | done | failed | unknown` with the result or the error, never a partial result that looks complete.
+- [ ] **Auth headers** (9.1) on every call.
+- [ ] **Idempotency key** on `/submit`, for example `run_id + step + round`. When a submit is retried after Python accepted it but the answer was lost, Python returns the existing job instead of starting a second one. Docking costs money per job. This is the test slice 008a already asks for ("reconcile by idempotency key and show exactly one job").
+- [ ] **A total deadline on polling.** `lib/dock-polling.ts` stops after 15 failed polls, but a job that keeps answering `running` is polled forever. If `run_docking_job` is killed at its 1-hour timeout, nothing marks the job done. Stop at the job timeout plus a margin and mark the job failed. `lib/candidate-service.ts` already has a deadline (120 s).
+- [ ] **"Unknown" must not mean "lost".** Stage 1's `serve.py` keeps only the last 50 finished jobs (`MAX_KEPT`), so a poller that comes back late gets `404 unknown` for a job that finished. Job ids are random (`uuid4`), so resubmitting runs the job twice. Keep a result until the caller has it, or make a keyed resubmit return the stored result. Slice 008a's model covers this.
+- [ ] **Large files by reference.** PDB files travel base64 inside JSON today (`pdbContentB64`). Once Inngest runs the steps, a step result is capped at 4 MiB, so structures and poses go to object storage (Modal Volume, S3 or R2) and are passed by id.
+- [ ] **Generated types** from each service's OpenAPI schema (already listed in section 2), and **a contract test on both sides**: a recorded Python response saved as a fixture file that TypeScript's tests read too.
+
+### 9.3 Where the data lives once Inngest runs the pipeline
+| Data | Home | Why |
+|---|---|---|
+| The run's progress: current step, earlier step results, retries, sleeps | Inngest | Working memory only: 4 MiB per step result, 32 MiB per run, 30-day maximum run on the free plan |
+| Results we keep: candidate table, docking results, review, report | Neon Postgres, written by the TypeScript step once the Python job is done | Already the pattern for review, structures and docking. The candidate table becomes one more `run_steps.output` (about 160 KB at top 100) |
+| A Python job's own bookkeeping: queued or running, partial progress | The Python service, briefly | Stage 1 keeps it in memory: jobs take about 2 s and give the same table for the same input, so a restart means one resubmit. Docking keeps it in a Modal Dict, outside any one container |
+| Pinned model data (Stage 1, about 11 GB) | A read-only Modal Volume mounted into the Stage 1 container | Analytical data (MATRIX alone is about 5 GB in DuckDB) is the wrong shape and price for Postgres; matches the House MD plan |
+| Large outputs (pose files, later trajectories) | Object storage; Postgres keeps the path and hash | |
+
+- **One writer per table: TypeScript.** The schema lives in Drizzle migrations. Python returns results and never writes to Postgres, or the schema would live in two languages and drift.
+- **Decided: no Kafka or other message broker.** Inngest is the durable queue: it holds the job id of each step, retries, and resumes polling after a crash. The Python side has a bounded queue (Stage 1 `MAX_QUEUED` = 50; a full queue answers 503, which the step retries later), explicit job states and, with 9.2, an idempotency key. Data is complete because results are written to Postgres only after a job reports `done`. Kafka is a distributed log for thousands of events a second with many consumers; we run tens of jobs an hour. Revisit only for long GPU jobs at real concurrency, and even then use Modal's own queueing (`spawn`, `max_containers`) first.
+- [ ] **Stage 1 deployment** (with slice 008): Modal with the data Volume, proxy auth (9.1), and the error-message mapping noted in `docs/rolling-wave/heisenberg/project.md` (an error can carry a local path).
+
+### 9.4 The TypeScript / Python boundary, sharpened
+Section 1 stands. The rule for grey areas: **Python when code interprets science** (a molecule, a structure, a model, a statistic: RDKit, gemmi, PyTorch/DGL, DuckDB+pandas, scipy, OpenMM, GNINA). **TypeScript carries molecules and structures but never looks inside them.** Everything else is TypeScript: UI, auth, run state and step order, LLM calls and prompts, plain HTTP/JSON lookups, cache, rate limits, database, observability.
+- Moves already planned: SMILES canonicalisation and CIF→PDB to a Python prepare endpoint (section 2); the pipeline controller from the browser (`run-session.ts`) to a server-side workflow (slice 008).
+- Stays TypeScript: PubMed XML (with a real XML parser, section 2), PDB choice by RCSB metadata (`pickBestStructure`, until it needs the structure itself), reading GNINA scores for display.
+- New research methods, including a Python agent from a paper's repo, are Python services speaking the 9.2 contract and called as one workflow step. The workflow stays TypeScript.
+- **Future capability: protein-binder design.** Design a protein sequence to bind a target, rather than docking a supplied small molecule. Give it a separate Python service and TypeScript workflow step under the section 9.2 job contract, not a mode of the GNINA docking worker.
+- No rule is written in both languages: eligibility, known pairs and ID mapping live in Python, and TypeScript shows the flags.
+
+### 9.5 Remaining TigerStyle work
+- [ ] **Before deploying:** apply migration `0006_run_token_budget` (`pnpm db:migrate`). The token budget reads `runs.tokens` before every LLM call; without the column every LLM call is refused with 503.
+- [ ] `noUncheckedIndexedAccess` in `tsconfig.json`: 423 errors today, its own migration.
+- [ ] Enable the oxlint rules turned off for rollout, one per commit (list and counts in `heisenberg/oxlint.config.ts`). Start with `no-floating-promises` (620): an unawaited promise is an unhandled error.
+- [ ] Type-assertion rollout (TigerStyle §8): enable `typescript/no-unsafe-type-assertion` (179 findings) and `typescript/no-non-null-assertion` (55), each its own chore commit. Fix each finding with a zod parse, `satisfies` or a non-empty type, not by rewording the cast. Then set `considerDefaultExhaustiveForUnions: false` on `typescript/switch-exhaustiveness-check` (the Cloudflare preset sets it to `true`), so a `default:` arm stops hiding a new union variant.
+- [ ] Shrink the listed `max-lines-per-function` and Ruff size exceptions as those files change (the routes go away with slice 008).
+- [ ] Cap pagination in `trials_fetch.fetch_trials`: `while True` follows `nextPageToken` with no page limit.
+- [ ] Explicit DuckDB `memory_limit` and `threads` at the remaining connect sites (`MatrixStore`, `cohort.py` is frozen so only on its next unfrozen change, `trace_cohort.py`), and tie-breaker columns on every `ORDER BY` that feeds a rank.
+- [ ] Container limits: Modal `max_containers` on the docking functions; `--memory` and `--cpus` on the TxGNN container (measured peak 7.9 GB).
+- [ ] Pin the LLM model to a dated snapshot where the provider offers one.
+- [ ] Token budget: parallel calls in one run can each overshoot by one call (marked `shortcut:` in `lib/runs.ts`); reserve tokens up front if that ever matters.
+- [ ] Skipped drugs: tell "not in PubChem" from "no SMILES" (one reason, `no_structure`, today; needs a change to the shared lookup cache).
+- [ ] Check the remaining `Promise.all` fan-outs in `lib` and `app` for a cap on their input size.
+- [ ] CI for the Python services: only `heisenberg/` runs in CI (`web-tests.yml`). Add a workflow for `services/stage1` (`uv run ruff check`, `uv run pytest`; the tests that need the 11 GB data already skip without it) and `services/docking` (its README's `pytest` command).
+
+### 9.6 Formal checks (tigerstyle §14)
+Slice-owned: 008a (the job protocol, including Stage 1 forgetting finished jobs), 008c (no paid step after cancel; the token budget's worst-case overshoot), 007a (older saved runs still open), 013b (benchmark metrics before gate B).
+- [ ] **Account deletion against requests in flight** (security lane). Property: once `user.deleted` is processed (`app/api/webhooks/clerk/route.ts` → `deleteRunsOf`), no run of that user exists. Suspected trace: a request already past sign-in calls `createRun` after `deleteRunsOf`, so the deleted user's data survives. First check whether Clerk ends in-flight requests; then a small model or a fast-check timing test; then the fix.
+- [ ] Property tests when these files next change: candidate merge and ID mapping (no drug dropped or duplicated; a known-positive flag on any member of a merged PrimeKG node reaches the node); cohort exclusion (an excluded pair never becomes eligible, in any rule order); text boundaries (CSV formula escaping and the PubMed parser: any string round-trips, no cell starts with `=`, `+`, `-` or `@`).
 
 ## Completed: Replaced Perplexity with OpenAI + Exa
 Swapped every LLM/search call site in both stacks — Perplexity (LLM + built-in web search) → **OpenAI** (`gpt-5.6-terra` by default, via `lib/openai.ts` / the `query_openai` helper in each Python script) for writing/extraction/reasoning, and **Exa** (`lib/exa.ts` / `web_search_exa`) for the calls that actually need live web grounding (Perplexity's browsing had no OpenAI equivalent):

@@ -9,13 +9,13 @@ A drug repurposing agent. Given a disease, it finds existing FDA-approved or pre
 | [`heisenberg/`](heisenberg/) | The web app and the pipeline orchestrator (Next.js, TypeScript). Literature search, protein and drug extraction, structure retrieval, the reasoning loop, docking submission, report and paper. |
 | [`services/docking/`](services/docking/) | GNINA molecular docking on Modal (Python). Async submit/poll HTTP API used by the web app. |
 | [`services/stage1/`](services/stage1/) | Stage 1, candidate generation (Python): MATRIX score store, disease lookup, PrimeKG crosswalk, and the TxGNN scorer container. Large data lives in `services/stage1/data/` and is gitignored. |
-| [`docs/`](docs/) | Problem statement, Stage 1 spec, model survey, BIOS research, the [roadmap](docs/roadmap.md), and the slice plan in [`docs/rolling-wave/heisenberg/`](docs/rolling-wave/heisenberg/project.md). |
+| [`docs/`](docs/) | The [roadmap](docs/roadmap.md), and the slice plan in [`docs/rolling-wave/heisenberg/`](docs/rolling-wave/heisenberg/project.md). |
 
 ## Architecture
 
 - **TypeScript orchestrates.** The Next.js app owns the whole pipeline (`heisenberg/app/api/*`, `heisenberg/lib/*`). Every LLM prompt is a file in `heisenberg/prompts/`. All outbound calls go through `heisenberg/lib/retry.ts` (retries, backoff, one failure type).
 - **Python provides model and chemistry services**, as separate containers behind HTTP with an async submit/poll contract. Today that is `services/docking/`. Planned: RDKit/gemmi preparation, and the Stage 1 models (MATRIX, TxGNN).
-- **Docs** explain the direction: start with [`docs/problem-statement.md`](docs/problem-statement.md), then [`docs/stage1-spec.md`](docs/stage1-spec.md).
+- **Docs:** start with the [canonical House MD v3 plan](docs/house-md-v3-plan.md) for the problem, architecture and release gates.
 
 ## Quickstart
 
