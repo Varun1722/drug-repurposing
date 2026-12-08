@@ -117,16 +117,42 @@ Show a comparison card per analogue: source disease and subtype, most informativ
 
 ## Implementation Notes
 
-- None yet.
+- **007a (branch `feat/007a-save-reproducible-candidate`, from `feat/new-agent` at `3ea9ca4`; commits `f08dc8b` contract and fixture, `0c8f570` code and tests).** TypeScript only; no route, UI, Python or frozen file changed. Opus built, tested and reviewed it (the user's override of the science lane's Fable row); the implementer and the test author worked in parallel and the tests were written without reading the code.
+  - `lib/candidate-records.ts`: strict zod schemas mirror `lib/candidate-types.ts` through `satisfies`, so they fail the type check if they drift apart. Beyond the schema, a save refuses a result that disagrees with its request (query, variant, `matrix_only` without TxGNN `not_run`, more candidates than `top_k`), an inconsistent PrimeKG node, and a pick that is missing or appears twice. The save is one CTE statement; the read is one `LEFT JOIN` statement, which tells "not yours" (`null`) from "none" (`[]`).
+  - Choices the contract left open: empty pins are refused; `__proto__` keys in records are refused (zod drops them silently); a repeat save's no-op `DO UPDATE` keeps the stored values; a stored v1 record that fails its schema is an `AssertionError` (our own data), and only an unknown version is `unsupported_version`; error paths print non-identifier keys as `[…]`, so record keys stay out of logs; `top_k` 0 is valid; the read lower-cases the run id.
+  - Not added: a database `CHECK` on `candidate_hypotheses.list` (the contract says `text`; the read asserts it).
 
 ## Test Notes
 
-- None yet.
+- **007a:** 54 example tests (`tests/candidate-records.test.ts`), 4 property tests (`tests/candidate-records.property.test.ts`, fast-check 4.11.0) and the neon-http stand-in (`tests/_neon-http.ts`: drizzle's neon-http session over PGlite, whose `transaction()` throws and which counts client calls; a save and a read are 1 call each).
+  - Every contract failure case is a test, through PGlite and, for reopen, rollback and repeats, through the stand-in. P1 (100 runs) and P2 (50 runs) each fail on their broken variant, and the tests check that they fail for the right reason.
+  - P2 found a real bug before review: a `__proto__` key in `known_flags` saved without error and reopened without it (seed 1090614975). It is now refused.
+  - Gates at `0c8f570`: `pnpm lint` 0, `next typegen` + `tsc` 0, `pnpm test` 718/718, the property file 4/4 in about 6 s.
+  - Demo (user sign-off 2026-12-09), on a throwaway database: a run saved at 0006 read the same after 0007 and had `[]`; the three fixture rows saved under one manifest; an orphan candidate was refused (23503); a new PGlite on the same files, with `fetch` throwing, reopened all three with the same ids, ranks and nulls (Teriflunomide MATRIX rank 6 and TxGNN 2862; Azathioprine `matrix: null`, `trained_label`; Chlophedianol `txgnn: null`, `no_score`).
+- **Not covered (007a):** two identical saves at once on a multi-connection Postgres; Neon's HTTP encoding and size limits; P2 through the neon-http stand-in (PGlite driver only). Roadmap §9.5 has the Neon check.
 
 ## Review Notes
 
-- None yet.
+### 007a review pass 1 (2026-12-09, uncommitted working tree, 2 Opus reviewers)
+
+Storage correctness and scientific provenance, `ponytail-review` plus tigerstyle §12. The provenance reviewer ran 6,379 rows from 31 diseases, from today's stage 1 code, through the save's validation: none was wrongly refused. The fixture is a byte-equal cut of the recorded job. Every fix has a test; no Must fix touched science, so there was no second pass.
+
+1. Must, fixed `[kind: id-mix]`: reading a run by its upper-case id threw a false `AssertionError` (Postgres matches any case, the read compared strings).
+2. Should, fixed `[kind: missing-test]`: no test deleted a run or an account that had saved candidates; the cascades were untested.
+3. Should, fixed `[kind: missingness-wording]`: Azathioprine's MATRIX score was called "withheld". A MATRIX label row has no score; "withheld" is TxGNN's word for a score held back.
+4. Should, fixed `[kind: id-mix]`: a manifest saved from the fixture hashes the three-row cut, not the job's result. The fixture now records the job's own hash and size.
+5. Should, fixed `[kind: dropped-data]`: the fixture copied Every Cure drug and disease list text without the CC BY 4.0 attribution (checked at both pinned revisions).
+6. Nice, fixed `[kind: missing-test]`: no test told UTF-8 bytes from characters at the cap, or changed a stored manifest by hand.
+7. Nice, fixed `[kind: missing-assert]`: a candidate without its manifest reported `unsupported_version`; it is now an assert.
+8. Nice, fixed `[kind: contract-drift]`: "request as sent" disagreed with the query check (the service strips whitespace); the contract now says "as the service's job record echoes it".
+9. Nice, fixed `[kind: missing-assert]`: `top_k` was the one request field not checked against the result.
+
+The fixes were committed (`0c8f570`) before `ponytail-review` ran on them; it ran after the commit and found nothing.
 
 ## Completion Learnings
 
-- None yet.
+- Strict schemas plus a property test caught what example tests missed: zod drops a `__proto__` record key without an error. Generate record keys from the whole string space, not only identifiers.
+- One SQL statement (a data-modifying CTE) gives atomicity on neon-http, which has no transactions, and PGlite alike; drizzle's neon-http session over PGlite proves it locally. Real Neon is still needed for HTTP limits and concurrency.
+- Run `ponytail-review` on the final diff, review fixes included, before the commit. 007a ran it on the fixes only after committing.
+- Promoted: missingness-wording → tigerstyle §8 (it recurred: 004 review item 4 said "no TxGNN score exists" for a withheld score; 007a said "withheld" for a missing one).
+- Not promoted, first occurrence and each locked by a test: id-mix, missing-test, missing-assert, contract-drift, dropped-data.

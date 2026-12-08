@@ -164,6 +164,7 @@ Pass an option at the call site when its default **depends on the machine, can c
 - **`satisfies` over `as`.** `as` tells the compiler to stop checking; `satisfies` checks without widening. Cast only after validation. When an empty array is impossible, say so in the type (`[T, ...T[]]`) instead of writing `!` at the use site.
 - **Index, count and size are different things.** Index to count: add one. Count to size: multiply by the unit. Say how you round when you divide.
 - Nouns over participles (`pipeline`, not `preparing`). Don't give one word two meanings.
+- **A missing value keeps its producer's reason.** A score that does not exist (`trained_label`, `not_eligible`, `no_score`) and one that exists but is held back (`txgnn_withheld`) are different facts. Code, tests and docs use the status the data carries, never a paraphrase such as "withheld" or "no score exists".
 - **Comments say why.** Code shows what.
 
 ## 9. Logs: what goes where
