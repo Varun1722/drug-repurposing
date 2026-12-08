@@ -41,8 +41,11 @@ export function runAt(elapsed: number): RunView {
   else if (e >= ATTEMPT_2) ENGINES.forEach((g) => logs.push({ t: ATTEMPT_2, text: `design · attempt 2 — previous attempt: ${g} shard 0 failed transiently` }));
   if (e >= SHARDS_FAILED) ENGINES.forEach((g) => logs.push({ t: SHARDS_FAILED, text: `design failed — ${g} shard 0 failed transiently` }));
   if (e >= FAIL_AT) {
-    logs.push({ t: FAIL_AT, text: "design · 0 of 4 shards · 4 failed" }, { t: FAIL_AT, text: "design finished" });
-    logs.push({ t: FAIL_AT, text: `Run failed — ${FAIL_MESSAGE}`, fatal: true });
+    logs.push(
+      { t: FAIL_AT, text: "design · 0 of 4 shards · 4 failed" },
+      { t: FAIL_AT, text: "design finished" },
+      { t: FAIL_AT, text: `Run failed — ${FAIL_MESSAGE}`, fatal: true },
+    );
   }
   return {
     status: e >= FAIL_AT ? "failed" : e >= DESIGN_START ? "designing" : "queued",

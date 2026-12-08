@@ -224,7 +224,7 @@ def test_sheet_carries_the_registry_words_and_blank_verdicts(tmp_path):
 
 def _filled(tmp_path, verdicts, hashes=None):
     path = tmp_path / "f.csv"
-    with open(path, "w", newline="") as f:
+    with open(path, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=SHEET_COLUMNS)
         w.writeheader()
         for i, (d, s, t) in enumerate(verdicts, start=1):

@@ -127,7 +127,7 @@ def _scoring_run(run_log: Path, similar_script: Path) -> dict:
         raise FrozenTableError(f"the scoring run's log {run_log} is not on this machine")
     stamps = {
         (match.group(1), int(match.group(2)))
-        for match in SPLIT_STAMP.finditer(run_log.read_text(errors="replace"))
+        for match in SPLIT_STAMP.finditer(run_log.read_text(encoding="utf-8", errors="replace"))
     }
     if len(stamps) != 1:
         found = sorted(stamps) or "none"

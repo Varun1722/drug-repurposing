@@ -25,7 +25,6 @@ export function Nav() {
             aria-label="HOUSE home"
             className="flex h-full items-center gap-2.5 pr-6 pl-3 text-white tablet:pl-8 lg:pl-4"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/icon.svg" alt="" className="h-8 w-auto" />
             <BiosWordmark />
           </NavAnchor>

@@ -191,7 +191,7 @@ export function TargetPanel({ convId, result }: { convId: string; result: Target
                         <SequenceAnnotations meta={meta} selected={draft.hotspots} />
                       </Collapsible>
                       <Collapsible title="Predicted aligned error">
-                        {/* eslint-disable-next-line @next/next/no-img-element -- remote AlphaFold PNG, no optimisation wanted */}
+                        {/* Plain <img>: remote AlphaFold PNG, no optimisation wanted. */}
                         <img alt="AlphaFold PAE" src={meta.alphafold.paeImageUrl} className="h-32 w-full rounded-lg object-contain" />
                       </Collapsible>
                       <Collapsible title="Binding site residues" meta={`${draft.hotspots.length} selected, ranked by evidence`} defaultOpen>

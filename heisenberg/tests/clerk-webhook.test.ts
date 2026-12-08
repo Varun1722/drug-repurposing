@@ -26,7 +26,7 @@ beforeEach(async () => {
   setDb(db)
   process.env[ENV] = SECRET
   console.error = () => {}
-  console.info = () => {}
+  console.warn = () => {}
 })
 afterEach(() => {
   setDb(null)

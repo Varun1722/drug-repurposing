@@ -174,8 +174,10 @@ def create_app(jobs: CandidateJobs | None = None) -> FastAPI:
     def submit(request: CandidateRequest) -> dict:
         try:
             job = jobs.submit(request)
-        except QueueFull:
-            raise HTTPException(status_code=503, detail="too many jobs queued; try again later")
+        except QueueFull as err:
+            raise HTTPException(
+                status_code=503, detail="too many jobs queued; try again later"
+            ) from err
         # Always "queued": by now the worker may already have started it, but the caller polls.
         return {"job_id": job.job_id, "state": "queued"}
 

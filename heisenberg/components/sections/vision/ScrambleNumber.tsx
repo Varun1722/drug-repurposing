@@ -5,7 +5,7 @@ import { useReducedMotion } from "./use-animation-activity";
 
 /** Source alphabet, in order. */
 const CHARS =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%&*-_=+<>?/|\\~░▒▓";
+  String.raw`ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%&*-_=+<>?/|\~░▒▓`;
 
 interface ScrambleNumberProps {
   text: string;

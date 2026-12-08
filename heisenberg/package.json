@@ -12,7 +12,7 @@
     "prebuild": "node scripts/gen-prompts.mjs",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "oxlint",
     "test": "node --import tsx --test tests/*.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate"
@@ -91,14 +91,17 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "0.2.0",
     "@electric-sql/pglite": "0.5.10",
     "@tailwindcss/postcss": "^4.1.13",
     "@types/node": "^22",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "drizzle-kit": "0.31.11",
+    "oxlint": "1.97.0",
     "postcss": "^8.5",
     "tailwindcss": "^4",
+    "tsrs": "7.1.0-rc.1",
     "tsx": "^4.23.15",
     "typescript": "5.7.3"
   },

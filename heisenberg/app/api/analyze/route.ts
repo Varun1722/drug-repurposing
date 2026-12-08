@@ -57,7 +57,7 @@ async function handlePost(req: Request) {
         rationale: "Max rounds reached, proceeding to synthesis.",
         hypothesis: "",
       }
-      return respond(decision)
+      return await respond(decision)
     }
 
     // Build top 30 summary
@@ -115,7 +115,7 @@ async function handlePost(req: Request) {
       }
     }
 
-    return respond(decision)
+    return await respond(decision)
   } catch (error) {
     reportError("analyze", error)
     const { status, body } = errorPayload(error)

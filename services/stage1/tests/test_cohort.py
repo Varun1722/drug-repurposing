@@ -513,7 +513,9 @@ def test_an_earlier_trial_listing_the_drug_in_any_role_blocks_the_pair(cohort_so
         [comb("Felbinac")],
         interventions=[Intervention("COMBINATION_PRODUCT", "Felbinac", [])],
     )
-    now = lambda n, c: trial(n, "2026-05-01", [c], [exp("Felbinac")])
+    def now(n, c):
+        return trial(n, "2026-05-01", [c], [exp("Felbinac")])
+
     new = [
         now("NCT43", "Rheumatoid arthritis"),
         now("NCT44", "Idiopathic pulmonary fibrosis"),

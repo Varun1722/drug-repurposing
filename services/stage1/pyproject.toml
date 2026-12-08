@@ -34,6 +34,21 @@ line-length = 100
 # The container scripts run on Python 3.8, so newer-syntax lint advice (pairwise, removeprefix) would break them.
 extend-exclude = ["docker/txgnn"]
 
+[tool.ruff.lint]
+# select replaces ruff's defaults (E4, E7, E9, F), so they are written out here.
+select = ["E4", "E7", "E9", "F", "B", "BLE001", "C901", "PLR0912", "PLR0915", "PLW1514", "RUF"]
+# PLW1514 (open without encoding) is a preview rule; explicit-preview-rules keeps other preview rules off.
+preview = true
+explicit-preview-rules = true
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+# TigerStyle sec. 5: Python bounds function size by statements and branches, not lines.
+max-statements = 50
+max-branches = 12
+
 [tool.ruff.lint.per-file-ignores]
 # The join tests reuse the 003a and 004b fixtures by importing them, which pytest needs and ruff
 # reads as a redefinition each time a test names one.
@@ -42,3 +57,17 @@ extend-exclude = ["docker/txgnn"]
 "tests/test_baselines.py" = ["F811"]
 "tests/test_benchmark_lock.py" = ["F811"]
 "tests/test_benchmark_run.py" = ["F811"]
+# frozen: hashes recorded in config/gate_a_result.json
+"src/stage1/baselines.py" = ["B905"]
+"src/stage1/benchmark_lock.py" = ["B905", "C901", "PLW1514"]
+"src/stage1/benchmark_metrics.py" = ["B905"]
+"src/stage1/benchmark_run.py" = ["PLW1514"]
+"src/stage1/cohort.py" = ["C901", "PLR0912", "PLR0915", "PLW1514"]
+# Listed size debt (TigerStyle sec. 5), not yet split: trace_combined_row.
+"src/stage1/trace.py" = ["C901"]
+# Listed size debt (TigerStyle sec. 5), not yet split: trace_cohort_pair.
+"src/stage1/trace_cohort.py" = ["C901", "PLR0912", "PLR0915"]
+# Listed size debt (TigerStyle sec. 5), not yet split: script_settings.
+"src/stage1/txgnn_checkpoint.py" = ["C901", "PLR0912"]
+# Listed size debt (TigerStyle sec. 5), not yet split: txgnn_coverage.
+"src/stage1/txgnn_coverage.py" = ["C901", "PLR0912"]

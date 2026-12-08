@@ -76,7 +76,7 @@ describe("renderPrompt (real prompts, strictness)", () => {
   })
 
   it("is single-pass and inserts values verbatim ($& $1 {{x}})", () => {
-    const tricky = "{{proteins}} $& $1 \\n é {{ x }}"
+    const tricky = String.raw`{{proteins}} $& $1 \n é {{ x }}`
     const r = renderPrompt(id, { ...vars, drug_class: tricky })
     assert.ok(r.user.includes(`class: ${tricky}, that`))
   })
