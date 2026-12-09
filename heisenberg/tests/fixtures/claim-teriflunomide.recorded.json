@@ -5,8 +5,8 @@
     "artifact_sha256": "7c4fb0acde98b3ea9191d044265106bdde9febe35d91c0c55a5b306339dcbcfd",
     "artifact_bytes": 107632,
     "media_type": "application/json",
-    "licence": "openFDA content is public domain under CC0 1.0 (https://open.fda.gov/license/, checked 2026-12-09). openFDA says its results are unvalidated; the text is the manufacturer's FDA-approved labeling. openFDA serves only the latest label version, so this file is the replay copy of version 27.",
-    "science_note": "The candidate table marks Teriflunomide as not known for rheumatoid arthritis because known-use flags match exact drug ids. The leflunomide label states that leflunomide is indicated for RA and that teriflunomide carries essentially all of its in vivo activity. The claim records that; it changes no flag, score or rank of the candidate."
+    "licence": "openFDA content is public domain under CC0 1.0 (https://open.fda.gov/license/, checked 2026-12-09). openFDA says its results are unvalidated; the text is the manufacturer's labeling as listed with FDA, which openFDA says FDA has neither altered nor verified and which may differ from the approved labeling. ARAVA is a trademark; CC0 does not cover trademarks. openFDA serves only the latest label version, so this file is the replay copy of version 27.",
+    "science_note": "The candidate table marks Teriflunomide as not known for rheumatoid arthritis because known-use flags match exact drug ids. The ARAVA (leflunomide) label states that it is indicated for RA and that teriflunomide carries essentially all of leflunomide's in vivo activity. The claim records that; it changes no flag, score or rank of the candidate."
   },
   "candidate": { "list": "candidates", "drug_ec_id": "EC:01600" },
   "source": {
@@ -22,7 +22,7 @@
   "terms": { "licence": "CC0-1.0", "url": "https://open.fda.gov/license/" },
   "claims": [
     {
-      "text": "Teriflunomide is the active metabolite of leflunomide, and leflunomide is indicated for adults with active rheumatoid arthritis.",
+      "text": "Teriflunomide is an active metabolite of leflunomide that is responsible for essentially all of its in vivo activity, and the US label for ARAVA (leflunomide) states that it is indicated for adults with active rheumatoid arthritis.",
       "state": "linked",
       "unverified_reason": null,
       "evidence": [
@@ -39,6 +39,13 @@
           "conditions": { "state": "pinned", "value": "oral administration of leflunomide" },
           "direction": { "state": "not_applicable", "reason": "a statement of metabolism, not a measured effect" },
           "units": { "state": "not_applicable", "reason": "no quantity is stated" }
+        },
+        {
+          "locator": { "path": ["results", 0, "description", 0], "start": 15, "end": 71 },
+          "passage": "ARAVA (leflunomide) is a pyrimidine synthesis inhibitor.",
+          "conditions": { "state": "not_applicable", "reason": "names the product's active ingredient; no population or setting" },
+          "direction": { "state": "not_applicable", "reason": "a statement of identity, not a measured effect" },
+          "units": { "state": "not_applicable", "reason": "no quantity is stated" }
         }
       ]
     },
@@ -51,7 +58,7 @@
   ],
   "dates": {
     "release": { "state": "pinned", "value": "2025-06-04" },
-    "first_available": { "state": "not_reported", "reason": "earlier versions of this label (DailyMed lists 24) were not checked; version 27 was published on DailyMed on 2025-06-09" }
+    "first_available": { "state": "not_reported", "reason": "openFDA serves only the latest version and reports no earlier date; DailyMed lists 24 versions of this set id (the first published 2006-07-31), not checked for this text; version 27 was published on DailyMed on 2025-06-09" }
   },
   "normalizer": { "state": "pinned", "value": "manual: written by hand in this fixture; no automatic normalizer exists yet" }
 }

@@ -36,10 +36,10 @@ export class CandidateRecordError extends Error {
 // ---------- schemas (mirror lib/candidate-types.ts; `satisfies` keeps them from drifting apart) ----------
 
 // jsonb cannot store \u0000 or a lone surrogate, so such strings are refused here instead of failing inside SQL.
-const text = z.string().refine((s) => s.isWellFormed() && !s.includes("\u0000"), "not storable text")
+export const text = z.string().refine((s) => s.isWellFormed() && !s.includes("\u0000"), "not storable text")
 // zod's record skips an own "__proto__" key without an issue (its key schema never sees it), which
 // would lose it silently, so the received object is checked before the record parses it.
-const noProtoKey = z
+export const noProtoKey = z
   .unknown()
   .refine((v) => !(v !== null && typeof v === "object" && Object.hasOwn(v, "__proto__")), "reserved key")
 const storableRecord = <T extends z.ZodType>(value: T) => noProtoKey.pipe(z.record(text, value))
@@ -186,7 +186,7 @@ const ResultSchema = z.strictObject({
   excluded: z.array(CombinedRowSchema),
 }) satisfies z.ZodType<CombinedResult>
 
-const PinSchema = z.discriminatedUnion("state", [
+export const PinSchema = z.discriminatedUnion("state", [
   z.strictObject({ state: z.literal("pinned"), value: text.min(1) }),
   z.strictObject({ state: z.enum(["not_reported", "not_applicable"]), reason: text.min(1) }),
 ]) satisfies z.ZodType<Pin>
@@ -271,7 +271,7 @@ export interface SavedCandidate {
 // ---------- canonical JSON ----------
 
 /** Keys sorted in JavaScript's default string order, no whitespace: the same bytes before and after jsonb reorders keys. */
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`
   if (value !== null && typeof value === "object") {
     const object = value as Record<string, unknown>
@@ -283,7 +283,7 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value)
 }
 
-const sha256 = (json: string) => createHash("sha256").update(json, "utf8").digest("hex")
+export const sha256 = (json: string) => createHash("sha256").update(json, "utf8").digest("hex")
 
 // ---------- save ----------
 

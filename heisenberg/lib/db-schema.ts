@@ -7,6 +7,8 @@
 
 import {
   boolean,
+  check,
+  customType,
   foreignKey,
   index,
   integer,
@@ -19,6 +21,7 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core"
+import { sql } from "drizzle-orm"
 import { STAGES } from "./types"
 
 export const RUN_STATUSES = ["running", "done", "failed"] as const
@@ -236,7 +239,90 @@ export const candidateHypotheses = pgTable(
     }).onDelete("cascade"),
     // Saving the same pick from the same manifest again finds the existing row instead of adding a copy.
     unique("candidate_hypotheses_manifest_list_drug_uq").on(t.manifestId, t.list, t.drugEcId),
+    // The target of claim_records' composite foreign key (the primary key already makes it unique).
+    unique("candidate_hypotheses_id_run_uq").on(t.id, t.runId),
     // getRunCandidates reads by run.
     index("candidate_hypotheses_run_idx").on(t.runId),
+  ]
+)
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" })
+
+/**
+ * A raw public record, byte for byte, addressed by its sha256 (slice 007b). Global, not per run: only
+ * redistributable public content is stored here, never user data, so a row outlives the runs and
+ * accounts that cite it. Written once (ON CONFLICT DO NOTHING) and never updated.
+ */
+export const evidenceArtifacts = pgTable(
+  "evidence_artifacts",
+  {
+    sha256: text("sha256").primaryKey(),
+    bytes: integer("bytes").notNull(),
+    mediaType: text("media_type").notNull(),
+    content: bytea("content").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // The database itself refuses content that does not match its key or its byte count.
+    check(
+      "evidence_artifacts_content_ck",
+      sql`${t.sha256} = encode(sha256(${t.content}), 'hex') AND ${t.bytes} = octet_length(${t.content})`
+    ),
+  ]
+)
+
+/** One claim about a saved candidate, as version-tagged JSON written and read by lib/evidence-records.ts. */
+export const claimRecords = pgTable(
+  "claim_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id").notNull(),
+    claim: jsonb("claim").$type<unknown>().notNull(),
+    /** sha256 of the canonical JSON of the claim and its evidence records in order. */
+    claimSha256: text("claim_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // A claim can only be about a candidate of its own run.
+    foreignKey({
+      name: "claim_records_candidate_run_fk",
+      columns: [t.candidateId, t.runId],
+      foreignColumns: [candidateHypotheses.id, candidateHypotheses.runId],
+    }).onDelete("cascade"),
+    // The target of evidence_records' composite foreign key.
+    unique("claim_records_id_run_uq").on(t.id, t.runId),
+    // Saving the same claim with the same evidence again finds the existing row; getCandidateClaims reads by candidate.
+    unique("claim_records_candidate_sha_uq").on(t.candidateId, t.claimSha256),
+  ]
+)
+
+/** One passage cited by one claim, located in a stored artifact. Read by lib/evidence-records.ts. */
+export const evidenceRecords = pgTable(
+  "evidence_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id").notNull(),
+    claimId: uuid("claim_id").notNull(),
+    /** 0-based position in the claim's evidence list. */
+    ordinal: integer("ordinal").notNull(),
+    artifactSha256: text("artifact_sha256")
+      .notNull()
+      .references(() => evidenceArtifacts.sha256, { onDelete: "restrict" }),
+    record: jsonb("record").$type<unknown>().notNull(),
+    /** sha256 of the record's canonical JSON. */
+    recordSha256: text("record_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // An evidence row can only belong to a claim of its own run.
+    foreignKey({
+      name: "evidence_records_claim_run_fk",
+      columns: [t.claimId, t.runId],
+      foreignColumns: [claimRecords.id, claimRecords.runId],
+    }).onDelete("cascade"),
+    unique("evidence_records_claim_ordinal_uq").on(t.claimId, t.ordinal),
   ]
 )
