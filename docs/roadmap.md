@@ -202,6 +202,10 @@ Section 1 stands. The rule for grey areas: **Python when code interprets science
 - [ ] `gate_b_freeze.write_freeze`: if the answer key appears between the existence check and the second write, the manifest is left without its key (a load fails closed with `answer_key_hash`). Remove the manifest and raise `already_frozen`.
 - [ ] `gate_b_freeze verify --version N --rebuild` prints both whole case lists when one case differs (a line of about 1.2 million characters). Compare cases by `case_id`. It is also the only check that sees a Gate A list shortened by a few ids or a changed input `bytes`, and it needs the raw downloads and the pinned data, so nothing runs it automatically.
 - [ ] Gate A does not hash its four `evaluation_pairs.*.csv` files; Gate B pins them by sha256 from 013p on, but only their counts tie them to Gate A's manifest.
+- [ ] 007c family_withheld: a withheld disease that shares a merged PrimeKG group with a ranked card makes the run fail loudly (`family_withheld:` on the donor group), with no rule for what the card should show. Decide (drop the group, or show it without the member) before a case with such a family is recorded.
+- [ ] 007c family_withheld scans every withheld name as a whole token; a generic name (a single common word) would refuse a clean result. Add a minimum-length or stop-word rule, with a test, before running cases beyond the recorded one.
+- [ ] 010c needs a 007c development case whose top-10 cards have MATRIX known positives: every card of `PMID_27977582_male_child` is `no_known_drug`, so borrowing has run only on the hand-built world.
+- [ ] 007c cold run takes 45.5 s (warm 7–18 s), above the contract's "under 30 s" estimate. Profile it, and cache the parsed ontology and universe by input sha256 if 007c runs as a job.
 
 ### 9.6 Formal checks (tigerstyle §14)
 Slice-owned: 008a (the job protocol, including Stage 1 forgetting finished jobs; done in `formal/job-protocol/`), 008c (no paid step after cancel; the token budget's worst-case overshoot), 007a (older saved runs still open), 013b (benchmark metrics before gate B).
