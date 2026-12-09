@@ -75,8 +75,8 @@ They handle different failures.
 2. **Catch narrowly.** Catch the class you can act on (`error instanceof ExternalCallError`) and rethrow the rest. Never `catch { return [] }`: it swallows outages and bugs alike.
 3. **Catch everything in exactly one place**, the top of the unit of work (route handler or workflow step). That place only reports (`reportError`) and marks the run failed. It never continues. In Inngest, rethrow an assertion failure as `NonRetriableError`: retrying a bug wastes executions.
 4. **Assert where a broken rule gives a silently wrong answer:** ID mapping, cohort and benchmark sets, run state transitions, budgets and caps, data written then read back. Don't count assertions per function. UI code needs none.
-5. **Pair assertions.** Check a property twice, by two code paths: before writing and after reading, or on both sides of the TypeScript to Python boundary. Each read-side half gets a test that breaks only the stored side (edit the row, recompute every other hash) and expects the assert; a pair check no test trips can be deleted unnoticed.
-6. **Never drop data silently.** An item left out (a drug with no SMILES, a disease with no mapping) is recorded in the run with its reason, next to `warnings`.
+5. **Pair assertions.** Check a property twice, by two code paths: before writing and after reading, or on both sides of the TypeScript to Python boundary. Each read-side half gets a test that breaks only the stored side (edit the row, recompute every other hash) and expects the assert; a pair check no test trips can be deleted unnoticed. The test must trip only the check it names: assert its message, or make a break no earlier check can see (007d found three tests tripping a different check).
+6. **Never drop data silently.** An item left out (a drug with no SMILES, a disease with no mapping) is recorded in the run with its reason, next to `warnings`. A new view of existing data keeps every status its source already distinguishes: 007d's first ranking hid MATRIX trained negatives and which merged-node member a control belongs to.
 
 TypeScript: `assert` from `lib/assert.ts`. The `asserts` signature also narrows types, so it replaces `!` non-null assertions.
 
@@ -158,7 +158,7 @@ Pass an option at the call site when its default **depends on the machine, can c
 ## 8. Names and types
 
 - **Units and qualifiers last**, most significant word first: `latency_ms_max`, `affinity_kcal_mol`, `drug_pairs_max`.
-- **IDs are distinct types**, our version of TigerStyle's sized integers. A MONDO id, a PrimeKG `node_id` (possibly merged, like `5180_…`), a DrugBank id, a CURIE and an Every Cure id are never interchangeable. TypeScript: branded types. Python: `NewType`. Convert only in named mapping functions.
+- **IDs are distinct types**, our version of TigerStyle's sized integers. A MONDO id, a PrimeKG `node_id` (possibly merged, like `5180_…`), a DrugBank id, a CURIE and an Every Cure id are never interchangeable. TypeScript: branded types. Python: `NewType`. Convert only in named mapping functions. When a record carries an id and an id derived from it (a disease and its PrimeKG group, a run and its owner), the reader re-derives and compares; a check on the writing side alone is half a pair.
 - **A brand comes only from a function that checks the value** (`parseMondoId(raw): MondoId`), never from `as`.
 - **Schemas before hand-written checks.** External data is `unknown` until a zod schema parses it. Derive the type with `z.infer` instead of keeping an interface and a type guard that can drift apart. Use the zod already installed; no second schema library.
 - **`satisfies` over `as`.** `as` tells the compiler to stop checking; `satisfies` checks without widening. Cast only after validation. When an empty array is impossible, say so in the type (`[T, ...T[]]`) instead of writing `!` at the use site.

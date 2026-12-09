@@ -1,11 +1,15 @@
 """Serve the candidate table over HTTP with an async submit/poll contract (003c).
 
-    POST /submit            {query, variant?, top_k?, matrix_only?}  ->  202 {job_id, state: "queued"}
-    GET  /status/{job_id}   ->  {job_id, state, ..., result | error}
+    POST /submit                    {query, variant?, top_k?, matrix_only?}  ->  202 {job_id, state}
+    POST /submit/treatment-overlap  {query, top_k}                           ->  202 {job_id, state}
+    GET  /status/{job_id}           ->  {job_id, kind, state, ..., result | error}
 
-`combine_candidates` (003b) stays the scientific reference: a finished job's `result` is exactly
-`json.loads(to_json(combine_candidates(...)))`, nothing added, dropped or rounded. This module only
-queues the call and reports on it.
+`kind` says which job it is: `candidates` (the table) or `treatment_overlap` (007d's separate
+retrieval source, `treatment_overlap.treatment_overlap`). Both share one worker and one queue.
+
+`combine_candidates` (003b) stays the scientific reference: a finished candidates job's `result` is
+exactly `json.loads(to_json(combine_candidates(...)))`, nothing added, dropped or rounded. This
+module only queues the call and reports on it.
 
 Two different words are kept apart on purpose:
   - `state` is the job's: queued | running | done | failed (and `unknown` for an id never issued).
@@ -21,6 +25,7 @@ auth in front of it before it leaves the machine.
 Run: uv run uvicorn stage1.serve:app --host 127.0.0.1 --port 8001
 """
 
+import hashlib
 import json
 import logging
 import threading
@@ -38,6 +43,16 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from stage1.candidates import LocalSources
 from stage1.combine import combine_candidates, to_json
+from stage1.crosswalk import DEFAULT_NODES
+from stage1.paths import RAW
+from stage1.treatment_overlap import (
+    KNOWLEDGE_QUERY_S_MAX,
+    TOP_K_MAX,
+    configure_duckdb,
+    load_knowledge_bounded,
+    treatment_overlap,
+)
+from stage1.treatment_overlap import to_json as overlap_to_json
 from stage1.txgnn_scores import load_frozen_scores
 
 log = logging.getLogger("stage1.serve")
@@ -46,6 +61,14 @@ MAX_TOP_K = 1000  # the table is about 160 KB at the default of 100 and grows wi
 MAX_QUEUED = 50  # queued and running jobs; past this a submit is refused, not buffered
 MAX_KEPT = 50  # finished jobs kept for polling (a top_k=1000 table is ~4 MB in memory)
 
+# No blank query and no control characters (NUL, newlines): a disease name has none.
+Query = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$"
+    ),
+]
+
 
 class CandidateRequest(BaseModel):
     """What a client may ask for. Unknown fields are refused so a typo is not silently ignored,
@@ -53,13 +76,7 @@ class CandidateRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    # No blank query and no control characters (NUL, newlines): a disease name has none.
-    query: Annotated[
-        str,
-        StringConstraints(
-            strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$"
-        ),
-    ]
+    query: Query
     variant: Literal["transformed", "raw"] = "transformed"
     top_k: Annotated[int, Field(ge=0, le=MAX_TOP_K)] = 100
     matrix_only: bool = False
@@ -78,6 +95,35 @@ def run_local(request: CandidateRequest) -> dict:
     return json.loads(to_json(result))
 
 
+class TreatmentOverlapRequest(BaseModel):
+    """007d: known-treatment overlap for one disease. `top_k` has no default: it changes the result."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    query: Query
+    top_k: Annotated[int, Field(ge=0, le=TOP_K_MAX)]
+
+
+def run_overlap_local(request: TreatmentOverlapRequest) -> dict:
+    """Open the pinned data with bounded DuckDB, rank by known-treatment overlap, as JSON."""
+    sources = LocalSources.open_local()
+    try:
+        configure_duckdb(sources.store.con)
+        known = load_knowledge_bounded(sources, timeout_s=KNOWLEDGE_QUERY_S_MAX)
+        manifest = json.loads((RAW / "matrix_manifest.json").read_text(encoding="utf-8"))
+        result = treatment_overlap(
+            sources,
+            known,
+            request.query,
+            top_k=request.top_k,
+            nodes_sha256=hashlib.sha256(DEFAULT_NODES.read_bytes()).hexdigest(),
+            matrix_last_modified=manifest["last_modified"],
+        )
+    finally:
+        sources.store.close()
+    return json.loads(overlap_to_json(result))
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -85,7 +131,8 @@ def _now() -> str:
 @dataclass
 class Job:
     job_id: str
-    request: CandidateRequest
+    kind: Literal["candidates", "treatment_overlap"]
+    request: CandidateRequest | TreatmentOverlapRequest
     state: str = "queued"
     submitted_at: str = field(default_factory=_now)
     started_at: str | None = None
@@ -96,6 +143,7 @@ class Job:
     def view(self) -> dict:
         return {
             "job_id": self.job_id,
+            "kind": self.kind,
             "state": self.state,
             "submitted_at": self.submitted_at,
             "started_at": self.started_at,
@@ -113,17 +161,25 @@ class QueueFull(Exception):
 class CandidateJobs:
     """Runs one job at a time (each opens DuckDB and the score files), and remembers the results."""
 
-    def __init__(self, runner: Callable[[CandidateRequest], dict] = run_local) -> None:
-        self._runner = runner
+    def __init__(
+        self,
+        runner: Callable[[CandidateRequest], dict] = run_local,
+        overlap_runner: Callable[[TreatmentOverlapRequest], dict] = run_overlap_local,
+    ) -> None:
+        self._runners = {"candidates": runner, "treatment_overlap": overlap_runner}
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="stage1-job")
         self._jobs: OrderedDict[str, Job] = OrderedDict()
         self._lock = threading.Lock()
 
-    def submit(self, request: CandidateRequest) -> Job:
+    def submit(self, request: CandidateRequest | TreatmentOverlapRequest) -> Job:
+        if isinstance(request, TreatmentOverlapRequest):
+            kind = "treatment_overlap"
+        else:
+            kind = "candidates"
         with self._lock:
             if sum(j.state in ("queued", "running") for j in self._jobs.values()) >= MAX_QUEUED:
                 raise QueueFull
-            job = Job(job_id=uuid.uuid4().hex, request=request)
+            job = Job(job_id=uuid.uuid4().hex, kind=kind, request=request)
             self._jobs[job.job_id] = job
             self._forget_old()
         try:
@@ -148,7 +204,7 @@ class CandidateJobs:
         with self._lock:
             job.state, job.started_at = "running", _now()
         try:
-            result = self._runner(job.request)
+            result = self._runners[job.kind](job.request)
         except BaseException as exc:  # even a SystemExit from a library: never a job stuck running
             log.exception("job %s failed", job.job_id)
             outcome = {
@@ -170,8 +226,7 @@ def create_app(jobs: CandidateJobs | None = None) -> FastAPI:
     jobs = jobs or CandidateJobs()
     app = FastAPI(title="Heisenberg stage 1 candidate service")
 
-    @app.post("/submit", status_code=202)
-    def submit(request: CandidateRequest) -> dict:
+    def queue(request: CandidateRequest | TreatmentOverlapRequest) -> dict:
         try:
             job = jobs.submit(request)
         except QueueFull as err:
@@ -180,6 +235,14 @@ def create_app(jobs: CandidateJobs | None = None) -> FastAPI:
             ) from err
         # Always "queued": by now the worker may already have started it, but the caller polls.
         return {"job_id": job.job_id, "state": "queued"}
+
+    @app.post("/submit", status_code=202)
+    def submit(request: CandidateRequest) -> dict:
+        return queue(request)
+
+    @app.post("/submit/treatment-overlap", status_code=202)
+    def submit_treatment_overlap(request: TreatmentOverlapRequest) -> dict:
+        return queue(request)
 
     @app.get("/status/{job_id}")
     def status(job_id: str):
