@@ -1,0 +1,55 @@
+{
+  "about": "007d hand-built world for known-treatment overlap. Every expected number is computed by hand: Jaccard = n_shared / (n_self + n_donor - n_shared); a drug's score is the sum of the Jaccard of the donors that know it, rounded to 9 decimals; order is score descending, then drug_ec_id ascending.",
+  "target_group": "MONDO:0000001",
+  "group_basis": "mondo_id",
+  "knowledge": {
+    "drugs_of": {
+      "MONDO:0000001": ["EC:00001", "EC:00002", "EC:00003"],
+      "MONDO:0000002": ["EC:00001", "EC:00002", "EC:00004"],
+      "MONDO:0000003": ["EC:00003", "EC:00004", "EC:00005"],
+      "MONDO:0000004": ["EC:00001", "EC:00006"],
+      "MONDO:0000005": ["EC:00002", "EC:00007"],
+      "MONDO:0000006": ["EC:00008"]
+    },
+    "n_pairs": 14,
+    "n_dropped": 1,
+    "dropped_pairs": [{ "drug_ec_id": "EC:00010", "group_id": "MONDO:0000002", "reason": "not a live drug" }]
+  },
+  "live": ["EC:00001", "EC:00002", "EC:00003", "EC:00004", "EC:00005", "EC:00006", "EC:00007", "EC:00008", "EC:00009"],
+  "common_pool": ["EC:00004", "EC:00005", "EC:00008"],
+  "expected": {
+    "controls": ["EC:00001", "EC:00002", "EC:00003"],
+    "donors": [
+      { "group_id": "MONDO:0000002", "n_known": 3, "n_shared": 2, "jaccard": 0.5 },
+      { "group_id": "MONDO:0000004", "n_known": 2, "n_shared": 1, "jaccard": 0.25 },
+      { "group_id": "MONDO:0000005", "n_known": 2, "n_shared": 1, "jaccard": 0.25 },
+      { "group_id": "MONDO:0000003", "n_known": 3, "n_shared": 1, "jaccard": 0.2 }
+    ],
+    "not_donors": { "MONDO:0000001": "self", "MONDO:0000006": "shares no known drug" },
+    "n_donors": 4,
+    "population": { "n_live": 9, "n_controls": 3, "n_universe": 6, "n_supported": 4, "n_unsupported": 2 },
+    "unsupported": ["EC:00008", "EC:00009"],
+    "common_pool": { "n_pool": 3, "n_supported": 2, "n_unsupported": 1, "n_controls": 0 },
+    "by_top_k": {
+      "10": {
+        "n_returned": 4,
+        "donor_group_ids": ["MONDO:0000002", "MONDO:0000004", "MONDO:0000005", "MONDO:0000003"],
+        "rows": [
+          { "drug_ec_id": "EC:00004", "score": 0.7, "rank": 1, "rank_lo": 1, "rank_hi": 1, "tied": false, "in_common_pool": true, "donor_group_ids": ["MONDO:0000002", "MONDO:0000003"] },
+          { "drug_ec_id": "EC:00006", "score": 0.25, "rank": 2, "rank_lo": 2, "rank_hi": 3, "tied": true, "in_common_pool": false, "donor_group_ids": ["MONDO:0000004"] },
+          { "drug_ec_id": "EC:00007", "score": 0.25, "rank": 3, "rank_lo": 2, "rank_hi": 3, "tied": true, "in_common_pool": false, "donor_group_ids": ["MONDO:0000005"] },
+          { "drug_ec_id": "EC:00005", "score": 0.2, "rank": 4, "rank_lo": 4, "rank_hi": 4, "tied": false, "in_common_pool": true, "donor_group_ids": ["MONDO:0000003"] }
+        ]
+      },
+      "2": {
+        "n_returned": 2,
+        "donor_group_ids": ["MONDO:0000002", "MONDO:0000004", "MONDO:0000003"],
+        "rows": [
+          { "drug_ec_id": "EC:00004", "score": 0.7, "rank": 1, "rank_lo": 1, "rank_hi": 1, "tied": false, "in_common_pool": true, "donor_group_ids": ["MONDO:0000002", "MONDO:0000003"] },
+          { "drug_ec_id": "EC:00006", "score": 0.25, "rank": 2, "rank_lo": 2, "rank_hi": 3, "tied": true, "in_common_pool": false, "donor_group_ids": ["MONDO:0000004"] }
+        ]
+      },
+      "0": { "n_returned": 0, "donor_group_ids": [], "rows": [] }
+    }
+  }
+}
