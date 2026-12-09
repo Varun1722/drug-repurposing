@@ -1,0 +1,2 @@
+# Pinned downloads (Phenopacket Store, HPO): fetched by `python -m stage1.gate_b_freeze fetch`, checked by sha256.
+raw/
