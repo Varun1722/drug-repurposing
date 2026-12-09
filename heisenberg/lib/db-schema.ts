@@ -326,3 +326,69 @@ export const evidenceRecords = pgTable(
     unique("evidence_records_claim_ordinal_uq").on(t.claimId, t.ordinal),
   ]
 )
+
+export const STAGE_JOB_STATES = ["reserved", "submitted", "done", "failed"] as const
+export const STAGE_JOB_REASONS = [
+  "epoch_changed",
+  "job_failed",
+  "job_forgotten",
+  "poll_deadline",
+  "service_unavailable",
+  "bad_response",
+  "invalid_request",
+  "internal_error",
+] as const
+
+/**
+ * One remote stage 1 job per idempotency key (run, step, round), written and read by lib/stage-jobs.ts
+ * (slice 008a). Holds the result's hash and byte count, never the result. Every storage rule is a CHECK.
+ */
+export const stageJobs = pgTable(
+  "stage_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    step: text("step").notNull(),
+    round: integer("round").notNull(),
+    serviceEpoch: text("service_epoch").notNull(),
+    remoteJobId: text("remote_job_id"),
+    state: text("state", { enum: STAGE_JOB_STATES }).notNull().default("reserved"),
+    reason: text("reason", { enum: STAGE_JOB_REASONS }),
+    remoteError: jsonb("remote_error").$type<unknown>(),
+    resultSha256: text("result_sha256"),
+    resultBytes: integer("result_bytes"),
+    chargeUnits: integer("charge_units").notNull().default(0),
+    submitAttempts: integer("submit_attempts").notNull().default(0),
+    polls: integer("polls").notNull().default(0),
+    createdAt: createdAt(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("stage_jobs_key_uq").on(t.runId, t.step, t.round),
+    check("stage_jobs_round_ck", sql`${t.round} > 0`),
+    check("stage_jobs_state_ck", sql`${t.state} IN ('reserved', 'submitted', 'done', 'failed')`),
+    check(
+      "stage_jobs_reason_ck",
+      sql`(${t.state} = 'failed') = (${t.reason} IS NOT NULL) AND (${t.reason} IS NULL OR ${t.reason} IN (${sql.raw(
+        STAGE_JOB_REASONS.map((r) => `'${r}'`).join(", ")
+      )}))`
+    ),
+    check(
+      "stage_jobs_done_ck",
+      sql`(${t.state} = 'done') = (${t.resultSha256} IS NOT NULL AND ${t.resultBytes} IS NOT NULL) AND (${t.state} = 'done') = (${t.chargeUnits} = 1) AND ${t.chargeUnits} IN (0, 1)`
+    ),
+    check(
+      "stage_jobs_job_id_ck",
+      sql`(${t.state} NOT IN ('submitted', 'done') OR ${t.remoteJobId} IS NOT NULL) AND (${t.submittedAt} IS NULL) = (${t.remoteJobId} IS NULL)`
+    ),
+    check("stage_jobs_remote_error_ck", sql`${t.remoteError} IS NULL OR ${t.reason} = 'job_failed'`),
+    check("stage_jobs_finished_ck", sql`(${t.finishedAt} IS NOT NULL) = (${t.state} IN ('done', 'failed'))`),
+    check(
+      "stage_jobs_result_ck",
+      sql`(${t.resultSha256} IS NULL OR ${t.resultSha256} ~ '^[0-9a-f]{64}$') AND (${t.resultBytes} IS NULL OR ${t.resultBytes} >= 0) AND ${t.submitAttempts} >= 0 AND ${t.polls} >= 0`
+    ),
+  ]
+)

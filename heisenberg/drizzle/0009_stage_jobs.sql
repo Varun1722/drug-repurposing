@@ -1,0 +1,30 @@
+CREATE TABLE "stage_jobs" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"run_id" uuid NOT NULL,
+	"step" text NOT NULL,
+	"round" integer NOT NULL,
+	"service_epoch" text NOT NULL,
+	"remote_job_id" text,
+	"state" text DEFAULT 'reserved' NOT NULL,
+	"reason" text,
+	"remote_error" jsonb,
+	"result_sha256" text,
+	"result_bytes" integer,
+	"charge_units" integer DEFAULT 0 NOT NULL,
+	"submit_attempts" integer DEFAULT 0 NOT NULL,
+	"polls" integer DEFAULT 0 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"submitted_at" timestamp with time zone,
+	"finished_at" timestamp with time zone,
+	CONSTRAINT "stage_jobs_key_uq" UNIQUE("run_id","step","round"),
+	CONSTRAINT "stage_jobs_round_ck" CHECK ("stage_jobs"."round" > 0),
+	CONSTRAINT "stage_jobs_state_ck" CHECK ("stage_jobs"."state" IN ('reserved', 'submitted', 'done', 'failed')),
+	CONSTRAINT "stage_jobs_reason_ck" CHECK (("stage_jobs"."state" = 'failed') = ("stage_jobs"."reason" IS NOT NULL) AND ("stage_jobs"."reason" IS NULL OR "stage_jobs"."reason" IN ('epoch_changed', 'job_failed', 'job_forgotten', 'poll_deadline', 'service_unavailable', 'bad_response', 'invalid_request', 'internal_error'))),
+	CONSTRAINT "stage_jobs_done_ck" CHECK (("stage_jobs"."state" = 'done') = ("stage_jobs"."result_sha256" IS NOT NULL AND "stage_jobs"."result_bytes" IS NOT NULL) AND ("stage_jobs"."state" = 'done') = ("stage_jobs"."charge_units" = 1) AND "stage_jobs"."charge_units" IN (0, 1)),
+	CONSTRAINT "stage_jobs_job_id_ck" CHECK (("stage_jobs"."state" NOT IN ('submitted', 'done') OR "stage_jobs"."remote_job_id" IS NOT NULL) AND ("stage_jobs"."submitted_at" IS NULL) = ("stage_jobs"."remote_job_id" IS NULL)),
+	CONSTRAINT "stage_jobs_remote_error_ck" CHECK ("stage_jobs"."remote_error" IS NULL OR "stage_jobs"."reason" = 'job_failed'),
+	CONSTRAINT "stage_jobs_finished_ck" CHECK (("stage_jobs"."finished_at" IS NOT NULL) = ("stage_jobs"."state" IN ('done', 'failed'))),
+	CONSTRAINT "stage_jobs_result_ck" CHECK (("stage_jobs"."result_sha256" IS NULL OR "stage_jobs"."result_sha256" ~ '^[0-9a-f]{64}$') AND ("stage_jobs"."result_bytes" IS NULL OR "stage_jobs"."result_bytes" >= 0) AND "stage_jobs"."submit_attempts" >= 0 AND "stage_jobs"."polls" >= 0)
+);
+--> statement-breakpoint
+ALTER TABLE "stage_jobs" ADD CONSTRAINT "stage_jobs_run_id_runs_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."runs"("id") ON DELETE cascade ON UPDATE no action;
