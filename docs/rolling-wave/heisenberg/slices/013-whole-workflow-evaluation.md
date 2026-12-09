@@ -215,16 +215,58 @@ Exercise the full run under interruptions, source failure, cancellation and budg
 
 ## Implementation Notes
 
-- None yet.
+- **013p (branch `feat/013p-freeze-gate-b-protocol`, from `feat/new-agent` at `7c1db24`, rebased onto `74bbf7c` after 007d and 008a merged; commits `4b82238` contract and rules, `71863c1` code, tests and frozen files).** Python only, new files; no frozen Gate A file, `config/`, TypeScript, migration or dependency changed. Fable 5.2 built, tested and reviewed it, not Opus as the lane line says: the harness could not select a model per agent, and the user accepted that. The implementer and the test author worked in parallel; the tests were written without reading the code or the frozen files.
+  - `stage1/gate_b_protocol.py`: `check_protocol` (every rule, at freeze and at load), `load_protocol` and the `Protocol` guards, `mask_phenopacket`, `mask_leaks`. `stage1/gate_b_freeze.py`: `fetch`, `load_world`, `compute_freeze`, `write_freeze` and the commands `fetch`, `freeze --frozen-on`, `verify [--rebuild]`.
+  - Frozen on 2026-12-09: `protocol_manifest.v1.json` (874,536 bytes, hash `d558f02a7b9513bcbf24da1d6ef2d497a3f1967e37704c5eb880261eee85ed90`) and `answer_key.v1.json` (576,285 bytes, sha256 `12a60f2b…a930b`). Profile cases / families: development 1,053 / 271, calibration 505 / 136, held-out 1,077 / 272. Dossier diseases: 20, 5, 30. The rules were committed (`4b82238`) before any case was drawn.
+  - Dropped, by reason. Profile: 7,710 over the family cap, 29 diagnosis not in the annotations, 3 no observed finding. Dossier: 2,478 no known drug, 1,879 related to a Gate A evaluation disease, 739 related to development, 479 no PrimeKG node, 42 Gate A evaluation diseases, 95 related to an accepted disease (drawn or not), 145 not drawn.
+  - Gate A evaluation diseases are the ids in the four pair files minus the 7 development diseases that appear there only as `development_group` rows (MONDO:0004975, 0005180, 0007027, 0008383, 0010726, 0018076, 0800504): 120 diseases in 118 groups. The contract first said 127 in 125.
+  - Choices the contract left open, now in "Details fixed before the build": `freeze` requires `--frozen-on`; a shape violation stops the later checks; a profile family id is a hash of its sorted members; `mask_leaks` matches whole tokens (cohort `MAL` is not found in sex `MALE`); the annotation's PMIDs for a disease come from every row of `phenotype.hpoa`; `cases_from` takes only the contract's three values.
+  - v1 stayed byte-identical through the review (user, 2026-12-09: v1 is frozen, any rule change is `protocol_spec.v2.json`). Review fixes changed only checks, guards, the mask, tests and contract wording.
+  - Measured: `load_world` 5.5 s, `compute_freeze` 0.1 s, 766 MB peak; a load 0.04 s, after about 2 s of imports (`benchmark_lock`).
 
 ## Test Notes
 
-- None yet.
+- **013p:** 155 test functions, 242 cases (`tests/test_gate_b_protocol.py` 97, `test_gate_b_freeze.py` 41, `test_gate_b_frozen.py` 17), over a hand-built small world (`tests/gate_b_world.py`). Every contract failure case is a test. Each stored-side break recomputes the counts, reviewer time and hashes, so only the rule it names can trip.
+  - Gates at `71863c1` (after the rebase): `ruff check` clean; `pytest` 837 passed, 1 skipped; `benchmark_audit` 0 violations; `gate_b_freeze verify --rebuild` gives the same manifest and answer key. The mask over all 10,377 real packets keeps all 224,863 term ids and `mask_leaks` finds nothing.
+  - Demo (user sign-off 2026-12-09), on the frozen files with one edit each and hashes recomputed: a held-out dossier disease given rheumatoid arthritis's family id, and one held-out profile case moved to development, were `family_overlap` at the check and refused at load; `phenotype.hpoa` dated 2026-12-10 was `post_cutoff`, at the check and through `require_inputs` (the cutoff day accepted, an undated file `first_available_missing`); held-out answers were refused for purpose `development`; reviewer time 8,250 minutes (137.5 hours).
+- **Not covered (013p):** `fetch` against the network (run once by hand, not in a test); `verify --rebuild` (needs the raw downloads and the pinned data, so it is a command, not a test); whether other seeds would give a similar split; the metrics themselves (013a builds them; the review's recall numbers come from an exact-id matcher, not the Resnik baseline).
 
 ## Review Notes
 
-- None yet.
+### 013p review pass 1 (2026-12-09, uncommitted working tree, 2 Fable 5.2 reviewers)
+
+Correctness; science and leakage. Both rebuilt the manifest and the answer key from the raw files, the science reviewer with scripts of its own: same bytes, same 35 drawn diseases, nothing shared across partitions by cohort, OMIM id, PMID, label or gene. Every code fix has a test. The Must fix on the Gate A rules touched leakage but changed no frozen byte, and `ponytail-review` ran on the final diff before `71863c1` (it added item 9), so there was no second pass.
+
+Fixed in 013p:
+1. Must, fixed `[kind: vacuous-check]`: with `gate_a.evaluation_mondo_ids` or `evaluation_family_ids` emptied and the hash recomputed, both Gate A rules passed, and a world with no Gate A evaluation disease froze clean. An empty list is now a violation.
+2. Should, fixed `[kind: missing-assert]`: 7 of the 20 development diseases loaded clean as held-out, and no rule read `gate_a.development_mondo_ids`, `gate_a.files` or the draw sizes. New code `gate_a_development`; `input_pin` and `counts` extended.
+3. Should, fixed `[kind: missing-assert]`: `family_overlap` trusted the family ids the freeze wrote. A case moved under a new family id loaded clean with its disease in two partitions. The answer key's diagnosis and cohort are now a second path.
+4. Should, fixed `[kind: missing-test]`: the answer-key rules and eleven other read-side rules could each be deleted with every test green; the case-cap test passed through the answer rule.
+5. Should, fixed `[kind: contract-drift]`: the mask copied `onset` and `timeAtLastEncounter` whole (2,759 term labels and any made-up key passed; no diagnosis leaked). It now copies named leaves only.
+6. Should, fixed `[kind: aliasing]`: `cases` and `answers` returned the loader's own rows, so a caller's edit moved a held-out row into development for later callers. They return copies.
+7. Should, fixed in the contract `[kind: claim-overreach]`: `related_to_selected: 95` includes 56 diseases related only to an accepted disease that was never drawn. The contract now says "accepted, drawn or not"; the code and the frozen count stand.
+8. Nice, fixed `[kind: contract-drift]`: the contract said PrimeKG's 2023 file date bounds its availability (the spec uses the download date, 2026-10-07), that held-out diseases "are less often Mendelian" (not measured), and that 18 PMIDs "span two cohorts" (16 span two, one three, one four). `already_frozen` was unlisted. A stored input needed only its name; it must now equal the rules' input.
+9. Should, fixed `[kind: contract-drift]` (own review): a kept field took any string, so `type.id: "OMIM:154700"` or a free-text `sex` passed the mask. Kept values must now have their form (`HP:` + seven digits, an ISO 8601 duration, one of four sexes); every value in the release fits.
+10. Nice, fixed `[kind: lean]`: `fetch` wrote a second `.gitignore`; `_verify` re-implemented the reader; `__all__` was partial.
+
+Not fixed, on the roadmap (§9.5): `write_freeze` can leave a manifest without its key `[kind: partial-write]`; `verify --rebuild` prints whole case lists on one difference `[kind: unreadable-output]`.
+
+Rules of frozen v1 that the science review found wanting. They cannot change without a new hash, so they are inputs to v2 (013q; roadmap §9.5), with the user's answers of 2026-12-09:
+11. `[kind: contamination-rule]` P1 has two readings and no rule for which decides: 946 of 1,077 held-out profile cases are cited by the annotation file. v2: the uncited reading decides (131 cases, 57 families).
+12. `[kind: metric-undefined]` D2 is 0/0 for a case with no reference contradiction, with 30 families against a floor of 30. v2: such a case is left out, counted and reported; 10 held-out diseases are appended.
+13. `[kind: outcome-precedence]` the four outcomes overlap (30 bad claims of 150 is both `reject` and `insufficient_evidence`). v2: a Wilson lower bound above 0.10 is `reject` at any sample size.
+14. `[kind: artifact-signal]` absent findings act as a positive signal (exact-id Recall@10 on uncited held-out cases 0.153, and 0.351 when absent findings count as matches). v2: a reading without them is reported.
+15. `[kind: metric-undefined]` P2 has no family rule, and 8 held-out families have a disease the answer key cannot name. v2: any confident substitution in a family is an error; the key lists every diagnosis.
+16. `[kind: id-mix]` the annotation universe mixes OMIM with ORPHA and DECIPHER, and does not say whether NOT and 0/n rows count.
+17. `[kind: missingness-wording]` three contamination rows are missing (numbered sibling diseases across partitions, three-step dossier neighbours, an annotation file newer than the cases); "opaque" ids can be recomputed from the public zip.
+18. `[kind: claim-overreach]` "at least one known drug" is a flag on the PrimeKG group (2 of 30 held-out diseases have none of their own); the 8,250 minutes have no line for the D1 claim audit.
+
+`judge_budget` in 013q, checked at the user's request: it covers D1, P3 and the D2 reference as items × 2 judges, but not the qualification run (2,000 calls) or the D2 reviewer (60 calls), and D1's claim count has no cap. At N = 30: 3,560 to 6,660 calls; about $80 to $260 at the list prices of 2026-12-09, from assumed token sizes (no dossier exists to measure).
 
 ## Completion Learnings
 
-- None yet.
+- 013p: The science review ran after the freeze, so its eight rule findings could only become v2. Before hashing a protocol, work each metric through its edge cases on paper (0/0, several cases in one family, two outcomes that both apply) and have the science reviewer read the rules, not only the output.
+- 013p: An allowlist mask copies leaves and checks each value's form. Copying an allowed key's subtree whole let labels and made-up keys through, and an allowed field still took any string.
+- 013p: A freeze that is rebuilt byte for byte by a second script (the reviewer's own) is the strongest check the slice had; `verify --rebuild` keeps it as a command.
+- Promoted: missing-test → tigerstyle §4 item 5 (recurred a fourth time, with the rule already in force: the reviewer found the gaps only by deleting each rule alone and rerunning the tests, which is now the review step). claim-overreach → tigerstyle §8, "Frozen text says what was counted" (recurred: 007b's fixture claim; 013p's `related_to_selected` and known-drug scope).
+- 013p, not promoted: missing-assert, contract-drift, id-mix and missingness-wording recurred but are already promoted (§4.4, §4.3, §8), and each instance is locked by a test, contract text or a v2 item; vacuous-check, aliasing, contamination-rule, metric-undefined, outcome-precedence and artifact-signal are first occurrences, locked by tests or carried to 013q; partial-write and unreadable-output are on the roadmap; lean is taste.
