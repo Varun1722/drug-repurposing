@@ -112,7 +112,7 @@
         "family_ids_max": 200,
         "known_drug_required": true
       },
-      "scope": "Each calibration and held-out disease belongs to a PrimeKG disease group with at least one known drug in the pinned MATRIX snapshot. A disease may have no known drug of its own (2 of the 30 v1 held-out diseases). Gate B therefore says nothing about diseases whose group has no known treatment."
+      "scope": "Each calibration and held-out disease belongs to a PrimeKG disease group with at least one known drug in the pinned MATRIX snapshot. A disease may have no known drug of its own (3 of the 40 held-out diseases: MONDO:0001742, MONDO:0044210 and the appended MONDO:0000468). Gate B therefore says nothing about diseases whose group has no known treatment."
     }
   },
   "demonstration_cases": [
@@ -201,7 +201,11 @@
       "output_tokens_max": 16000,
       "timeout_seconds": 300,
       "transport_retries_max": 1,
+      "retry_wait_seconds": 10,
+      "retry_after_max_seconds": 60,
+      "consecutive_transport_failures_max": 5,
       "bound": "Logical calls of a run are at most judge_budget's lines for that run, asserted before the first call. Each logical call makes at most 1 + transport_retries_max attempts.",
+      "retry": "Before the retry the run waits the provider's retry-after header, at most retry_after_max_seconds, or retry_wait_seconds when there is none. HTTP 401, 402, 403 or 404 stops the run. consecutive_transport_failures_max calls in a row of one model that end transport_failed stop the run. A stopped run keeps every reply already received.",
       "refused_or_unparsable": "Stored as cannot_tell, which counts as unsupported. Never retried.",
       "transport_failed": "A call whose last attempt still fails in transport is stored as cannot_tell with reason transport_failed, counted and reported."
     },
@@ -223,9 +227,9 @@
     "qualification": {
       "dataset": "medfact_bench",
       "components": ["bioasq-fact", "healthver", "medaesqa", "pubmedqa-fact", "scifact"],
-      "eligible": "Rows within 007b's caps: claim at most claim_chars_max characters and source at most passage_chars_max. 2,177 of 14,274 rows have a longer source and none a longer claim (checked 2026-12-09); they are excluded before the draw and the count is reported (scifact keeps 259 of 340, the fewest).",
+      "eligible": "Rows within 007b's caps (claim at most claim_chars_max and source at most passage_chars_max, in UTF-16 code units), one row per distinct (claim, source) pair: the lowest row index. A pair whose rows map to both entailed and not entailed is dropped whole. Checked 2026-12-09: 2,177 of 14,274 rows have a longer source and none a longer claim; 1,461 rows in 423 pairs are labelled both ways (all medaesqa); 1,322 rows repeat a kept pair. 9,314 rows remain (scifact keeps 258 of 340, the fewest). Each count is reported.",
       "key": "row index in the pinned parquet",
-      "order": "Within each component, eligible rows in seeded order.",
+      "order": "Within each component, eligible rows in seeded order of their row index.",
       "items_per_component": 200,
       "pilot_items_per_component": 20,
       "pilot_rule": "The pilot takes the 20 eligible rows that follow the 200 qualification rows in each component's seeded order, so the two never share a row.",
@@ -235,7 +239,9 @@
       "catch_lower_min": 0.8,
       "false_alarm_upper_max": 0.2,
       "interval": "wilson_95",
-      "qualified": "The panel's catch has a Wilson 95% lower bound at least catch_lower_min and its false_alarm a Wilson 95% upper bound at most false_alarm_upper_max. Otherwise D1 and P3 are insufficient_evidence.",
+      "no_reply_rows_max": 10,
+      "no_reply": "A row on which a judge gave no reply (transport_failed, an HTTP error, a malformed response) is left out of that judge's matrix and of the panel's, and counted by reason. More than no_reply_rows_max such rows for either judge makes the panel unqualified. A refused, unparsable or output-capped reply is a reply: it is cannot_tell and counts as a flag.",
+      "qualified": "The panel's catch has a Wilson 95% lower bound at least catch_lower_min, its false_alarm a Wilson 95% upper bound at most false_alarm_upper_max, and no judge has more than no_reply_rows_max rows without a reply. Otherwise D1 and P3 are insufficient_evidence.",
       "record": "Stored and hashed before the first held-out item is judged: each model's api_id and effort, the prompt hashes, every response verbatim, both matrices and the qualified verdict. Qualification reads no Gate B case."
     },
     "correction": {
@@ -268,8 +274,9 @@
     "rule": "calls = cases x arms x items_per_case x models per line, recomputed from the manifest's own cases. judges.qualification counts its items (1,000) and judges.pilot its pilot items (100) as cases. A qualification rerun after a prompt or model change is another qualification line, recorded with its date."
   },
   "contamination_rows": [
-    {"what": "held_out_profile_cases_cited_by_annotation", "note": "Replaces v1's note: P1 decides on the uncited held-out cases; the cited ones are reported."},
-    {"what": "numbered_sibling_diseases_across_partitions", "note": "Counted at the freeze: diseases in different partitions whose labels differ only by a trailing number or letter (type 1, type 2). Families join on cohort, OMIM id and PMID, so siblings can split."},
+    {"what": "held_out_profile_cases_cited_by_annotation", "note": "Counted at the freeze: held-out profile cases whose study the annotation universe cites for their diagnosis (annotation_cites_case_study), so the annotation may have been written from the case. P1 decides on the uncited held-out cases; the cited ones are reported."},
+    {"what": "numbered_sibling_diseases_across_partitions", "note": "Counted at the freeze: distinct held-out profile diagnoses whose label, without one trailing number or letter (Arabic or Roman numeral with an optional letter, or a single letter, optionally after 'type': type 1, type IX, 2B), equals such a label of a development or calibration diagnosis. Families join on cohort, OMIM id and PMID, so siblings can split."},
+    {"what": "dossier_no_known_drug", "note": "Universe diseases removed as no_known_drug: their PrimeKG group has no known drug in the pinned MATRIX snapshot. A drawn disease's group has one, but the disease may have none of its own (3 of the 40 held-out diseases), so Gate B says nothing about diseases whose group has no known treatment."},
     {"what": "dossier_neighbours_within_three_steps", "note": "Counted at the freeze: held-out dossier diseases within three disease_disease steps of a development or calibration disease. The family is one step, so nearer relatives across partitions can share drugs."},
     {"what": "annotation_newer_than_cases", "note": "phenotype.hpoa (2026-09-03) is newer than the phenopacket release (2026-06-09), so an annotation may have been written from these cases."},
     {"what": "masked_ids_recomputable", "note": "A masked profile id is a hash of the protocol id, version and the public phenopacket id. It hides the id from the method, not from anyone holding the public zip."},
