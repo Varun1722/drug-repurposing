@@ -13,7 +13,7 @@ Give runs a place to keep their evidence, so nothing is lost to truncation or re
 
 ## Planned pull requests
 
-007a is done (2026-12-09). 007b is approved (2026-12-09) and in progress on `feat/007b-trace-one-claim`. The remaining PRs are outlines; prepare each before build. See the [delivery table](../project.md#delivery-order).
+007a and 007b are done (2026-12-09). The remaining PRs (007c, 007d) are outlines; prepare each before build. See the [delivery table](../project.md#delivery-order).
 
 ### 007a
 
@@ -168,6 +168,11 @@ Show a comparison card per analogue: source disease and subtype, most informativ
   - `lib/candidate-records.ts`: strict zod schemas mirror `lib/candidate-types.ts` through `satisfies`, so they fail the type check if they drift apart. Beyond the schema, a save refuses a result that disagrees with its request (query, variant, `matrix_only` without TxGNN `not_run`, more candidates than `top_k`), an inconsistent PrimeKG node, and a pick that is missing or appears twice. The save is one CTE statement; the read is one `LEFT JOIN` statement, which tells "not yours" (`null`) from "none" (`[]`).
   - Choices the contract left open: empty pins are refused; `__proto__` keys in records are refused (zod drops them silently); a repeat save's no-op `DO UPDATE` keeps the stored values; a stored v1 record that fails its schema is an `AssertionError` (our own data), and only an unknown version is `unsupported_version`; error paths print non-identifier keys as `[…]`, so record keys stay out of logs; `top_k` 0 is valid; the read lower-cases the run id.
   - Not added: a database `CHECK` on `candidate_hypotheses.list` (the contract says `text`; the read asserts it).
+- **007b (branch `feat/007b-trace-one-claim`, from `feat/new-agent` at `689756b`; commits `6ada5ab` contract and fixtures, `14cbb5c` code and tests).** TypeScript only. Opus built, tested and reviewed it; the tests were written without reading the code.
+  - `lib/evidence-records.ts`: strict zod input; caps before any decoding; the artifact decoded with a strict UTF-8 decoder and parsed once per distinct `Uint8Array`; openFDA source fields, `terms.url` and the release date compared with the stored bytes; the passage found at its locator. One CTE statement writes artifacts (base64 in a JSON parameter, decoded in SQL, inserted in sha256 order), the claim and its evidence; one statement reads, shipping each artifact once (`row_number() OVER (PARTITION BY sha256)`) and re-running every write check as an assert.
+  - Migration 0008: drizzle-kit emitted the `candidate_hypotheses` `UNIQUE (id, run_id)` after the foreign key that needs it (Postgres refuses, 42830); it was moved first by hand. `bytea` is a `customType` (drizzle-orm 0.45.4 has none); no bytes cross the driver as `bytea` in either direction.
+  - Choices the contract left open, now written into it: `SavedClaim`'s shape, the `claim_sha256` and `record_sha256` formulas, 0-based ordinals, claims in save order.
+  - Applied to Neon on 2026-12-09 with migrations 0006 and 0007, from this branch, to the database in `heisenberg/.env`; a read-only check found all five tables, `runs.tokens` and the new constraints.
 
 ## Test Notes
 
@@ -177,6 +182,11 @@ Show a comparison card per analogue: source disease and subtype, most informativ
   - Gates at `0c8f570`: `pnpm lint` 0, `next typegen` + `tsc` 0, `pnpm test` 718/718, the property file 4/4 in about 6 s.
   - Demo (user sign-off 2026-12-09), on a throwaway database: a run saved at 0006 read the same after 0007 and had `[]`; the three fixture rows saved under one manifest; an orphan candidate was refused (23503); a new PGlite on the same files, with `fetch` throwing, reopened all three with the same ids, ranks and nulls (Teriflunomide MATRIX rank 6 and TxGNN 2862; Azathioprine `matrix: null`, `trained_label`; Chlophedianol `txgnn: null`, `no_score`).
 - **Not covered (007a):** two identical saves at once on a multi-connection Postgres; Neon's HTTP encoding and size limits; P2 through the neon-http stand-in (PGlite driver only). Roadmap §9.5 has the Neon check.
+- **007b:** 78 tests in `tests/evidence-records.test.ts`. Every contract failure case is a test; each refused save also checks that no artifact, claim or evidence row was written. Reopen, rollback and repeats also run through the neon-http stand-in (one client call per save and per read).
+  - The test author took two details the contract had left out (the `SavedClaim` shape and the hash formulas) from the implementer; both are now in the contract.
+  - Gates at `14cbb5c`: `pnpm lint` 0, `next typegen` + `tsc` 0, `pnpm test` 796/796, `drizzle-kit check` clean.
+  - Demo (user sign-off 2026-12-09, on applying the migrations), on a throwaway database: the candidate and both claims saved (3 evidence ids, then `[]`); a locator one character off refused as `dangling`, nothing written; a CC-BY-NC-4.0 source refused as `restricted`, then the same text saved `unverified` with that reason; a second run's claim over the same label left one artifact row (1 artifact, 4 claims, 6 evidence); a new PGlite on the same files, with `fetch` throwing, reopened all 3 claims with the same ids, the stored artifact byte-equal to the fixture (107,632 bytes, `7c4fb0ac…`), each passage found in its field, `curated`/`unreviewed`.
+- **Not covered (007b):** two concurrent saves on a multi-connection Postgres (the lock order is reasoned, not run); a save and reopen against Neon itself (roadmap §9.5).
 
 ## Review Notes
 
@@ -196,6 +206,19 @@ Storage correctness and scientific provenance, `ponytail-review` plus tigerstyle
 
 The fixes were committed (`0c8f570`) before `ponytail-review` ran on them; it ran after the commit and found nothing.
 
+### 007b review pass 1 (2026-12-09, uncommitted working tree, 2 Opus reviewers)
+
+Storage correctness; scientific provenance and rights. The provenance reviewer re-fetched the label: byte-equal to the fixture. Every fix has a test; `ponytail-review` ran on the fixes before the commit and found nothing.
+
+1. Should, fixed `[kind: claim-overreach]`: the claim said "the active metabolite" (the label: "an"), said leflunomide where the indication passage says ARAVA, and did not say US label. Reworded, and the label's description passage ("ARAVA (leflunomide) is …") added as third evidence.
+2. Should, fixed `[kind: verified-overclaim]`: the provenance called the text "FDA-approved labeling"; openFDA says FDA neither altered nor verified it and it may differ from the approved labeling.
+3. Should, fixed `[kind: missing-test]`: nothing tied the recorded source fields to the stored bytes (a wrong `spl_version` passed every test). Now checked at save (`invalid`) and read (assert), with the release date.
+4. Should, fixed `[kind: missingness-wording]`: the `first_available` reason counted 24 earlier versions; DailyMed lists 24 in all, this one included. Reworded with what openFDA and DailyMed each report.
+5. Should, fixed `[kind: missing-test]`: no test tripped the read-side licence assert.
+6. Should, fixed `[kind: missing-test]`: no test saved two distinct artifacts, or a pooled `Buffer` that starts partway into its memory. Added, plus a database `CHECK` that content matches its sha256 and byte count.
+7. Nice, fixed `[kind: lock-order]`: two concurrent saves over the same new artifacts in opposite order could deadlock; artifacts are now inserted in sha256 order.
+8. Nice, fixed `[kind: date-semantics]`: `release` (effective 2025-06-04) predates public availability (DailyMed 2025-06-09); the contract now says cutoffs use `first_available`, never `release`.
+
 ## Completion Learnings
 
 - Strict schemas plus a property test caught what example tests missed: zod drops a `__proto__` record key without an error. Generate record keys from the whole string space, not only identifiers.
@@ -203,3 +226,8 @@ The fixes were committed (`0c8f570`) before `ponytail-review` ran on them; it ra
 - Run `ponytail-review` on the final diff, review fixes included, before the commit. 007a ran it on the fixes only after committing.
 - Promoted: missingness-wording → tigerstyle §8 (it recurred: 004 review item 4 said "no TxGNN score exists" for a withheld score; 007a said "withheld" for a missing one).
 - Not promoted, first occurrence and each locked by a test: id-mix, missing-test, missing-assert, contract-drift, dropped-data.
+- 007b: A located passage is not a supported claim. The machine checks location; the claim text must still say no more than its passages ("an" active metabolite, the brand-to-drug link, the jurisdiction). Review the wording of fixture claims before they are hashed into records later slices inherit.
+- 007b: drizzle-kit can emit a constraint after the foreign key that depends on it; read every generated migration and apply it once to a fresh PGlite before review.
+- 007b: Pass binary data through SQL as text decoded in SQL (base64 in, `encode` out), so the driver's binary encoding never matters and the neon-http stand-in stays a faithful proxy.
+- Promoted: missing-test → tigerstyle §4 item 5 (it recurred: 007a's cascade, byte-cap and manifest-hash gaps; 007b's source-field, read-side licence and multi-artifact gaps). Each read-side half of a pair check gets a test that breaks only the stored side.
+- 007b, not promoted (first occurrence, each locked by a test or contract text): claim-overreach, verified-overclaim, lock-order, date-semantics. missingness-wording recurred, but as a wrong count, which the §8 rule already forbids.
