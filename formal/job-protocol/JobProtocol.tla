@@ -1,0 +1,295 @@
+---------------------------- MODULE JobProtocol ----------------------------
+(***************************************************************************)
+(* The 008a job protocol: an Inngest workflow submits one stage 1 job by   *)
+(* idempotency key, saves its id, polls it, and commits its result and     *)
+(* charge in Postgres. Contract: docs/rolling-wave/heisenberg/slices/      *)
+(* 008-durable-workflow.md, section 008a.                                  *)
+(*                                                                         *)
+(* P1 OneJob: each key has at most one remote job, at most one committed   *)
+(*    result and at most one charge. Harm: paid work done twice, or a      *)
+(*    result charged twice.                                                *)
+(* P2 Ends: every key's row ends done, or failed with a reason, and every  *)
+(*    workflow run ends. Harm: a job stuck forever with no reason.         *)
+(*                                                                         *)
+(* One key (keys share nothing: the service's key table and the row's      *)
+(* unique constraint are per key) and two workflow runs for it, which may  *)
+(* interleave (safety does not rely on Inngest's per-key concurrency).     *)
+(*                                                                         *)
+(* Assumptions:                                                            *)
+(*  - Inngest runs a step at least once and re-runs it from its start,     *)
+(*    with the same saved inputs, until its result is recorded; a recorded *)
+(*    result is never re-run (Crash). 008a's Dev Server run confirms this. *)
+(*  - Each SQL statement is atomic (one statement per write and read).     *)
+(*  - The service may restart (forgets jobs, keys, draws a new epoch),     *)
+(*    rotate its key table at KEYS_MAX (new epoch, keeps jobs), evict a    *)
+(*    finished job (MAX_KEPT), or never finish a job (a hang).             *)
+(*  - A step may exhaust its retries; onFailure then fails the row.        *)
+(*                                                                         *)
+(* Covers (heisenberg/): lib/stage-jobs.ts (every function),               *)
+(* lib/stage1-job-workflow.ts (the function and its keyed HTTP calls),     *)
+(* tests/_stage1-double.ts (submit, epoch, status, restart, rotate,        *)
+(* evict). Last checked against commit: see .claude/skills/                *)
+(* verify-job-protocol/SKILL.md.                                           *)
+(***************************************************************************)
+EXTENDS Naturals, FiniteSets
+
+CONSTANTS
+    Runs,               \* workflow runs for the one key
+    MaxCrashes,         \* step interruptions, all runs together
+    MaxRestarts,        \* service restarts
+    MaxRotations,       \* key-table rotations at KEYS_MAX
+    MaxPolls,           \* POLLS_MAX; stands for POLL_DEADLINE too
+    \* Broken variants; each is FALSE in the real protocol.
+    IgnoreKey,          \* A: the service does not reconcile by key
+    SendCurrentEpoch,   \* B: submit sends the service's epoch, not the saved one
+    UnguardedCommit,    \* C: the commit does not check the row is still submitted
+    NoPollDeadline,     \* D: a job that stays queued is polled forever
+    Nil                 \* a model value: a run with nothing in flight
+
+NONE == "none"
+NoJob == 0   \* job ids are 1, 2, ...
+Terminal == {"done", "failed"}
+StepStart == [r_epoch |-> "r_epoch", r_insert |-> "r_epoch", r_memo |-> "r_epoch",
+              s_post |-> "s_post", s_write |-> "s_post", s_memo |-> "s_post",
+              p_status |-> "p_status", p_write |-> "p_status", p_memo |-> "p_status"]
+
+VARIABLES
+    epoch,      \* service: its current epoch
+    keyTable,   \* service: the job id held for the key, or NoJob
+    jobState,   \* service ledger: every job ever accepted (1..n) -> queued|done|failed|forgotten
+    restarts, rotations,
+    row,        \* Postgres: the stage_jobs row for the key
+    commits,    \* ghost: commit statements that took effect
+    asserted,   \* ghost: an AssertionError fired (a different job id on the row)
+    pc,         \* each run's position: a step's micro-steps, or "end"
+    memo,       \* each run's saved step outputs (Inngest memoization)
+    local,      \* each run's in-flight value inside a step (lost on a crash)
+    crashes
+
+vars == <<epoch, keyTable, jobState, restarts, rotations, row, commits, asserted,
+          pc, memo, local, crashes>>
+
+Jobs == DOMAIN jobState
+NoRow == [state |-> NONE, epoch |-> 0, job |-> NoJob, reason |-> NONE,
+          charge |-> 0, committed |-> NoJob, polls |-> 0]
+
+Init ==
+    /\ epoch = 1 /\ keyTable = NoJob /\ jobState = [j \in {} |-> NONE]
+    /\ restarts = 0 /\ rotations = 0
+    /\ row = NoRow /\ commits = 0 /\ asserted = FALSE
+    /\ pc = [r \in Runs |-> "r_epoch"]
+    /\ memo = [r \in Runs |-> [epoch |-> 0, job |-> NoJob]]
+    /\ local = [r \in Runs |-> Nil]
+    /\ crashes = 0
+
+Service == <<epoch, keyTable, jobState, restarts, rotations>>
+Ghosts == <<commits, asserted>>
+
+\* Fail the row with a reason, only if it is not terminal yet.
+FailRow(reason) ==
+    IF row.state \in Terminal THEN row
+    ELSE [row EXCEPT !.state = "failed", !.reason = reason]
+
+----------------------------------------------------------------------------
+(* Step "reserve": GET /epoch, then INSERT ... ON CONFLICT DO NOTHING       *)
+(* RETURNING the row (the first epoch wins).                               *)
+
+ReserveEpoch(r) ==
+    /\ pc[r] = "r_epoch"
+    /\ local' = [local EXCEPT ![r] = [epoch |-> epoch]]
+    /\ pc' = [pc EXCEPT ![r] = "r_insert"]
+    /\ UNCHANGED <<Service, row, Ghosts, memo, crashes>>
+
+ReserveInsert(r) ==
+    /\ pc[r] = "r_insert"
+    /\ LET new == IF row.state = NONE
+                  THEN [NoRow EXCEPT !.state = "reserved", !.epoch = local[r].epoch]
+                  ELSE row
+       IN /\ row' = new
+          /\ local' = [local EXCEPT ![r] = new]
+    /\ pc' = [pc EXCEPT ![r] = "r_memo"]
+    /\ UNCHANGED <<Service, Ghosts, memo, crashes>>
+
+\* Inngest records the step's result; the run branches on it.
+ReserveMemo(r) ==
+    /\ pc[r] = "r_memo"
+    /\ memo' = [memo EXCEPT ![r] = [epoch |-> local[r].epoch, job |-> local[r].job]]
+    /\ pc' = [pc EXCEPT ![r] =
+                IF local[r].state \in Terminal THEN "end"
+                ELSE IF local[r].job # NoJob THEN "p_status"
+                ELSE "s_post"]
+    /\ local' = [local EXCEPT ![r] = Nil]
+    /\ UNCHANGED <<Service, row, Ghosts, crashes>>
+
+----------------------------------------------------------------------------
+(* Step "submit": POST /submit {key, epoch}, then one UPDATE that records   *)
+(* the job id on a reserved row (or fails it on epoch_changed) and         *)
+(* RETURNS the row.                                                        *)
+
+SubmitPost(r) ==
+    /\ pc[r] = "s_post"
+    /\ LET sent == IF SendCurrentEpoch THEN epoch ELSE memo[r].epoch
+           n == Cardinality(Jobs) + 1
+       IN IF sent # epoch
+          THEN /\ local' = [local EXCEPT ![r] = [kind |-> "epoch_changed", job |-> NoJob]]
+               /\ UNCHANGED <<keyTable, jobState>>
+          ELSE IF ~IgnoreKey /\ keyTable # NoJob
+          THEN /\ local' = [local EXCEPT ![r] = [kind |-> "job", job |-> keyTable]]
+               /\ UNCHANGED <<keyTable, jobState>>
+          ELSE /\ jobState' = [j \in Jobs \cup {n} |->
+                                 IF j = n THEN "queued" ELSE jobState[j]]
+               /\ keyTable' = n
+               /\ local' = [local EXCEPT ![r] = [kind |-> "job", job |-> n]]
+    /\ pc' = [pc EXCEPT ![r] = "s_write"]
+    /\ UNCHANGED <<epoch, restarts, rotations, row, Ghosts, memo, crashes>>
+
+SubmitWrite(r) ==
+    /\ pc[r] = "s_write"
+    /\ LET reply == local[r]
+           new == IF row.state # "reserved" THEN row
+                  ELSE IF reply.kind = "epoch_changed" THEN FailRow("epoch_changed")
+                  ELSE [row EXCEPT !.state = "submitted", !.job = reply.job]
+       IN /\ row' = new
+          /\ local' = [local EXCEPT ![r] = new]
+          \* lib/stage-jobs.ts asserts the row holds the job the service returned.
+          /\ asserted' = (asserted \/ (reply.kind = "job" /\ new.job # NoJob /\ new.job # reply.job))
+    /\ pc' = [pc EXCEPT ![r] = "s_memo"]
+    /\ UNCHANGED <<Service, commits, memo, crashes>>
+
+SubmitMemo(r) ==
+    /\ pc[r] = "s_memo"
+    /\ memo' = [memo EXCEPT ![r].job = local[r].job]
+    /\ pc' = [pc EXCEPT ![r] = IF local[r].state \in Terminal THEN "end" ELSE "p_status"]
+    /\ local' = [local EXCEPT ![r] = Nil]
+    /\ UNCHANGED <<Service, row, Ghosts, crashes>>
+
+----------------------------------------------------------------------------
+(* Step "poll-<i>": GET /status/{job}, then one UPDATE guarded by the row's *)
+(* state and job id that RETURNS the row; "done" commits and charges.      *)
+
+PollStatus(r) ==
+    /\ pc[r] = "p_status"
+    /\ LET j == memo[r].job
+       IN local' = [local EXCEPT ![r] = [status |->
+                      IF jobState[j] = "forgotten" THEN "unknown" ELSE jobState[j]]]
+    /\ pc' = [pc EXCEPT ![r] = "p_write"]
+    /\ UNCHANGED <<Service, row, Ghosts, memo, crashes>>
+
+PollWrite(r) ==
+    /\ pc[r] = "p_write"
+    /\ LET status == local[r].status
+           j == memo[r].job
+           guard == row.state = "submitted" /\ row.job = j
+           commit == status = "done" /\ (guard \/ (UnguardedCommit /\ row.job = j /\ row.state = "done"))
+           new ==
+             IF commit THEN [row EXCEPT !.state = "done", !.committed = j,
+                                        !.charge = row.charge + 1]
+             ELSE IF ~guard THEN row
+             ELSE IF status = "failed" THEN FailRow("job_failed")
+             ELSE IF status = "unknown" THEN FailRow("job_forgotten")
+             ELSE IF NoPollDeadline THEN row
+             ELSE IF row.polls + 1 >= MaxPolls
+                  THEN [FailRow("poll_deadline") EXCEPT !.polls = row.polls + 1]
+             ELSE [row EXCEPT !.polls = row.polls + 1]
+       IN /\ row' = new
+          /\ local' = [local EXCEPT ![r] = new]
+          /\ commits' = commits + (IF commit THEN 1 ELSE 0)
+    /\ pc' = [pc EXCEPT ![r] = "p_memo"]
+    /\ UNCHANGED <<Service, asserted, memo, crashes>>
+
+\* The poll's result is recorded; the run ends or sleeps and polls again.
+PollMemo(r) ==
+    /\ pc[r] = "p_memo"
+    /\ pc' = [pc EXCEPT ![r] = IF local[r].state \in Terminal THEN "end" ELSE "p_status"]
+    /\ local' = [local EXCEPT ![r] = Nil]
+    /\ UNCHANGED <<Service, row, Ghosts, memo, crashes>>
+
+RunStep(r) ==
+    \/ ReserveEpoch(r) \/ ReserveInsert(r) \/ ReserveMemo(r)
+    \/ SubmitPost(r) \/ SubmitWrite(r) \/ SubmitMemo(r)
+    \/ PollStatus(r) \/ PollWrite(r) \/ PollMemo(r)
+
+----------------------------------------------------------------------------
+(* Interruptions and the service's own moves.                              *)
+
+\* The worker dies inside a step: what the step did outside stays done, its
+\* in-flight value is lost, and Inngest runs the step again from its start.
+Crash(r) ==
+    /\ pc[r] # "end"
+    /\ crashes < MaxCrashes
+    /\ pc' = [pc EXCEPT ![r] = StepStart[pc[r]]]
+    /\ local' = [local EXCEPT ![r] = Nil]
+    /\ crashes' = crashes + 1
+    /\ UNCHANGED <<Service, row, Ghosts, memo>>
+
+\* A step runs out of retries; onFailure fails the row (one statement).
+GiveUp(r) ==
+    /\ pc[r] # "end"
+    /\ row' = FailRow("step_failed")
+    /\ pc' = [pc EXCEPT ![r] = "end"]
+    /\ local' = [local EXCEPT ![r] = Nil]
+    /\ UNCHANGED <<Service, Ghosts, memo, crashes>>
+
+\* Not fair: a job may hang forever.
+Finish(j) ==
+    /\ jobState[j] = "queued"
+    /\ \E s \in {"done", "failed"} : jobState' = [jobState EXCEPT ![j] = s]
+    /\ UNCHANGED <<epoch, keyTable, restarts, rotations, row, Ghosts, pc, memo, local, crashes>>
+
+\* MAX_KEPT: a finished job falls out of memory.
+Evict(j) ==
+    /\ jobState[j] \in Terminal
+    /\ jobState' = [jobState EXCEPT ![j] = "forgotten"]
+    /\ UNCHANGED <<epoch, keyTable, restarts, rotations, row, Ghosts, pc, memo, local, crashes>>
+
+Restart ==
+    /\ restarts < MaxRestarts
+    /\ restarts' = restarts + 1
+    /\ epoch' = epoch + 1
+    /\ keyTable' = NoJob
+    /\ jobState' = [j \in Jobs |-> "forgotten"]
+    /\ UNCHANGED <<rotations, row, Ghosts, pc, memo, local, crashes>>
+
+\* KEYS_MAX reached: the key table starts over under a new epoch; jobs stay.
+Rotate ==
+    /\ rotations < MaxRotations
+    /\ rotations' = rotations + 1
+    /\ epoch' = epoch + 1
+    /\ keyTable' = NoJob
+    /\ UNCHANGED <<jobState, restarts, row, Ghosts, pc, memo, local, crashes>>
+
+Next ==
+    \/ \E r \in Runs : RunStep(r) \/ Crash(r) \/ GiveUp(r)
+    \/ \E j \in Jobs : Finish(j) \/ Evict(j)
+    \/ Restart \/ Rotate
+
+Spec == Init /\ [][Next]_vars /\ \A r \in Runs : WF_vars(RunStep(r))
+
+----------------------------------------------------------------------------
+(* Properties.                                                             *)
+
+TypeOK ==
+    /\ row.state \in {NONE, "reserved", "submitted", "done", "failed"}
+    /\ row.charge \in Nat /\ commits \in Nat
+    /\ \A j \in Jobs : jobState[j] \in {"queued", "done", "failed", "forgotten"}
+
+\* P1: at most one remote job, one committed result and one charge per key;
+\* the committed result is the row's own job's; no assertion fired.
+OneJob ==
+    /\ Cardinality(Jobs) <= 1
+    /\ commits <= 1
+    /\ row.charge <= 1
+    /\ row.state = "done" => row.committed = row.job
+    /\ ~asserted
+
+\* P2, the part that holds in every state: failed iff a reason is recorded.
+FailedHasReason == (row.state = "failed") <=> (row.reason # NONE)
+
+\* A terminal row never changes again.
+TerminalIsFinal == [][row.state \in Terminal => row' = row]_row
+
+\* P2: the row ends done or failed, and every run ends.
+Ends ==
+    /\ <>(row.state \in Terminal)
+    /\ \A r \in Runs : <>(pc[r] = "end")
+=============================================================================
