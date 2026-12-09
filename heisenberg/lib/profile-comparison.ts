@@ -10,7 +10,7 @@
 
 import { z } from "zod/v4"
 import { assert } from "./assert"
-import type { CandidateRequest } from "./candidate-service"
+import type { CandidatesRequest } from "./candidate-service"
 
 /** Gate B's borrowed-drug slots per decision. */
 export const PROFILE_BORROWED_MAX = 5
@@ -613,7 +613,7 @@ export function decide(comparison: ProfileComparison, choice: ProfileChoice): Pr
 export function nameRequest(
   decision: ConfirmIdentityDecision,
   options: { variant: "transformed" | "raw"; topK: number; matrixOnly: boolean }
-): CandidateRequest {
+): CandidatesRequest {
   assert(decision.kind === "confirm_identity", "only a confirmed identity uses the name path")
-  return { query: decision.mondo_id, variant: options.variant, topK: options.topK, matrixOnly: options.matrixOnly }
+  return { query: decision.mondo_id, variant: options.variant, top_k: options.topK, matrix_only: options.matrixOnly }
 }
