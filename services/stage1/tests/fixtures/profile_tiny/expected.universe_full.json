@@ -1,0 +1,655 @@
+{
+  "abstain_reason": null,
+  "cards": [
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:100002",
+          "disease_name": "Tiny disease two",
+          "evidence": "PCS",
+          "frequency": "",
+          "hpo_id": "HP:0100003",
+          "label": "curated",
+          "onset": "HP:0003577",
+          "reference": "PMID:9000002",
+          "source": "hpo_annotations",
+          "term": "Tiny skeletal finding 2"
+        },
+        "ic": 1.386294361,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Tiny disease two",
+        "omim_id": "OMIM:100002"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "mondo_id",
+          "group_id": "MONDO:0100002",
+          "member_mondo_ids": [
+            "MONDO:0100002"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0100002",
+            "name": "tiny disease two"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:100002",
+          "disease_name": "Tiny disease two",
+          "evidence": "PCS",
+          "frequency": "",
+          "hpo_id": "HP:0100003",
+          "label": "curated",
+          "onset": "HP:0003577",
+          "reference": "PMID:9000002",
+          "source": "hpo_annotations",
+          "term": "Tiny skeletal finding 2"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0100002",
+          "ic": 0.693147181,
+          "index": 0,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Tiny skeletal finding 1a"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000924",
+          "ic": 0.287682072,
+          "label": "computed",
+          "term": "Abnormality of the skeletal system"
+        }
+      },
+      "rank": 1,
+      "rank_hi": 1,
+      "rank_lo": 1,
+      "resemblance": {
+        "disease_to_profile": 0.326943084,
+        "label": "computed",
+        "profile_to_disease": 0.490414627,
+        "score": 0.408678855
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:100002",
+          "disease_name": "Tiny disease two",
+          "evidence": "PCS",
+          "frequency": "HP:0040282",
+          "hpo_id": "HP:0100021",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:9000002",
+          "source": "hpo_annotations",
+          "term": "Tiny head finding 1"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0100021",
+          "ic": 0.693147181,
+          "index": 1,
+          "label": "observed",
+          "term": "Tiny head finding 1"
+        },
+        "mica": {
+          "hpo_id": "HP:0100021",
+          "ic": 0.693147181,
+          "label": "computed",
+          "term": "Tiny head finding 1"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "kind": "none",
+        "reason": "every_annotated_finding_assessed"
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Tiny disease one",
+        "omim_id": "OMIM:100001"
+      },
+      "donor_drugs": {
+        "drugs": [
+          {
+            "drug_ec_id": "EC:00001",
+            "drug_name": "Tinydrug 1",
+            "known_for_mondo_ids": [
+              "MONDO:0100001"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00002",
+            "drug_name": "Tinydrug 2",
+            "known_for_mondo_ids": [
+              "MONDO:0100009"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00003",
+            "drug_name": "Tinydrug 3",
+            "known_for_mondo_ids": [
+              "MONDO:0100001"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00004",
+            "drug_name": "Tinydrug 4",
+            "known_for_mondo_ids": [
+              "MONDO:0100009"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00005",
+            "drug_name": "Tinydrug 5",
+            "known_for_mondo_ids": [
+              "MONDO:0100001"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00006",
+            "drug_name": "Tinydrug 6",
+            "known_for_mondo_ids": [
+              "MONDO:0100009"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00007",
+            "drug_name": "Tinydrug 7",
+            "known_for_mondo_ids": [
+              "MONDO:0100001"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00008",
+            "drug_name": "Tinydrug 8",
+            "known_for_mondo_ids": [
+              "MONDO:0100009"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00009",
+            "drug_name": "Tinydrug 9",
+            "known_for_mondo_ids": [
+              "MONDO:0100001"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00010",
+            "drug_name": "Tinydrug 10",
+            "known_for_mondo_ids": [
+              "MONDO:0100009"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00011",
+            "drug_name": "Tinydrug 11",
+            "known_for_mondo_ids": [
+              "MONDO:0100001"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00012",
+            "drug_name": "Tinydrug 12",
+            "known_for_mondo_ids": [
+              "MONDO:0100009"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00013",
+            "drug_name": "Tinydrug 13",
+            "known_for_mondo_ids": [
+              "MONDO:0100001"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00014",
+            "drug_name": "Tinydrug 14",
+            "known_for_mondo_ids": [
+              "MONDO:0100009"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00015",
+            "drug_name": "Tinydrug 15",
+            "known_for_mondo_ids": [
+              "MONDO:0100001"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00016",
+            "drug_name": "Tinydrug 16",
+            "known_for_mondo_ids": [
+              "MONDO:0100009"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00017",
+            "drug_name": "Tinydrug 17",
+            "known_for_mondo_ids": [
+              "MONDO:0100001"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00018",
+            "drug_name": "Tinydrug 18",
+            "known_for_mondo_ids": [
+              "MONDO:0100009"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00019",
+            "drug_name": "Tinydrug 19",
+            "known_for_mondo_ids": [
+              "MONDO:0100001"
+            ]
+          },
+          {
+            "drug_ec_id": "EC:00020",
+            "drug_name": "Tinydrug 20",
+            "known_for_mondo_ids": [
+              "MONDO:0100009"
+            ]
+          }
+        ],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "100001_100009",
+          "member_mondo_ids": [
+            "MONDO:0100001",
+            "MONDO:0100009"
+          ]
+        },
+        "label": "curated",
+        "n_total": 22,
+        "status": "known"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0100001",
+            "name": "tiny disease one"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:100001",
+          "disease_name": "Tiny disease one",
+          "evidence": "TAS",
+          "frequency": "HP:0040281",
+          "hpo_id": "HP:0100011",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:100001",
+          "source": "hpo_annotations",
+          "term": "Tiny nervous finding 1"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0100011",
+          "ic": 0.693147181,
+          "index": 2,
+          "label": "observed",
+          "term": "Tiny nervous finding 1"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 2,
+      "rank_hi": 4,
+      "rank_lo": 2,
+      "resemblance": {
+        "disease_to_profile": 0.34657359,
+        "label": "computed",
+        "profile_to_disease": 0.34657359,
+        "score": 0.34657359
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:100001",
+          "disease_name": "Tiny disease one",
+          "evidence": "PCS",
+          "frequency": "3/4",
+          "hpo_id": "HP:0100002",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:9000001",
+          "source": "hpo_annotations",
+          "term": "Tiny skeletal finding 1a"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0100002",
+          "ic": 0.693147181,
+          "index": 0,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Tiny skeletal finding 1a"
+        },
+        "mica": {
+          "hpo_id": "HP:0100002",
+          "ic": 0.693147181,
+          "label": "computed",
+          "term": "Tiny skeletal finding 1a"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:100003",
+          "disease_name": "Tiny disease three",
+          "evidence": "PCS",
+          "frequency": "2/2",
+          "hpo_id": "HP:0100012",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:9000003",
+          "source": "hpo_annotations",
+          "term": "Tiny nervous finding 2"
+        },
+        "ic": 0.693147181,
+        "kind": "unassessed",
+        "n_other_cards_with": 1
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Tiny disease three",
+        "omim_id": "OMIM:100003"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": null,
+        "label": "curated",
+        "n_total": 0,
+        "status": "ambiguous_mapping"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0100031",
+            "name": "tiny disease three a"
+          },
+          {
+            "mondo_id": "MONDO:0100032",
+            "name": "tiny disease three b"
+          }
+        ],
+        "status": "many"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:100003",
+          "disease_name": "Tiny disease three",
+          "evidence": "PCS",
+          "frequency": "2/2",
+          "hpo_id": "HP:0100012",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:9000003",
+          "source": "hpo_annotations",
+          "term": "Tiny nervous finding 2"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0100002",
+          "ic": 0.693147181,
+          "index": 0,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Tiny skeletal finding 1a"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 3,
+      "rank_hi": 4,
+      "rank_lo": 2,
+      "resemblance": {
+        "disease_to_profile": 0.34657359,
+        "label": "computed",
+        "profile_to_disease": 0.34657359,
+        "score": 0.34657359
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:100003",
+          "disease_name": "Tiny disease three",
+          "evidence": "PCS",
+          "frequency": "",
+          "hpo_id": "HP:0100021",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:9000003",
+          "source": "hpo_annotations",
+          "term": "Tiny head finding 1"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0100021",
+          "ic": 0.693147181,
+          "index": 1,
+          "label": "observed",
+          "term": "Tiny head finding 1"
+        },
+        "mica": {
+          "hpo_id": "HP:0100021",
+          "ic": 0.693147181,
+          "label": "computed",
+          "term": "Tiny head finding 1"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "kind": "none",
+        "reason": "every_annotated_finding_assessed"
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Tiny disease four",
+        "omim_id": "OMIM:100004"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": null,
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_mapping"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [],
+        "status": "none"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:100004",
+          "disease_name": "Tiny disease four",
+          "evidence": "PCS",
+          "frequency": "",
+          "hpo_id": "HP:0100011",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:9000004",
+          "source": "hpo_annotations",
+          "term": "Tiny nervous finding 1"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0100011",
+          "ic": 0.693147181,
+          "index": 2,
+          "label": "observed",
+          "term": "Tiny nervous finding 1"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 4,
+      "rank_hi": 4,
+      "rank_lo": 2,
+      "resemblance": {
+        "disease_to_profile": 0.34657359,
+        "label": "computed",
+        "profile_to_disease": 0.34657359,
+        "score": 0.34657359
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:100004",
+          "disease_name": "Tiny disease four",
+          "evidence": "PCS",
+          "frequency": "",
+          "hpo_id": "HP:0100002",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:9000004",
+          "source": "hpo_annotations",
+          "term": "Tiny skeletal finding 1a"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0100002",
+          "ic": 0.693147181,
+          "index": 0,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Tiny skeletal finding 1a"
+        },
+        "mica": {
+          "hpo_id": "HP:0100002",
+          "ic": 0.693147181,
+          "label": "computed",
+          "term": "Tiny skeletal finding 1a"
+        }
+      }
+    }
+  ],
+  "n_ranked": 4,
+  "outcome": "analogues",
+  "profile": {
+    "conflicts": [],
+    "findings": [
+      {
+        "excluded": false,
+        "hpo_id": "HP:0100002",
+        "ic": 0.693147181,
+        "index": 0,
+        "label": "observed",
+        "onset": {
+          "ontologyClass": {
+            "id": "HP:0003577"
+          }
+        },
+        "term": "Tiny skeletal finding 1a"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0100021",
+        "ic": 0.693147181,
+        "index": 1,
+        "label": "observed",
+        "term": "Tiny head finding 1"
+      },
+      {
+        "excluded": true,
+        "hpo_id": "HP:0100011",
+        "ic": 0.693147181,
+        "index": 2,
+        "label": "observed",
+        "term": "Tiny nervous finding 1"
+      }
+    ],
+    "not_assessed_systems": [
+      {
+        "hpo_id": "HP:0001574",
+        "term": "Abnormality of the integument"
+      }
+    ],
+    "subject": {
+      "sex": "MALE",
+      "timeAtLastEncounter": {
+        "age": {
+          "iso8601duration": "P2Y6M"
+        }
+      }
+    },
+    "unmatched": [
+      {
+        "excluded": false,
+        "hpo_id": "HP:0100099",
+        "index": 3,
+        "reason": "obsolete"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0000006",
+        "index": 4,
+        "reason": "not_phenotypic_abnormality"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0199999",
+        "index": 5,
+        "reason": "not_in_ontology"
+      },
+      {
+        "excluded": true,
+        "hpo_id": null,
+        "index": 6,
+        "reason": "no_term_id"
+      }
+    ]
+  },
+  "universe": {
+    "dropped_rows": {
+      "not_aspect_p": 2,
+      "not_omim": 1,
+      "not_qualifier": 1,
+      "zero_frequency": 1
+    },
+    "n_diseases": 4,
+    "n_rows": 10,
+    "n_withheld": 0
+  }
+}

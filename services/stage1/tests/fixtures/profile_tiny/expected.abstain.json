@@ -1,0 +1,72 @@
+{
+  "abstain_reason": "no_matched_observed_finding",
+  "cards": [],
+  "n_ranked": 4,
+  "outcome": "abstain",
+  "profile": {
+    "conflicts": [],
+    "findings": [
+      {
+        "excluded": true,
+        "hpo_id": "HP:0100011",
+        "ic": 0.693147181,
+        "index": 0,
+        "label": "observed",
+        "term": "Tiny nervous finding 1"
+      }
+    ],
+    "not_assessed_systems": [
+      {
+        "hpo_id": "HP:0000152",
+        "term": "Abnormality of head or neck"
+      },
+      {
+        "hpo_id": "HP:0000924",
+        "term": "Abnormality of the skeletal system"
+      },
+      {
+        "hpo_id": "HP:0001574",
+        "term": "Abnormality of the integument"
+      }
+    ],
+    "subject": {
+      "sex": "MALE",
+      "timeAtLastEncounter": {
+        "age": {
+          "iso8601duration": "P2Y6M"
+        }
+      }
+    },
+    "unmatched": [
+      {
+        "excluded": false,
+        "hpo_id": "HP:0100099",
+        "index": 1,
+        "reason": "obsolete"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0000006",
+        "index": 2,
+        "reason": "not_phenotypic_abnormality"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0199999",
+        "index": 3,
+        "reason": "not_in_ontology"
+      }
+    ]
+  },
+  "universe": {
+    "dropped_rows": {
+      "not_aspect_p": 2,
+      "not_omim": 1,
+      "not_qualifier": 1,
+      "zero_frequency": 1
+    },
+    "n_diseases": 4,
+    "n_rows": 10,
+    "n_withheld": 0
+  }
+}

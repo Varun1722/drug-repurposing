@@ -1,0 +1,1534 @@
+{
+  "abstain_reason": null,
+  "cards": [
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:150250",
+          "disease_name": "Larsen syndrome",
+          "evidence": "PCS",
+          "frequency": "3/16",
+          "hpo_id": "HP:0003883",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:16801345",
+          "source": "hpo_annotations",
+          "term": "Tapered humerus"
+        },
+        "ic": 9.043459,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Larsen syndrome",
+        "omim_id": "OMIM:150250"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "7875",
+          "member_mondo_ids": [
+            "MONDO:0007875"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0007875",
+            "name": "Larsen syndrome"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:150250",
+          "disease_name": "Larsen syndrome",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0002947",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:150250",
+          "source": "hpo_annotations",
+          "term": "Cervical kyphosis"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0002947",
+          "ic": 6.964017458,
+          "index": 8,
+          "label": "observed",
+          "term": "Cervical kyphosis"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 1,
+      "rank_hi": 1,
+      "rank_lo": 1,
+      "resemblance": {
+        "disease_to_profile": 1.823346383,
+        "label": "computed",
+        "profile_to_disease": 5.217040499,
+        "score": 3.520193441
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:150250",
+          "disease_name": "Larsen syndrome",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0004232",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:150250",
+          "source": "hpo_annotations",
+          "term": "Accessory carpal bones"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0004232",
+          "ic": 8.350311819,
+          "index": 0,
+          "label": "observed",
+          "term": "Accessory carpal bones"
+        },
+        "mica": {
+          "hpo_id": "HP:0004232",
+          "ic": 8.350311819,
+          "label": "computed",
+          "term": "Accessory carpal bones"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:118005",
+          "disease_name": "Cervical vertebral dysplasia",
+          "evidence": "TAS",
+          "frequency": "",
+          "hpo_id": "HP:0005678",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:118005",
+          "source": "hpo_annotations",
+          "term": "Anterior atlanto-occipital dislocation"
+        },
+        "ic": 9.043459,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Cervical vertebral dysplasia",
+        "omim_id": "OMIM:118005"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "7305",
+          "member_mondo_ids": [
+            "MONDO:0007305"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0007305",
+            "name": "Cervical vertebral dysplasia"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:118005",
+          "disease_name": "Cervical vertebral dysplasia",
+          "evidence": "TAS",
+          "frequency": "",
+          "hpo_id": "HP:0005678",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:118005",
+          "source": "hpo_annotations",
+          "term": "Anterior atlanto-occipital dislocation"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0000175",
+          "ic": 2.809048274,
+          "index": 1,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Cleft palate"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 2,
+      "rank_hi": 2,
+      "rank_lo": 2,
+      "resemblance": {
+        "disease_to_profile": 4.980571681,
+        "label": "computed",
+        "profile_to_disease": 1.633452774,
+        "score": 3.307012228
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:118005",
+          "disease_name": "Cervical vertebral dysplasia",
+          "evidence": "TAS",
+          "frequency": "",
+          "hpo_id": "HP:0008461",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:118005",
+          "source": "hpo_annotations",
+          "term": "Cervical vertebral facet hypoplasia"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0008434",
+          "ic": 7.434021087,
+          "index": 2,
+          "label": "observed",
+          "term": "Hypoplastic cervical vertebrae"
+        },
+        "mica": {
+          "hpo_id": "HP:0011041",
+          "ic": 7.25169953,
+          "label": "computed",
+          "term": "Aplasia/Hypoplasia of the cervical spine"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:108721",
+          "disease_name": "Atelosteogenesis, type III",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0006060",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:108721",
+          "source": "hpo_annotations",
+          "term": "Tombstone-shaped proximal phalanges"
+        },
+        "ic": 9.043459,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Atelosteogenesis, type III",
+        "omim_id": "OMIM:108721"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "7168_7167_9727_389",
+          "member_mondo_ids": [
+            "MONDO:0007168",
+            "MONDO:0007167",
+            "MONDO:0009727",
+            "MONDO:0000389"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0007168",
+            "name": "Atelosteogenesis type iii"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:108721",
+          "disease_name": "Atelosteogenesis, type III",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0002947",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:108721",
+          "source": "hpo_annotations",
+          "term": "Cervical kyphosis"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0002947",
+          "ic": 6.964017458,
+          "index": 8,
+          "label": "observed",
+          "term": "Cervical kyphosis"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 3,
+      "rank_hi": 3,
+      "rank_lo": 3,
+      "resemblance": {
+        "disease_to_profile": 2.390787138,
+        "label": "computed",
+        "profile_to_disease": 3.853183516,
+        "score": 3.121985327
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:108721",
+          "disease_name": "Atelosteogenesis, type III",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0004976",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:108721",
+          "source": "hpo_annotations",
+          "term": "Knee dislocation"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0004976",
+          "ic": 6.210245656,
+          "index": 3,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Knee dislocation"
+        },
+        "mica": {
+          "hpo_id": "HP:0004976",
+          "ic": 6.210245656,
+          "label": "computed",
+          "term": "Knee dislocation"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:108720",
+          "disease_name": "Atelosteogenesis, type I",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0006408",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:108720",
+          "source": "hpo_annotations",
+          "term": "Distal tapering femur"
+        },
+        "ic": 9.043459,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Atelosteogenesis, type I",
+        "omim_id": "OMIM:108720"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "7168_7167_9727_389",
+          "member_mondo_ids": [
+            "MONDO:0007168",
+            "MONDO:0007167",
+            "MONDO:0009727",
+            "MONDO:0000389"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0007167",
+            "name": "Atelosteogenesis type i"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:108720",
+          "disease_name": "Atelosteogenesis, type I",
+          "evidence": "PCS",
+          "frequency": "1/1",
+          "hpo_id": "HP:0003042",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:24624349",
+          "source": "hpo_annotations",
+          "term": "Elbow dislocation"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0004232",
+          "ic": 8.350311819,
+          "index": 0,
+          "label": "observed",
+          "term": "Accessory carpal bones"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0009810",
+          "ic": 2.812977552,
+          "label": "computed",
+          "term": "Abnormality of upper limb joint"
+        }
+      },
+      "rank": 4,
+      "rank_hi": 4,
+      "rank_lo": 4,
+      "resemblance": {
+        "disease_to_profile": 2.00155594,
+        "label": "computed",
+        "profile_to_disease": 4.163289184,
+        "score": 3.082422562
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:108720",
+          "disease_name": "Atelosteogenesis, type I",
+          "evidence": "PCS",
+          "frequency": "1/1",
+          "hpo_id": "HP:0004976",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:24624349",
+          "source": "hpo_annotations",
+          "term": "Knee dislocation"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0004976",
+          "ic": 6.210245656,
+          "index": 3,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Knee dislocation"
+        },
+        "mica": {
+          "hpo_id": "HP:0004976",
+          "ic": 6.210245656,
+          "label": "computed",
+          "term": "Knee dislocation"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:311300",
+          "disease_name": "Otopalatodigital syndrome, type I",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0001782",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:311300",
+          "source": "hpo_annotations",
+          "term": "Bulbous tips of toes"
+        },
+        "ic": 8.350311819,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Otopalatodigital syndrome, type I",
+        "omim_id": "OMIM:311300"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "10704_10571_19027",
+          "member_mondo_ids": [
+            "MONDO:0010704",
+            "MONDO:0010571",
+            "MONDO:0019027"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0010704",
+            "name": "Otopalatodigital syndrome type 1"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:311300",
+          "disease_name": "Otopalatodigital syndrome, type I",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0002650",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:311300",
+          "source": "hpo_annotations",
+          "term": "Scoliosis"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0002650",
+          "ic": 2.161021529,
+          "index": 7,
+          "label": "observed",
+          "term": "Scoliosis"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 5,
+      "rank_hi": 5,
+      "rank_lo": 5,
+      "resemblance": {
+        "disease_to_profile": 2.017810477,
+        "label": "computed",
+        "profile_to_disease": 4.002119235,
+        "score": 3.009964856
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:311300",
+          "disease_name": "Otopalatodigital syndrome, type I",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0004232",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:311300",
+          "source": "hpo_annotations",
+          "term": "Accessory carpal bones"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0004232",
+          "ic": 8.350311819,
+          "index": 0,
+          "label": "observed",
+          "term": "Accessory carpal bones"
+        },
+        "mica": {
+          "hpo_id": "HP:0004232",
+          "ic": 8.350311819,
+          "label": "computed",
+          "term": "Accessory carpal bones"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:618395",
+          "disease_name": "Spondyloepimetaphyseal dysplasia with joint laxity, type 3",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0012095",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:618395",
+          "source": "hpo_annotations",
+          "term": "Multiple joint dislocation"
+        },
+        "ic": 7.097548851,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Spondyloepimetaphyseal dysplasia with joint laxity, type 3",
+        "omim_id": "OMIM:618395"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "10075_32724_19675_18254",
+          "member_mondo_ids": [
+            "MONDO:0010075",
+            "MONDO:0032724",
+            "MONDO:0019675",
+            "MONDO:0018254"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0032724",
+            "name": "Spondyloepimetaphyseal dysplasia with joint laxity, type 3"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:618395",
+          "disease_name": "Spondyloepimetaphyseal dysplasia with joint laxity, type 3",
+          "evidence": "PCS",
+          "frequency": "2/2",
+          "hpo_id": "HP:0002650",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:26669664",
+          "source": "hpo_annotations",
+          "term": "Scoliosis"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0002650",
+          "ic": 2.161021529,
+          "index": 7,
+          "label": "observed",
+          "term": "Scoliosis"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 6,
+      "rank_hi": 6,
+      "rank_lo": 6,
+      "resemblance": {
+        "disease_to_profile": 2.449640939,
+        "label": "computed",
+        "profile_to_disease": 3.340549908,
+        "score": 2.895095424
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:618395",
+          "disease_name": "Spondyloepimetaphyseal dysplasia with joint laxity, type 3",
+          "evidence": "PCS",
+          "frequency": "2/2",
+          "hpo_id": "HP:0004976",
+          "label": "curated",
+          "onset": "HP:0003577",
+          "reference": "PMID:26669664",
+          "source": "hpo_annotations",
+          "term": "Knee dislocation"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0004976",
+          "ic": 6.210245656,
+          "index": 3,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Knee dislocation"
+        },
+        "mica": {
+          "hpo_id": "HP:0004976",
+          "ic": 6.210245656,
+          "label": "computed",
+          "term": "Knee dislocation"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:614078",
+          "disease_name": "Chondrodysplasia with joint dislocations, Gpapp type",
+          "evidence": "PCS",
+          "frequency": "1/4",
+          "hpo_id": "HP:0009190",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:21549340",
+          "source": "hpo_annotations",
+          "term": "Irregular epiphyses of the metacarpals"
+        },
+        "ic": 9.043459,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Chondrodysplasia with joint dislocations, Gpapp type",
+        "omim_id": "OMIM:614078"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "13561",
+          "member_mondo_ids": [
+            "MONDO:0013561"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0013561",
+            "name": "Chondrodysplasia with joint dislocations, gpapp type"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:614078",
+          "disease_name": "Chondrodysplasia with joint dislocations, Gpapp type",
+          "evidence": "TAS",
+          "frequency": "",
+          "hpo_id": "HP:0001773",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:614078",
+          "source": "hpo_annotations",
+          "term": "Short foot"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0001762",
+          "ic": 3.103287747,
+          "index": 6,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Talipes equinovarus"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0001760",
+          "ic": 1.638571424,
+          "label": "computed",
+          "term": "Abnormal foot morphology"
+        }
+      },
+      "rank": 7,
+      "rank_hi": 7,
+      "rank_lo": 7,
+      "resemblance": {
+        "disease_to_profile": 2.24226278,
+        "label": "computed",
+        "profile_to_disease": 3.499099258,
+        "score": 2.870681019
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:614078",
+          "disease_name": "Chondrodysplasia with joint dislocations, Gpapp type",
+          "evidence": "PCS",
+          "frequency": "5/8",
+          "hpo_id": "HP:0004976",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:21549340",
+          "source": "hpo_annotations",
+          "term": "Knee dislocation"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0004976",
+          "ic": 6.210245656,
+          "index": 3,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Knee dislocation"
+        },
+        "mica": {
+          "hpo_id": "HP:0004976",
+          "ic": 6.210245656,
+          "label": "computed",
+          "term": "Knee dislocation"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:620269",
+          "disease_name": "Leukodystrophy, hypomyelinating, 26, with chondrodysplasia",
+          "evidence": "PCS",
+          "frequency": "1/2",
+          "hpo_id": "HP:0004233",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:35325049",
+          "source": "hpo_annotations",
+          "term": "Advanced ossification of carpal bones"
+        },
+        "ic": 6.478509642,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Leukodystrophy, hypomyelinating, 26, with chondrodysplasia",
+        "omim_id": "OMIM:620269"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "mondo_id",
+          "group_id": "MONDO:0859518",
+          "member_mondo_ids": [
+            "MONDO:0859518"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0859518",
+            "name": "Leukodystrophy, hypomyelinating, 26, with chondrodysplasia"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:620269",
+          "disease_name": "Leukodystrophy, hypomyelinating, 26, with chondrodysplasia",
+          "evidence": "PCS",
+          "frequency": "2/2",
+          "hpo_id": "HP:0002650",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:35325049",
+          "source": "hpo_annotations",
+          "term": "Scoliosis"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0002650",
+          "ic": 2.161021529,
+          "index": 7,
+          "label": "observed",
+          "term": "Scoliosis"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 8,
+      "rank_hi": 8,
+      "rank_lo": 8,
+      "resemblance": {
+        "disease_to_profile": 1.489143262,
+        "label": "computed",
+        "profile_to_disease": 4.179941997,
+        "score": 2.834542629
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:620269",
+          "disease_name": "Leukodystrophy, hypomyelinating, 26, with chondrodysplasia",
+          "evidence": "PCS",
+          "frequency": "1/2",
+          "hpo_id": "HP:0008434",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:35325049",
+          "source": "hpo_annotations",
+          "term": "Hypoplastic cervical vertebrae"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0008434",
+          "ic": 7.434021087,
+          "index": 2,
+          "label": "observed",
+          "term": "Hypoplastic cervical vertebrae"
+        },
+        "mica": {
+          "hpo_id": "HP:0008434",
+          "ic": 7.434021087,
+          "label": "computed",
+          "term": "Hypoplastic cervical vertebrae"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:228900",
+          "disease_name": "Fibular hypoplasia and complex brachydactyly",
+          "evidence": "PCS",
+          "frequency": "HP:0040282",
+          "hpo_id": "HP:0006092",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:12121354",
+          "source": "hpo_annotations",
+          "term": "Malaligned carpal bone"
+        },
+        "ic": 9.043459,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Fibular hypoplasia and complex brachydactyly",
+        "omim_id": "OMIM:228900"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "9231",
+          "member_mondo_ids": [
+            "MONDO:0009231"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0009231",
+            "name": "Acromesomelic dysplasia 2b"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:228900",
+          "disease_name": "Fibular hypoplasia and complex brachydactyly",
+          "evidence": "PCS",
+          "frequency": "HP:0040281",
+          "hpo_id": "HP:0001156",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:12121354",
+          "source": "hpo_annotations",
+          "term": "Brachydactyly"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0000175",
+          "ic": 2.809048274,
+          "index": 1,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Cleft palate"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 9,
+      "rank_hi": 9,
+      "rank_lo": 9,
+      "resemblance": {
+        "disease_to_profile": 2.572833384,
+        "label": "computed",
+        "profile_to_disease": 3.067232617,
+        "score": 2.820033
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:228900",
+          "disease_name": "Fibular hypoplasia and complex brachydactyly",
+          "evidence": "PCS",
+          "frequency": "HP:0040282",
+          "hpo_id": "HP:0010743",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:12121354",
+          "source": "hpo_annotations",
+          "term": "Short metatarsal"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0010743",
+          "ic": 4.739393906,
+          "index": 5,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Short metatarsal"
+        },
+        "mica": {
+          "hpo_id": "HP:0010743",
+          "ic": 4.739393906,
+          "label": "computed",
+          "term": "Short metatarsal"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:156520",
+          "disease_name": "Metatarsus varus, type I",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0001840",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:156520",
+          "source": "hpo_annotations",
+          "term": "Metatarsus adductus"
+        },
+        "ic": 5.214817603,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Metatarsus varus, type I",
+        "omim_id": "OMIM:156520"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "7985",
+          "member_mondo_ids": [
+            "MONDO:0007985"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0007985",
+            "name": "Metatarsus varus, type 1"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:156520",
+          "disease_name": "Metatarsus varus, type I",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0001840",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:156520",
+          "source": "hpo_annotations",
+          "term": "Metatarsus adductus"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0000175",
+          "ic": 2.809048274,
+          "index": 1,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Cleft palate"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 10,
+      "rank_hi": 10,
+      "rank_lo": 10,
+      "resemblance": {
+        "disease_to_profile": 4.046246726,
+        "label": "computed",
+        "profile_to_disease": 1.475020513,
+        "score": 2.760633619
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:156520",
+          "disease_name": "Metatarsus varus, type I",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0001840",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:156520",
+          "source": "hpo_annotations",
+          "term": "Metatarsus adductus"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0010743",
+          "ic": 4.739393906,
+          "index": 5,
+          "label": "observed",
+          "onset": {
+            "ontologyClass": {
+              "id": "HP:0003577"
+            }
+          },
+          "term": "Short metatarsal"
+        },
+        "mica": {
+          "hpo_id": "HP:0001832",
+          "ic": 4.046246726,
+          "label": "computed",
+          "term": "Abnormal metatarsal morphology"
+        }
+      }
+    }
+  ],
+  "kind": "profile_comparison",
+  "licences": [
+    {
+      "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html)",
+      "notice": "HPO release v2026-09-01; term names and annotation rows are shown unaltered. The Gate B spec's pin note \"not altered and not redistributed here\" describes 013p's use of these files; 007c commits unaltered HPO term names and annotation rows in this record under decision D8 (slice 007), with the version shown.",
+      "source": "Human Phenotype Ontology (hp.json and phenotype.hpoa)"
+    },
+    {
+      "licence": "BSD-3-Clause",
+      "notice": "The masked profile and the reported variants come from one phenopacket of this release, distributed under its licence:\n\nBSD 3-Clause License\n\nCopyright (c) 2022, Monarch Initiative\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its\n   contributors may be used to endorse or promote products derived from\n   this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\"\nAND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE\nIMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE\nFOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL\nDAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR\nSERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\nCAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,\nOR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n",
+      "source": "Phenopacket Store 0.1.27"
+    },
+    {
+      "licence": "CC BY 4.0",
+      "notice": "Disease names, MONDO crossreferences and drug names: Every Cure, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "source": "Every Cure disease list and drug list"
+    },
+    {
+      "licence": "Research use; the model card states no licence.",
+      "notice": "Donor drugs are the known positives of the pinned MATRIX snapshot; research use, no licence stated.",
+      "source": "MATRIX snapshot known positives"
+    }
+  ],
+  "mode": "universe_full",
+  "n_ranked": 8463,
+  "outcome": "analogues",
+  "pins": {
+    "inputs": [
+      {
+        "first_available": "2026-09-03",
+        "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html): free to use with acknowledgement and the version cited; not altered and not redistributed here.",
+        "name": "hpo_ontology",
+        "pin": {
+          "kind": "sha256",
+          "value": "a7b3a012e7b4007a35a7cf8da35f2373b54cc16907f80d13d62470d31f833501"
+        },
+        "version": "v2026-09-01"
+      },
+      {
+        "first_available": "2026-09-03",
+        "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html): free to use with acknowledgement and the version cited; not altered and not redistributed here.",
+        "name": "hpo_annotations",
+        "pin": {
+          "kind": "sha256",
+          "value": "e89aa39c8f97bf5a52c5d160f9250a603681d630ade8ec2679d84ac5aece1f72"
+        },
+        "version": "v2026-09-01"
+      },
+      {
+        "first_available": "2026-06-09",
+        "licence": "BSD-3-Clause",
+        "name": "phenopacket_store",
+        "pin": {
+          "kind": "sha256",
+          "value": "d0c70005bb09b87035087516252b6b539fbc0415be7c664b73c9cde7eedf205a"
+        },
+        "version": "0.1.27"
+      },
+      {
+        "first_available": "2026-08-03",
+        "licence": "CC BY 4.0",
+        "name": "every_cure_disease_list",
+        "pin": {
+          "kind": "sha256",
+          "value": "55c20e9f411d0d78cd50800e6f38678d8baf3c63b087badf280a52908260a553"
+        },
+        "version": "c302a048c4018c94c855635a14849ca4a848e95f"
+      },
+      {
+        "first_available": "2026-09-10",
+        "licence": "CC BY 4.0",
+        "name": "every_cure_drug_list",
+        "pin": {
+          "kind": "sha256",
+          "value": "50953e07fb6d9ee3edc27cfc778cfddbaf13960ecfc6f76ff1fa3e42342a2075"
+        },
+        "version": "25640b38181d9953566f21aa7d363b13ab4640be"
+      },
+      {
+        "first_available": "2026-07-01",
+        "licence": "Research use; the model card states no licence.",
+        "name": "matrix_scores",
+        "pin": {
+          "kind": "revision",
+          "value": "d6b121bf38112cf28e7c813d0a062651757c52a1"
+        },
+        "version": "d6b121bf38112cf28e7c813d0a062651757c52a1"
+      },
+      {
+        "first_available": "2026-10-07",
+        "licence": "Not recorded in this repo.",
+        "name": "primekg_nodes",
+        "pin": {
+          "kind": "sha256",
+          "value": "18ebcf24887e8529b95c7a7c96c81089cc7c5ba22d53a5c05d56480331961af8"
+        },
+        "version": "as downloaded by TxGNN's TxData; release not identified (config/txgnn_checkpoint.json)"
+      }
+    ],
+    "matcher": [
+      {
+        "path": "services/stage1/src/stage1/profile_match.py",
+        "sha256": "7dba222d9f6d01995694eb7c93566b19fcf577dbf967aa2453c699c158cdd3ff"
+      },
+      {
+        "path": "services/stage1/src/stage1/profile_record.py",
+        "sha256": "db6e593559be42336ff3d2ca908448322d33d7ac45300f6dc552ed1c29571977"
+      }
+    ]
+  },
+  "profile": {
+    "conflicts": [],
+    "findings": [
+      {
+        "excluded": false,
+        "hpo_id": "HP:0004232",
+        "ic": 8.350311819,
+        "index": 0,
+        "label": "observed",
+        "term": "Accessory carpal bones"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0000175",
+        "ic": 2.809048274,
+        "index": 1,
+        "label": "observed",
+        "onset": {
+          "ontologyClass": {
+            "id": "HP:0003577"
+          }
+        },
+        "term": "Cleft palate"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0008434",
+        "ic": 7.434021087,
+        "index": 2,
+        "label": "observed",
+        "term": "Hypoplastic cervical vertebrae"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0004976",
+        "ic": 6.210245656,
+        "index": 3,
+        "label": "observed",
+        "onset": {
+          "ontologyClass": {
+            "id": "HP:0003577"
+          }
+        },
+        "term": "Knee dislocation"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0002827",
+        "ic": 3.872975005,
+        "index": 4,
+        "label": "observed",
+        "onset": {
+          "ontologyClass": {
+            "id": "HP:0003577"
+          }
+        },
+        "term": "Hip dislocation"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0010743",
+        "ic": 4.739393906,
+        "index": 5,
+        "label": "observed",
+        "onset": {
+          "ontologyClass": {
+            "id": "HP:0003577"
+          }
+        },
+        "term": "Short metatarsal"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0001762",
+        "ic": 3.103287747,
+        "index": 6,
+        "label": "observed",
+        "onset": {
+          "ontologyClass": {
+            "id": "HP:0003577"
+          }
+        },
+        "term": "Talipes equinovarus"
+      },
+      {
+        "excluded": true,
+        "hpo_id": "HP:0002650",
+        "ic": 2.161021529,
+        "index": 7,
+        "label": "observed",
+        "term": "Scoliosis"
+      },
+      {
+        "excluded": true,
+        "hpo_id": "HP:0002947",
+        "ic": 6.964017458,
+        "index": 8,
+        "label": "observed",
+        "term": "Cervical kyphosis"
+      },
+      {
+        "excluded": true,
+        "hpo_id": "HP:0001623",
+        "ic": 5.193311398,
+        "index": 9,
+        "label": "observed",
+        "term": "Breech presentation"
+      }
+    ],
+    "not_assessed_systems": [
+      {
+        "hpo_id": "HP:0000119",
+        "term": "Abnormality of the genitourinary system"
+      },
+      {
+        "hpo_id": "HP:0000478",
+        "term": "Abnormality of the eye"
+      },
+      {
+        "hpo_id": "HP:0000598",
+        "term": "Abnormality of the ear"
+      },
+      {
+        "hpo_id": "HP:0000707",
+        "term": "Abnormality of the nervous system"
+      },
+      {
+        "hpo_id": "HP:0000769",
+        "term": "Abnormality of the breast"
+      },
+      {
+        "hpo_id": "HP:0000818",
+        "term": "Abnormality of the endocrine system"
+      },
+      {
+        "hpo_id": "HP:0001507",
+        "term": "Growth abnormality"
+      },
+      {
+        "hpo_id": "HP:0001574",
+        "term": "Abnormality of the integument"
+      },
+      {
+        "hpo_id": "HP:0001608",
+        "term": "Abnormality of the voice"
+      },
+      {
+        "hpo_id": "HP:0001626",
+        "term": "Abnormality of the cardiovascular system"
+      },
+      {
+        "hpo_id": "HP:0001871",
+        "term": "Abnormality of blood and blood-forming tissues"
+      },
+      {
+        "hpo_id": "HP:0001939",
+        "term": "Abnormality of metabolism/homeostasis"
+      },
+      {
+        "hpo_id": "HP:0002086",
+        "term": "Abnormality of the respiratory system"
+      },
+      {
+        "hpo_id": "HP:0002664",
+        "term": "Neoplasm"
+      },
+      {
+        "hpo_id": "HP:0002715",
+        "term": "Abnormality of the immune system"
+      },
+      {
+        "hpo_id": "HP:0025031",
+        "term": "Abnormality of the digestive system"
+      },
+      {
+        "hpo_id": "HP:0025142",
+        "term": "Constitutional symptom"
+      },
+      {
+        "hpo_id": "HP:0025354",
+        "term": "Abnormal cellular phenotype"
+      },
+      {
+        "hpo_id": "HP:0045027",
+        "term": "Abnormality of the thoracic cavity"
+      }
+    ],
+    "partition": "development",
+    "profile_id": "49cd7222fdb10536",
+    "protocol": {
+      "id": "gate-b-protocol",
+      "manifest_hash": "f8a81e4ad9cdbea349779dbfc2dddeca1523974f2b7ff502501c2f5f0a691b51",
+      "version": 2
+    },
+    "subject": {
+      "sex": "MALE",
+      "timeAtLastEncounter": {
+        "age": {
+          "iso8601duration": "P2Y6M"
+        }
+      }
+    },
+    "unmatched": []
+  },
+  "reported_genetics": {
+    "label": "reported",
+    "used_in_rank": false,
+    "variants": [
+      {
+        "acmg_class": "PATHOGENIC",
+        "allelic_state": {
+          "id": "GENO:0000135",
+          "label": "heterozygous"
+        },
+        "expressions": [
+          {
+            "syntax": "hgvs.c",
+            "value": "NM_001457.4:c.5071G>A"
+          },
+          {
+            "syntax": "hgvs.g",
+            "value": "NC_000003.12:g.58138491G>A"
+          },
+          {
+            "syntax": "hgvs.p",
+            "value": "NP_001448.2:p.(Gly1691Ser)"
+          }
+        ],
+        "gene_symbol": "FLNB",
+        "hgnc_id": "HGNC:3755",
+        "interpretation_status": "CAUSATIVE"
+      }
+    ]
+  },
+  "schema_version": 1,
+  "settings": {
+    "borrowed_max": 5,
+    "cards_max": 10,
+    "donor_drugs_max": 20,
+    "features_max": 300,
+    "ic_basis": "annotation_universe_diseases",
+    "identity_rule": "never_named_by_matcher",
+    "mica_tie_break": "more_ancestors_then_lowest_id",
+    "score_decimals": 9,
+    "similarity": "resnik_bma_symmetric_observed_only",
+    "tie_break": "score_desc_then_omim_id_asc"
+  },
+  "universe": {
+    "dropped_rows": {
+      "not_aspect_p": 17553,
+      "not_omim": 116957,
+      "not_qualifier": 0,
+      "zero_frequency": 3072
+    },
+    "n_diseases": 8463,
+    "n_rows": 149069,
+    "n_withheld": 0
+  }
+}
