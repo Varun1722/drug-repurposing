@@ -342,3 +342,114 @@ def raised_codes(call) -> set[str]:
     for violation in error.value.violations:
         assert violation in str(error.value)
     return codes(error.value.violations)
+
+
+# --- 013q: protocol v2 on the same small world ------------------------------------------------
+#
+# The small v2 spec is the real v2 spec shrunk as the v1 one is, with 2 appended held-out dossier
+# diseases and 3 qualification and 1 pilot MedFact items per component (5 components). The seed is
+# v1's, so the profile split and the dossier walk are v1's: after S2, K4 (held-out) and K5
+# (calibration) the walk meets S1 (related to S2), then K2 and K1, the two appended, then K3, the
+# one disease still `not_drawn`.
+
+REAL_SPEC_V2_PATH = REAL_SPEC_PATH.with_name("protocol_spec.v2.json")
+DOSSIER_APPENDED = [K[1], K[0]]  # K2, K1: the next accepted after K5 in seeded order
+DOSSIER_HELD_OUT_V2 = DOSSIER_HELD_OUT | set(DOSSIER_APPENDED)
+QUALIFICATION_ITEMS = 3  # per component
+PILOT_ITEMS = 1  # per component
+# Each line cases x arms x items_per_case x models, the cases from the small v2 manifest:
+# 15 qualification items, 5 pilot items, 4 held-out and 1 calibration dossier cases, 2 transfer-audit
+# cases.
+SMALL_JUDGE_LINES = [
+    ("qualification", "judges.qualification", 15, 1, 1, 2, 30),
+    ("prompt_pilot_medfact", "judges.pilot", 5, 1, 1, 2, 10),
+    ("d1_claims", "dossier.held_out", 4, 1, 20, 2, 160),
+    ("p3_transfer", "profile.transfer_audit", 2, 2, 5, 2, 40),
+    ("d2_reference", "dossier.held_out", 4, 1, 10, 2, 80),
+    ("d2_review", "dossier.held_out", 4, 2, 1, 1, 8),
+    ("calibration_pilot_claims", "dossier.calibration", 1, 1, 20, 2, 40),
+    ("calibration_pilot_reference", "dossier.calibration", 1, 1, 10, 2, 20),
+    ("calibration_pilot_review", "dossier.calibration", 1, 2, 1, 1, 2),
+]
+SMALL_JUDGE_TOTAL = 390
+
+
+def real_spec_v2() -> dict:
+    return json.loads(REAL_SPEC_V2_PATH.read_text(encoding="utf-8"))
+
+
+def small_spec_v2(predecessor: dict) -> dict:
+    spec = copy.deepcopy(real_spec_v2())
+    spec["tracks"]["profile"]["selection"]["transfer_audit_cases"] = 2
+    spec["tracks"]["dossier"]["selection"].update(
+        held_out_cases=2, calibration_cases=1, held_out_appended=2, family_ids_max=3
+    )
+    spec["thresholds"].update(acceptable_error_upper=0.5, claims_min=4, error_gate_families_min=4)
+    spec["thresholds"]["promotion"]["families_min"] = 2
+    spec["judges"]["qualification"].update(
+        items_per_component=QUALIFICATION_ITEMS, pilot_items_per_component=PILOT_ITEMS
+    )
+    # The small v2 supersedes the small v1 (the check does not read it; kept truthful).
+    spec["supersedes"]["manifest_hash"] = predecessor["manifest_hash"]
+    return spec
+
+
+def freeze_v2(world: World | None = None) -> tuple[dict, dict, dict, dict]:
+    """(manifest, answer key, spec, predecessor): the small v1 freeze is the predecessor of a v2
+    freeze on `world` (the small world by default)."""
+    predecessor, _, _ = freeze()
+    spec = small_spec_v2(predecessor)
+    world = small_world(spec) if world is None else world
+    manifest, answer_key = compute_freeze(
+        copy.deepcopy(spec), world, frozen_on=FROZEN_ON, predecessor=copy.deepcopy(predecessor)
+    )
+    return manifest, answer_key, spec, predecessor
+
+
+def recount_dossier(manifest: dict) -> dict:
+    """`counts.dossier` recomputed after an edit: families are the connected components of a
+    partition's cases joined by a shared family id."""
+    for partition, row in manifest["counts"]["dossier"].items():
+        cases = cases_of(manifest, "dossier", partition)
+        groups: list[set[str]] = []
+        for case in cases:
+            ids = set(case["family_ids"])
+            joined = [group for group in groups if group & ids]
+            groups = [group for group in groups if not group & ids]
+            groups.append(ids.union(*joined))
+        row["cases"] = len(cases)
+        row["families"] = len(groups)
+        row["studies"] = len({study_id for case in cases for study_id in case["study_ids"]})
+    return manifest
+
+
+def write_files_v2(
+    tmp_path: Path, manifest: dict, answer_key: dict, spec: dict, predecessor: dict
+) -> dict:
+    """The v2 files and the v1 predecessor manifest in a fresh folder, as `load_protocol` keyword
+    arguments."""
+    folder = Path(tempfile.mkdtemp(dir=tmp_path))
+    paths = {
+        "manifest_path": folder / "protocol_manifest.v2.json",
+        "answer_key_path": folder / "answer_key.v2.json",
+        "spec_path": folder / "protocol_spec.v2.json",
+        "predecessor_path": folder / "protocol_manifest.v1.json",
+    }
+    paths["manifest_path"].write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    paths["answer_key_path"].write_bytes(key_bytes(answer_key))
+    paths["spec_path"].write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+    paths["predecessor_path"].write_text(json.dumps(predecessor, indent=2) + "\n", encoding="utf-8")
+    return paths
+
+
+def refused_v2(
+    tmp_path: Path, manifest: dict, answer_key: dict, spec: dict, predecessor: dict
+) -> set[str]:
+    """The v2 pair check: the codes `check_protocol` names, which `load_protocol` must also raise."""
+    report = check_protocol(
+        manifest, answer_key=key_bytes(answer_key), spec=spec, predecessor=predecessor
+    )
+    with pytest.raises(ProtocolError) as error:
+        load_protocol(**write_files_v2(tmp_path, manifest, answer_key, spec, predecessor))
+    assert codes(error.value.violations) == codes(report.violations)
+    return codes(report.violations)
