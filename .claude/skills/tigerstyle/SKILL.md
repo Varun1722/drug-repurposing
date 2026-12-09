@@ -75,7 +75,7 @@ They handle different failures.
 2. **Catch narrowly.** Catch the class you can act on (`error instanceof ExternalCallError`) and rethrow the rest. Never `catch { return [] }`: it swallows outages and bugs alike.
 3. **Catch everything in exactly one place**, the top of the unit of work (route handler or workflow step). That place only reports (`reportError`) and marks the run failed. It never continues. In Inngest, rethrow an assertion failure as `NonRetriableError`: retrying a bug wastes executions.
 4. **Assert where a broken rule gives a silently wrong answer:** ID mapping, cohort and benchmark sets, run state transitions, budgets and caps, data written then read back. Don't count assertions per function. UI code needs none.
-5. **Pair assertions.** Check a property twice, by two code paths: before writing and after reading, or on both sides of the TypeScript to Python boundary.
+5. **Pair assertions.** Check a property twice, by two code paths: before writing and after reading, or on both sides of the TypeScript to Python boundary. Each read-side half gets a test that breaks only the stored side (edit the row, recompute every other hash) and expects the assert; a pair check no test trips can be deleted unnoticed.
 6. **Never drop data silently.** An item left out (a drug with no SMILES, a disease with no mapping) is recorded in the run with its reason, next to `warnings`.
 
 TypeScript: `assert` from `lib/assert.ts`. The `asserts` signature also narrows types, so it replaces `!` non-null assertions.

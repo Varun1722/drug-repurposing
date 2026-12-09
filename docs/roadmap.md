@@ -170,7 +170,7 @@ Section 1 stands. The rule for grey areas: **Python when code interprets science
 - No rule is written in both languages: eligibility, known pairs and ID mapping live in Python, and TypeScript shows the flags.
 
 ### 9.5 Remaining TigerStyle work
-- [ ] **Before deploying:** apply migrations `0006_run_token_budget` and `0007_candidate_records` (`pnpm db:migrate`). The token budget reads `runs.tokens` before every LLM call; without the column every LLM call is refused with 503. No route reads the 0007 tables yet, so 0007 is needed before the first code that saves a candidate (008b). Then save and reopen one candidate against the Neon preview branch: 007a checked Neon's driver only through PGlite, not its HTTP encoding, request size limits or two identical saves at once.
+- [ ] **Neon:** migrations `0006_run_token_budget`, `0007_candidate_records` and `0008_evidence_records` were applied on 2026-12-09 (`pnpm db:migrate`) to the database in `heisenberg/.env`. Any other database a deployment uses still needs `pnpm db:migrate` before this code reaches it: the token budget reads `runs.tokens` before every LLM call, and without the column every LLM call is refused with 503. Still to do: save and reopen one candidate and one claim against Neon itself; 007a and 007b checked Neon's driver only through PGlite, not its HTTP encoding, request size limits (a 1 MiB artifact) or two identical saves at once.
 - [ ] `noUncheckedIndexedAccess` in `tsconfig.json`: 423 errors today, its own migration.
 - [ ] Enable the oxlint rules turned off for rollout, one per commit (list and counts in `heisenberg/oxlint.config.ts`). Start with `no-floating-promises` (620): an unawaited promise is an unhandled error.
 - [ ] Type-assertion rollout (TigerStyle §8): enable `typescript/no-unsafe-type-assertion` (179 findings) and `typescript/no-non-null-assertion` (55), each its own chore commit. Fix each finding with a zod parse, `satisfies` or a non-empty type, not by rewording the cast. Then set `considerDefaultExhaustiveForUnions: false` on `typescript/switch-exhaustiveness-check` (the Cloudflare preset sets it to `true`), so a `default:` arm stops hiding a new union variant.
@@ -181,6 +181,7 @@ Section 1 stands. The rule for grey areas: **Python when code interprets science
 - [ ] Pin the LLM model to a dated snapshot where the provider offers one.
 - [ ] Token budget: parallel calls in one run can each overshoot by one call (marked `shortcut:` in `lib/runs.ts`); reserve tokens up front if that ever matters.
 - [ ] Cap saved candidates per run (`candidate_hypotheses`), at Deep's 100 eligible candidates, with slice 008b (marked `shortcut:` in `lib/candidate-records.ts`).
+- [ ] Cap claims per candidate (`claim_records`), with slice 009 (marked `shortcut:` in `lib/evidence-records.ts`).
 - [ ] The stage 1 service reports its code commit and policy version with each job (with 008s's versioned contract). Until then a saved manifest records `code.stage1` and `policy` as `not_reported`.
 - [ ] Skipped drugs: tell "not in PubChem" from "no SMILES" (one reason, `no_structure`, today; needs a change to the shared lookup cache).
 - [ ] Check the remaining `Promise.all` fan-outs in `lib` and `app` for a cap on their input size.
