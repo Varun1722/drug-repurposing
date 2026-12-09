@@ -20,9 +20,19 @@ from stage1.benchmark_lock import differences, manifest_hash, spec_hash
 from stage1.paths import ROOT
 
 GATE_B = ROOT / "gate_b"
-MANIFEST = GATE_B / "protocol_manifest.v1.json"
-ANSWER_KEY = GATE_B / "answer_key.v1.json"
-SPEC = GATE_B / "protocol_spec.v1.json"
+
+
+def paths(version: int) -> tuple[Path, Path, Path]:
+    """(manifest, answer key, spec) of one protocol version."""
+    return (
+        GATE_B / f"protocol_manifest.v{version}.json",
+        GATE_B / f"answer_key.v{version}.json",
+        GATE_B / f"protocol_spec.v{version}.json",
+    )
+
+
+MANIFEST, ANSWER_KEY, SPEC = paths(1)
+SUPPORTED_VERSIONS = (1, 2)
 
 PARTITIONS = ("development", "calibration", "held_out")
 TRACKS = ("profile", "dossier")
@@ -47,6 +57,15 @@ CHECKED_KEYS = (
 )
 ARM_KEYS = ("name", "role", "definition")
 TRANSFER_AUDIT = "profile.transfer_audit"
+# v2's judge_budget sources: the manifest's own cases, or the judges' MedFact-Bench draw
+JUDGE_SOURCES = (
+    "dossier.held_out",
+    "dossier.calibration",
+    TRANSFER_AUDIT,
+    "judges.qualification",
+    "judges.spent_pilot",
+    "judges.pilot",
+)
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _ABSENT = object()  # a key that is not there, as distinct from one holding null
 
@@ -215,6 +234,67 @@ _ANSWER = Keys(
 )
 _ANSWER_KEY = Keys({"protocol_id": str, "protocol_version": int, "answers": dict}, exact=True)
 
+# v2 (013q): v1's shapes with these changes; the spec's protocol_version selects them.
+_MANIFEST_V2 = Keys(
+    {**{k: v for k, v in _MANIFEST.required.items() if k != "reviewer_time"}, "judge_budget": dict},
+    exact=True,
+)
+_RULES_V2 = Keys(
+    {
+        **{k: v for k, v in _RULES.required.items() if k not in ("reviewer_time", "tracks")},
+        "seed": int,
+        "supersedes": Keys({"manifest_hash": str}),
+        "tracks": Keys(
+            {
+                "profile": _RULES.required["tracks"].required["profile"],
+                "dossier": Keys(
+                    {
+                        "arms": [dict],
+                        "metrics": [Keys({"id": str})],
+                        "selection": Keys(
+                            {
+                                "held_out_cases": int,
+                                "calibration_cases": int,
+                                "held_out_appended": int,
+                            }
+                        ),
+                    }
+                ),
+            }
+        ),
+        "judges": Keys(
+            {
+                "qualification": Keys(
+                    {
+                        "components": [str],
+                        "items_per_component": int,
+                        "pilot_items_per_component": int,
+                        "spent_pilot": Keys({"items_per_component": int}),
+                        "controls": Keys({"per_component": int, "pilot_per_component": int}),
+                    }
+                )
+            }
+        ),
+        "judge_budget": Keys(
+            {
+                "lines": [
+                    Keys(
+                        {
+                            "name": str,
+                            "cases_from": str,
+                            "arms": int,
+                            "items_per_case": int,
+                            "models": int,
+                        }
+                    )
+                ]
+            }
+        ),
+        "contamination_rows": [Keys({"what": str, "note": str})],
+    }
+)
+_ANSWER_V2 = Keys({**_ANSWER.required, "family_diagnosis_ids": [str]}, exact=True)
+
 
 # --- small helpers ---------------------------------------------------------------------------
 
@@ -271,6 +351,15 @@ def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _seed_digest(seed: int, key: str) -> tuple[str, str]:
+    return hashlib.sha256(f"{seed}:{key}".encode()).hexdigest(), key
+
+
+def seeded_order(seed: int, keys) -> list[str]:
+    """Ascending sha256("<seed>:<key>"); the key breaks a tie so the order is total."""
+    return sorted(keys, key=lambda key: _seed_digest(seed, key))
+
+
 def answer_key_bytes(answer_key: dict) -> bytes:
     """The answer-key file's bytes; `answer_key_sha256` is their sha256."""
     return (json.dumps(answer_key, indent=2, sort_keys=True) + "\n").encode("utf-8")
@@ -296,6 +385,51 @@ def partition_counts(cases: list[dict]) -> dict:
                 "studies": len({study for row in rows for study in row["study_ids"]}),
             }
     return out
+
+
+# A diagnosis label's one trailing numbered token: an Arabic number with an optional letter
+# ("2", "1A"), a Roman numeral I-XXX with an optional letter ("IX", "IIB") or a single letter,
+# optionally after "type", after a comma or a space ("type 1", ", type IX", " B").
+_NUMBERED_LABEL = re.compile(
+    r"(?P<stem>.*?)(?:,\s*|\s+)(?:type\s+)?"
+    r"(?:\d+[a-z]?|(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})[a-z]?|[a-z])",
+    re.IGNORECASE,
+)
+
+
+def numbered_stem(label: str) -> str | None:
+    """The label without its trailing numbered token, casefolded; None when it has none."""
+    match = _NUMBERED_LABEL.fullmatch(label.strip())
+    return None if match is None else match.group("stem").casefold()
+
+
+def numbered_siblings(cases: list[dict], answers: dict) -> int:
+    """Distinct held-out profile diagnoses whose numbered stem is a development or calibration
+    profile diagnosis's: siblings (type 1, type 2) the family split may have put apart."""
+    held_out, other = set(), set()
+    for case in cases:
+        if case["track"] != "profile":
+            continue
+        answer = answers[case["case_id"]]
+        stem = numbered_stem(answer["diagnosis_label"])
+        if stem is None:
+            continue
+        if case["partition"] == "held_out":
+            held_out.add((answer["diagnosis_id"], stem))
+        else:
+            other.add(stem)
+    return len({diagnosis for diagnosis, stem in held_out if stem in other})
+
+
+def cited_held_out(cases: list[dict], answers: dict) -> int:
+    """Held-out profile cases whose study the annotation file cites for their diagnosis."""
+    return sum(
+        1
+        for case in cases
+        if case["track"] == "profile"
+        and case["partition"] == "held_out"
+        and answers[case["case_id"]]["annotation_cites_case_study"]
+    )
 
 
 def _case_count(cases_from: str, manifest: dict) -> int:
@@ -333,6 +467,41 @@ def reviewer_minutes(manifest: dict) -> dict:
     return _reviewer_time(manifest["rules"], manifest)
 
 
+def _judge_calls(rules: dict, manifest: dict) -> dict:
+    qualification = rules["judges"]["qualification"]
+    components = len(qualification["components"])
+    controls = qualification["controls"]
+    items = {  # the MedFact-Bench draw counts its rows and controls as cases
+        "judges.qualification": (qualification["items_per_component"] + controls["per_component"])
+        * components,
+        "judges.spent_pilot": qualification["spent_pilot"]["items_per_component"] * components,
+        "judges.pilot": (
+            qualification["pilot_items_per_component"] + controls["pilot_per_component"]
+        )
+        * components,
+    }
+    lines = []
+    for line in rules["judge_budget"]["lines"]:
+        source = line["cases_from"]
+        cases = items[source] if source in items else _case_count(source, manifest)
+        row = {
+            "name": line["name"],
+            "cases_from": source,
+            "cases": cases,
+            "arms": line["arms"],
+            "items_per_case": line["items_per_case"],
+            "models": line["models"],
+        }
+        row["calls"] = cases * line["arms"] * line["items_per_case"] * line["models"]
+        lines.append(row)
+    return {"lines": lines, "total_calls": sum(row["calls"] for row in lines)}
+
+
+def judge_calls(manifest: dict) -> dict:
+    """The v2 judge-call budget, recomputed from the manifest's own rules and cases."""
+    return _judge_calls(manifest["rules"], manifest)
+
+
 def promote_permitted(rules: dict) -> bool:
     roles = rules["annotators"]["roles"]
     return bool(roles) and all(role["state"] == "secured" for role in roles)
@@ -355,7 +524,13 @@ def _hash_violations(manifest: dict, answer_key: bytes, spec: dict) -> list[str]
     return out
 
 
+def _is_v2(rules) -> bool:
+    return isinstance(rules, dict) and rules.get("protocol_version") == 2
+
+
 def rules_shape_violations(rules) -> list[str]:
+    if _is_v2(rules):
+        return _rules_v2_shape_violations(rules)
     out = shape_violations(rules, _RULES, "rules")
     if out:
         return out
@@ -374,8 +549,25 @@ def rules_shape_violations(rules) -> list[str]:
     return out
 
 
-def _manifest_shape_violations(manifest: dict) -> list[str]:
-    out = shape_violations(manifest, _MANIFEST, "manifest")
+def _rules_v2_shape_violations(rules: dict) -> list[str]:
+    out = shape_violations(rules, _RULES_V2, "rules")
+    if out:
+        return out
+    if _as_date(rules["cutoff"]) is None:
+        out.append(f"schema: rules.cutoff {rules['cutoff']!r} is not a date")
+    if "reviewer_time" in rules:
+        out.append("schema: rules.reviewer_time is v1's; v2 budgets judge calls (judge_budget)")
+    for line in rules["judge_budget"]["lines"]:
+        if line["cases_from"] not in JUDGE_SOURCES:
+            out.append(f"schema: judge_budget line {line['name']} counts {line['cases_from']!r}")
+    d1 = [metric for metric in rules["tracks"]["dossier"]["metrics"] if metric["id"] == "D1"]
+    if len(d1) != 1 or not _type_ok(d1[0].get("claims_per_case_max"), int):
+        out.append("schema: rules.tracks.dossier.metrics needs one D1 with claims_per_case_max")
+    return out
+
+
+def _manifest_shape_violations(manifest: dict, shape: Keys) -> list[str]:
+    out = shape_violations(manifest, shape, "manifest")
     cases = manifest.get("cases")
     if not isinstance(cases, list):
         return out
@@ -409,11 +601,26 @@ def _identity_violations(manifest: dict, rules: dict) -> list[str]:
     return out
 
 
-def _role_violations(roles: list[dict]) -> list[str]:
+def _model_role_violations(role: dict) -> list[str]:
+    model = role.get("model_at_freeze")
+    model = model if isinstance(model, dict) else {}
+    named = [role.get("env"), *(model.get(key) for key in ("provider", "api_id", "family"))]
+    if all(isinstance(value, str) and value.strip() for value in named):
+        return []
+    return [
+        f"schema: model role {role['role']} needs env and model_at_freeze provider, api_id "
+        "and family"
+    ]
+
+
+def _role_violations(roles: list[dict], *, v2: bool) -> list[str]:
     out = []
     if not roles:
         out.append("schema: no annotator role is named")
     for role in roles:
+        if v2 and role["state"] == "model":
+            out += _model_role_violations(role)
+            continue
         if role["state"] == "secured":
             needs = "name"
         elif role["state"] == "not_secured":
@@ -577,9 +784,13 @@ def _floor_violations(manifest: dict, rules: dict, counts: dict) -> list[str]:
             f"floor_unreachable: profile has {families} held-out families, "
             f"the error gate needs {thresholds['error_gate_families_min']}"
         )
+    if _is_v2(rules):
+        (d1,) = [metric for metric in tracks["dossier"]["metrics"] if metric["id"] == "D1"]
+        d1_per_case = d1["claims_per_case_max"]
+    else:
+        d1_per_case = tracks["dossier"]["budget"]["reviewer_slots_per_case"]
     slots = {
-        "D1": counts["dossier"]["held_out"]["cases"]
-        * tracks["dossier"]["budget"]["reviewer_slots_per_case"],
+        "D1": counts["dossier"]["held_out"]["cases"] * d1_per_case,
         "P3": len(manifest["transfer_audit_case_ids"])
         * tracks["profile"]["budget"]["borrowed_drug_slots_per_case"],
     }
@@ -645,17 +856,21 @@ def _count_violations(manifest: dict, counts: dict) -> list[str]:
 
 def _draw_size_violations(counts: dict, rules: dict) -> list[str]:
     selection = rules["tracks"]["dossier"]["selection"]
+    wanted = {
+        "held_out": selection["held_out_cases"],
+        "calibration": selection["calibration_cases"],
+    }
+    if _is_v2(rules):
+        wanted["held_out"] += selection["held_out_appended"]
     out = []
-    for partition, size in (("held_out", "held_out_cases"), ("calibration", "calibration_cases")):
+    for partition, size in wanted.items():
         cases = counts["dossier"][partition]["cases"]
-        if cases != selection[size]:
-            out.append(
-                f"counts: dossier has {cases} {partition} cases, the rules say {selection[size]}"
-            )
+        if cases != size:
+            out.append(f"counts: dossier has {cases} {partition} cases, the rules say {size}")
     return out
 
 
-def _answer_overlap_violations(cases: list[dict], answers: dict) -> list[str]:
+def _answer_overlap_violations(cases: list[dict], answers: dict, *, v2: bool) -> list[str]:
     """The second path for `family_overlap`: the answers themselves, whatever the family ids say."""
     first_of: dict[tuple[str, str], dict] = {}
     reported = set()
@@ -664,10 +879,13 @@ def _answer_overlap_violations(cases: list[dict], answers: dict) -> list[str]:
         answer = answers.get(case["case_id"])
         if case["track"] != "profile" or not isinstance(answer, dict):
             continue
-        for kind in ("diagnosis_id", "cohort"):
-            if not isinstance(answer.get(kind), str):
+        slots = [(kind, answer.get(kind)) for kind in ("diagnosis_id", "cohort")]
+        if v2 and isinstance(answer.get("family_diagnosis_ids"), list):
+            slots += [("diagnosis_id", item) for item in answer["family_diagnosis_ids"]]
+        for kind, value in slots:
+            if not isinstance(value, str):
                 continue  # reported as `schema` by the caller
-            slot = (kind, answer[kind])
+            slot = (kind, value)
             first = first_of.setdefault(slot, case)
             if first["partition"] != case["partition"] and slot not in reported:
                 reported.add(slot)
@@ -678,15 +896,44 @@ def _answer_overlap_violations(cases: list[dict], answers: dict) -> list[str]:
     return out
 
 
-def _answer_violations(manifest: dict, answer_key: bytes) -> list[str]:
-    """The answer key's content; only run on bytes whose hash the manifest names."""
+def _family_diagnosis_violations(cases: list[dict], answers: dict) -> list[str]:
+    """Every profile case of one family carries the same list, holding each case's diagnosis."""
+    list_of: dict[str, tuple[str, list]] = {}
+    out = []
+    for case in cases:
+        answer = answers.get(case["case_id"])
+        if case["track"] != "profile" or not isinstance(answer, dict):
+            continue
+        listed = answer["family_diagnosis_ids"]
+        for family in case["family_ids"]:
+            first_id, first = list_of.setdefault(family, (case["case_id"], listed))
+            if listed != first:
+                out.append(
+                    f"schema: {case['case_id']} and {first_id} share family {family} but not "
+                    "family_diagnosis_ids"
+                )
+            elif answer["diagnosis_id"] not in first:
+                out.append(
+                    f"schema: family {family}'s family_diagnosis_ids lacks {case['case_id']}'s "
+                    "diagnosis_id"
+                )
+    return out
+
+
+def _answer_violations(
+    manifest: dict, answer_key: bytes, *, v2: bool
+) -> tuple[list[str], dict | None]:
+    """The answer key's content and its answers (None unless every answer has its shape).
+
+    Only run on bytes whose hash the manifest names.
+    """
     try:
         key = json.loads(answer_key)
     except ValueError:
-        return ["schema: the answer key is not JSON"]
+        return ["schema: the answer key is not JSON"], None
     out = shape_violations(key, _ANSWER_KEY, "answer_key")
     if out:
-        return out
+        return out, None
     for name in ("protocol_id", "protocol_version"):
         if key[name] != manifest[name]:
             out.append(f"schema: the answer key's {name} is {key[name]!r}")
@@ -694,29 +941,158 @@ def _answer_violations(manifest: dict, answer_key: bytes) -> list[str]:
     out += [
         f"schema: profile case {case_id} has no answer" for case_id in profile - set(key["answers"])
     ]
+    shaped = not out
     for case_id, answer in key["answers"].items():
         if case_id not in profile:
             out.append(f"schema: the answer key holds {case_id}, which is not a profile case")
-        out += shape_violations(answer, _ANSWER, f"answers[{case_id}]")
-    out += _answer_overlap_violations(manifest["cases"], key["answers"])
+        found = shape_violations(answer, _ANSWER_V2 if v2 else _ANSWER, f"answers[{case_id}]")
+        shaped = shaped and not found
+        if v2 and not found:
+            family = answer["family_diagnosis_ids"]
+            if not family or family != sorted(set(family)) or answer["diagnosis_id"] not in family:
+                found.append(
+                    f"schema: answers[{case_id}].family_diagnosis_ids is not sorted, unique, "
+                    "non-empty and holding the diagnosis_id"
+                )
+        out += found
+    if v2 and shaped:
+        out += _family_diagnosis_violations(manifest["cases"], key["answers"])
+    out += _answer_overlap_violations(manifest["cases"], key["answers"], v2=v2)
+    return out, key["answers"] if shaped else None
+
+
+def _predecessor_record_violations(predecessor, rules: dict) -> list[str]:
+    """The predecessor is the manifest the rules supersede, whole and with case rows."""
+    if not isinstance(predecessor, dict) or not isinstance(predecessor.get("cases"), list):
+        return ["cases_changed: the v1 manifest is not an object with a list of cases"]
+    wanted = rules["supersedes"]["manifest_hash"]
+    stored = predecessor.get("manifest_hash")
+    if stored != wanted:
+        return [f"cases_changed: the v1 manifest has hash {stored!r}, the rules supersede {wanted}"]
+    try:
+        recomputed = manifest_hash(predecessor)
+    except (TypeError, ValueError):
+        recomputed = None
+    if recomputed != stored:
+        return ["cases_changed: the v1 manifest was edited after it was frozen"]
+    return [
+        f"cases_changed: v1 {line.removeprefix('schema: ')}"
+        for index, case in enumerate(predecessor["cases"])
+        for line in shape_violations(case, _CASE, f"cases[{index}]")
+    ]
+
+
+def _predecessor_violations(
+    manifest: dict, predecessor: dict | None, rules: dict
+) -> tuple[list[str], int]:
+    """v2 keeps every v1 case as it was; the only new cases are the appended held-out diseases."""
+    if predecessor is None:
+        return ["cases_changed: no v1 manifest was given to check the v2 cases against"], 0
+    malformed = _predecessor_record_violations(predecessor, rules)
+    if malformed:
+        return malformed, 0
+    current = {case["case_id"]: case for case in manifest["cases"]}
+    earlier = {case["case_id"]: case for case in predecessor["cases"]}
+    out = []
+    for case_id, old in earlier.items():
+        new = current.get(case_id)
+        if new is None:
+            out.append(f"cases_changed: v1 case {case_id} is missing")
+            continue
+        changed = [key for key in ("track", "partition", "family_ids") if new[key] != old[key]]
+        if changed:
+            out.append(f"cases_changed: v1 case {case_id} has another {', '.join(changed)}")
+    seed = rules["seed"]
+    # The draw walks one seeded order, so an appended disease comes after every v1 drawn one.
+    drawn = [
+        _seed_digest(seed, case_id)
+        for case_id, case in earlier.items()
+        if case["track"] == "dossier" and case["partition"] in ("held_out", "calibration")
+    ]
+    last_drawn = max(drawn) if drawn else None
+    added = [case for case_id, case in current.items() if case_id not in earlier]
+    for case in added:
+        if (case["track"], case["partition"]) != ("dossier", "held_out"):
+            out.append(
+                f"cases_changed: new case {case['case_id']} is {case['track']} "
+                f"{case['partition']}; only held-out dossier diseases are appended"
+            )
+        elif last_drawn is not None and _seed_digest(seed, case["case_id"]) < last_drawn:
+            out.append(
+                f"cases_changed: appended {case['case_id']} comes before a v1 drawn disease "
+                "in the seeded order"
+            )
+    wanted = rules["tracks"]["dossier"]["selection"]["held_out_appended"]
+    if len(added) != wanted:
+        out.append(f"cases_changed: {len(added)} new cases, the rules append {wanted}")
+    return out, len(earlier)
+
+
+def _contamination_violations(manifest: dict, rules: dict, answers: dict | None) -> list[str]:
+    """The spec's rows with the spec's notes; the counts the answer key gives are recounted."""
+    recounted = {}
+    if answers is not None:
+        recounted = {
+            "held_out_profile_cases_cited_by_annotation": cited_held_out(
+                manifest["cases"], answers
+            ),
+            "numbered_sibling_diseases_across_partitions": numbered_siblings(
+                manifest["cases"], answers
+            ),
+        }
+    out = []
+    for named in rules["contamination_rows"]:
+        rows = [row for row in manifest["contamination"] if row["what"] == named["what"]]
+        if len(rows) != 1:
+            out.append(f"schema: contamination row {named['what']} appears {len(rows)} times")
+            continue
+        if rows[0]["note"] != named["note"]:
+            out.append(f"schema: contamination row {named['what']} has not the spec's note")
+        if named["what"] in recounted and rows[0]["count"] != recounted[named["what"]]:
+            out.append(
+                f"counts: contamination row {named['what']} stores {rows[0]['count']}, "
+                f"the answer key gives {recounted[named['what']]}"
+            )
     return out
 
 
-def check_protocol(manifest: dict, *, answer_key: bytes, spec: dict) -> Report:
+def _v2_violations(
+    manifest: dict, spec: dict, predecessor: dict | None, answers: dict | None, checked: dict
+) -> list:
+    """v2's own rules: the v1 cases kept, the contamination rows and the judge-call budget."""
+    del checked["reviewer_time_lines"]
+    out, checked["predecessor_cases"] = _predecessor_violations(manifest, predecessor, spec)
+    out += _contamination_violations(manifest, spec, answers)
+    checked["judge_budget_lines"] = len(spec["judge_budget"]["lines"])
+    expected = _judge_calls(spec, manifest)
+    out += [
+        f"judge_budget: {line}"
+        for line in differences(manifest["judge_budget"], expected, "judge_budget")
+    ]
+    return out
+
+
+def check_protocol(
+    manifest: dict, *, answer_key: bytes, spec: dict, predecessor: dict | None = None
+) -> Report:
     """Every violation of the frozen protocol, not only the first.
 
-    The rules are read from `spec`; a manifest whose `rules` differ is `spec_hash`. A manifest
-    or spec whose shape is wrong is reported as `schema` and not checked further, because the
-    remaining rules read that shape.
+    The rules are read from `spec`, whose `protocol_version` selects the rule set; a manifest
+    whose `rules` differ is `spec_hash`. A manifest or spec whose shape is wrong is reported as
+    `schema` and not checked further, because the remaining rules read that shape. A v2
+    manifest is also checked against `predecessor`, the v1 manifest it extends.
     """
     report = Report()
     out = report.violations
     if not isinstance(manifest, dict):
         out.append("schema: the manifest is not an object")
         return report
+    v2 = _is_v2(spec)
     hashes = _hash_violations(manifest, answer_key, spec)
     out += hashes
-    shape = rules_shape_violations(spec) + _manifest_shape_violations(manifest)
+    shape = rules_shape_violations(spec) + _manifest_shape_violations(
+        manifest, _MANIFEST_V2 if v2 else _MANIFEST
+    )
     out += shape
     if shape:
         return report
@@ -724,12 +1100,14 @@ def check_protocol(manifest: dict, *, answer_key: bytes, spec: dict) -> Report:
     checked = report.checked
     checked["cases"] = len(cases)
     out += _identity_violations(manifest, spec)
+    answers = None
     if not any(line.startswith("answer_key_hash") for line in hashes):
-        out += _answer_violations(manifest, answer_key)
+        found, answers = _answer_violations(manifest, answer_key, v2=v2)
+        out += found
 
     roles = spec["annotators"]["roles"]
     checked["annotator_roles"] = len(roles)
-    out += _role_violations(roles)
+    out += _role_violations(roles, v2=v2)
     if manifest["promote_permitted"] != promote_permitted(spec):
         out.append(
             f"promote_permitted: stored {manifest['promote_permitted']}, "
@@ -760,6 +1138,9 @@ def check_protocol(manifest: dict, *, answer_key: bytes, spec: dict) -> Report:
     out += found
     out += _transfer_audit_violations(manifest, spec)
 
+    if v2:
+        out += _v2_violations(manifest, spec, predecessor, answers, checked)
+        return report
     checked["reviewer_time_lines"] = len(spec["reviewer_time"]["lines"])
     expected = _reviewer_time(spec, manifest)
     out += [
@@ -777,6 +1158,7 @@ class Protocol:
 
     def __init__(self, manifest: dict, answers: dict[str, dict]):
         self.manifest = manifest
+        self.version: int = manifest["protocol_version"]
         self._answers = answers
         self._partition_of = {case["case_id"]: case["partition"] for case in manifest["cases"]}
 
@@ -845,16 +1227,38 @@ def read_json(path: Path):
         raise ProtocolError([f"schema: {path} is not JSON: {error}"]) from error
 
 
-def load_protocol(
-    manifest_path: Path = MANIFEST, answer_key_path: Path = ANSWER_KEY, spec_path: Path = SPEC
+def _load(
+    manifest_path: Path, answer_key_path: Path, spec_path: Path, predecessor: dict | None
 ) -> Protocol:
-    """Read the frozen files and check them again; any violation raises."""
     manifest = read_json(manifest_path)
     answer_key = read_bytes(answer_key_path)
-    report = check_protocol(manifest, answer_key=answer_key, spec=read_json(spec_path))
+    spec = read_json(spec_path)
+    report = check_protocol(manifest, answer_key=answer_key, spec=spec, predecessor=predecessor)
     if report.violations:
         raise ProtocolError(report.violations)
     return Protocol(manifest, json.loads(answer_key)["answers"])
+
+
+def load_protocol(
+    manifest_path: Path = MANIFEST,
+    answer_key_path: Path = ANSWER_KEY,
+    spec_path: Path = SPEC,
+    predecessor_path: Path | None = None,
+) -> Protocol:
+    """Read the frozen files and check them again; any violation raises.
+
+    A v2 manifest is checked against `predecessor_path`, the v1 manifest it extends.
+    """
+    predecessor = None if predecessor_path is None else read_json(predecessor_path)
+    return _load(manifest_path, answer_key_path, spec_path, predecessor)
+
+
+def load_version(version: int) -> Protocol:
+    """One stored version; v2 is checked against the v1 manifest, itself loaded and checked."""
+    if version not in SUPPORTED_VERSIONS:
+        raise ProtocolError([f"schema: protocol version {version!r} is not {SUPPORTED_VERSIONS}"])
+    predecessor = load_version(version - 1).manifest if version > 1 else None
+    return _load(*paths(version), predecessor)
 
 
 # --- the profile mask ------------------------------------------------------------------------

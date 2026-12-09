@@ -1,8 +1,8 @@
-"""Freeze the Gate B protocol (013p): fetch the public inputs, build the manifest, verify it.
+"""Freeze the Gate B protocol (013p, v2 013q): fetch the public inputs, build the manifest, verify.
 
-    uv run python -m stage1.gate_b_freeze fetch
-    uv run python -m stage1.gate_b_freeze freeze --frozen-on YYYY-MM-DD
-    uv run python -m stage1.gate_b_freeze verify [--rebuild]
+    uv run python -m stage1.gate_b_freeze fetch --version N
+    uv run python -m stage1.gate_b_freeze freeze --version N --frozen-on YYYY-MM-DD
+    uv run python -m stage1.gate_b_freeze verify --version N [--rebuild]
 
 `compute_freeze` is pure and checks its own output with `gate_b_protocol.check_protocol` before
 anything is written. No matcher, dossier or review runs here and no score is read.
@@ -10,6 +10,8 @@ anything is written. No matcher, dossier or review runs here and no score is rea
 
 import argparse
 import csv
+import re
+from collections.abc import Iterable
 import hashlib
 import json
 import math
@@ -29,23 +31,27 @@ from stage1 import baselines
 from stage1.benchmark_lock import differences, manifest_hash, spec_hash
 from stage1.candidates import LocalSources
 from stage1.gate_b_protocol import (
-    ANSWER_KEY,
     GATE_B,
-    MANIFEST,
-    SPEC,
+    SUPPORTED_VERSIONS,
     Components,
     ProtocolError,
     Keys,
     answer_key_bytes,
     check_protocol,
+    cited_held_out,
+    judge_calls,
+    load_version,
+    numbered_siblings,
     partition_counts,
     promote_permitted,
     read_bytes,
     read_json,
     reviewer_minutes,
     rules_shape_violations,
+    seeded_order,
     shape_violations,
 )
+from stage1.gate_b_protocol import paths as version_paths
 from stage1.paths import ROOT
 
 RAW_DIR = GATE_B / "raw"  # git-ignored downloads; nothing is written under data/
@@ -58,6 +64,7 @@ DOWNLOAD_BYTES_MAX = {
     "phenopacket_store": 100 * MB,
     "hpo_ontology": 200 * MB,
     "hpo_annotations": 200 * MB,
+    "medfact_bench": 50 * MB,  # 14,258,177 bytes at the pinned revision
 }
 CHUNK_BYTES = MB
 PACKETS_MAX = 50_000  # 10,377 in release 0.1.27
@@ -144,15 +151,6 @@ class World:
 # --- the build (pure) ------------------------------------------------------------------------
 
 
-def _seeded(seed: int, keys) -> list[str]:
-    """Ascending sha256("<seed>:<key>"); the key breaks a tie so the order is total."""
-
-    def digest(key: str) -> tuple[str, str]:
-        return hashlib.sha256(f"{seed}:{key}".encode()).hexdigest(), key
-
-    return sorted(keys, key=digest)
-
-
 def _members(packet: Packet) -> list[str]:
     studies = [f"study:{pmid}" for pmid in packet.pmids]
     return [f"cohort:{packet.cohort}", f"disease:{packet.disease_id}", *studies]
@@ -184,7 +182,7 @@ def _share_count(share: float, total: int) -> int:
 
 
 def _profile_partitions(seed: int, family_ids, shares: dict) -> dict[str, str]:
-    ordered = _seeded(seed, family_ids)
+    ordered = seeded_order(seed, family_ids)
     held_out = _share_count(shares["held_out"], len(ordered))
     calibration = _share_count(shares["calibration"], len(ordered))
     if held_out + calibration > len(ordered):
@@ -222,16 +220,19 @@ def _build_profile(
     """Profile cases, their answers and the transfer-audit ids."""
     seed = spec["seed"]
     selection = spec["tracks"]["profile"]["selection"]
+    v2 = spec["protocol_version"] == 2
     if len({packet.case_id for packet in world.packets}) != len(world.packets):
         raise ProtocolError(["schema: two phenopackets share a case id"])
     families = _profile_families(world.packets)
     partition_of = _profile_partitions(seed, families, selection["shares"])
     first_available = _first_available(world, "phenopacket_store")
     cases, answers, audit = [], {}, []
-    for family in _seeded(seed, families):  # seeded order, which the transfer audit walks
+    for family in seeded_order(seed, families):  # seeded order, which the transfer audit walks
         by_id = {packet.case_id: packet for packet in families[family]}
+        # P2 withholds every diagnosis of the family, kept or dropped
+        family_diagnoses = sorted({packet.disease_id for packet in families[family]})
         kept = []
-        for case_id in _seeded(seed, by_id):
+        for case_id in seeded_order(seed, by_id):
             reason = _profile_drop_reason(by_id[case_id], world)
             if reason is None and len(kept) == selection["cases_per_family_max"]:
                 reason = "over_family_cap"
@@ -258,6 +259,8 @@ def _build_profile(
                 "cohort": packet.cohort,
                 "annotation_cites_case_study": not cited.isdisjoint(packet.pmids),
             }
+            if v2:
+                answers[packet.case_id]["family_diagnosis_ids"] = family_diagnoses
         if kept and partition_of[family] == "held_out":
             audit.append(kept[0].case_id)
     return cases, answers, audit[: selection["transfer_audit_cases"]]
@@ -332,8 +335,11 @@ def _build_dossier(spec: dict, world: World, dropped: Counter) -> tuple[list[dic
     universe = [
         d.mondo_id for d in world.diseases if d.in_universe and d.mondo_id not in development
     ]
+    # v2 appends the next accepted diseases of the same order to held-out; v1 has no such rule
+    appended = selection["held_out_appended"] if spec["protocol_version"] == 2 else 0
+    drawn = selection["held_out_cases"] + selection["calibration_cases"]
     accepted = 0
-    for mondo_id in _seeded(spec["seed"], universe):
+    for mondo_id in seeded_order(spec["seed"], universe):
         family = set(_family_ids(mondo_id, by_id[mondo_id]))
         reason = _dossier_drop_reason(by_id[mondo_id], family, blocked, spec)
         if reason is None:
@@ -342,28 +348,61 @@ def _build_dossier(spec: dict, world: World, dropped: Counter) -> tuple[list[dic
             if accepted <= selection["held_out_cases"]:
                 cases.append(case(mondo_id, "held_out"))
                 continue
-            if accepted <= selection["held_out_cases"] + selection["calibration_cases"]:
+            if accepted <= drawn:
                 cases.append(case(mondo_id, "calibration"))
+                continue
+            if accepted <= drawn + appended:
+                cases.append(case(mondo_id, "held_out"))
                 continue
             reason = "not_drawn"
         dropped["dossier", reason] += 1
     return cases, sorted(blocked["gate_a_families"])
 
 
-def _contamination(cases: list[dict], answers: dict, dropped: Counter) -> list[dict]:
-    """Known ways a result could be flattered, with a count where the data gives one."""
-    cited = sum(
+DOSSIER_NEIGHBOUR_STEPS = 3  # the spec's row dossier_neighbours_within_three_steps
+
+
+def _dossier_neighbours(cases: list[dict], world: World) -> int:
+    """Held-out dossier diseases within DOSSIER_NEIGHBOUR_STEPS of a development or calibration one.
+
+    The graph is every disease_disease edge with a listed disease at one end (`World.diseases`).
+    """
+    graph: dict[str, set[str]] = defaultdict(set)
+    node_of = {}
+    for disease in world.diseases:
+        if disease.node_id is None:
+            continue
+        node_of[disease.mondo_id] = disease.node_id
+        for neighbour in disease.neighbour_node_ids:
+            graph[disease.node_id].add(neighbour)
+            graph[neighbour].add(disease.node_id)
+    dossier = [case for case in cases if case["track"] == "dossier"]
+    frontier = {
+        node_of[case["case_id"]]
+        for case in dossier
+        if case["partition"] != "held_out" and case["case_id"] in node_of
+    }
+    reached = set(frontier)
+    for _ in range(DOSSIER_NEIGHBOUR_STEPS):
+        frontier = {nxt for node in frontier for nxt in graph.get(node, ())} - reached
+        reached |= frontier
+    return sum(
         1
-        for case in cases
-        if case["track"] == "profile"
-        and case["partition"] == "held_out"
-        and answers[case["case_id"]]["annotation_cites_case_study"]
+        for case in dossier
+        if case["partition"] == "held_out" and node_of.get(case["case_id"]) in reached
     )
+
+
+def _contamination(
+    spec: dict, world: World, cases: list[dict], answers: dict, dropped: Counter
+) -> list[dict]:
+    """Known ways a result could be flattered, with a count where the data gives one."""
+    cited = cited_held_out(cases, answers)
     related = (
         dropped["dossier", "related_to_gate_a_evaluation"]
         + dropped["dossier", "related_to_development"]
     )
-    return [
+    rows = [
         {
             "what": "held_out_profile_cases_cited_by_annotation",
             "count": cited,
@@ -407,10 +446,30 @@ def _contamination(cases: list[dict], answers: dict, dropped: Counter) -> list[d
             "not stratified further, so D1's claims_min may still not be reached.",
         },
     ]
+    if spec["protocol_version"] != 2:
+        return rows
+    # v2 keeps v1's rows, takes the spec's note where it names one, and adds the spec's rows.
+    notes = {row["what"]: row["note"] for row in spec["contamination_rows"]}
+    counted = {
+        "numbered_sibling_diseases_across_partitions": numbered_siblings(cases, answers),
+        "dossier_neighbours_within_three_steps": _dossier_neighbours(cases, world),
+    }
+    kept = [{**row, "note": notes.get(row["what"], row["note"])} for row in rows]
+    names = {row["what"] for row in rows}
+    return kept + [
+        {"what": row["what"], "count": counted.get(row["what"]), "note": row["note"]}
+        for row in spec["contamination_rows"]
+        if row["what"] not in names
+    ]
 
 
-def compute_freeze(spec: dict, world: World, *, frozen_on: str) -> tuple[dict, dict]:
-    """The manifest and the answer key. Pure; raises ProtocolError if its own output fails."""
+def compute_freeze(
+    spec: dict, world: World, *, frozen_on: str, predecessor: dict | None = None
+) -> tuple[dict, dict]:
+    """The manifest and the answer key. Pure; raises ProtocolError if its own output fails.
+
+    A v2 freeze is checked against `predecessor`, the v1 manifest it extends.
+    """
     shape = rules_shape_violations(spec) + shape_violations(spec, _FREEZE_RULES, "rules")
     if shape:
         raise ProtocolError(shape)
@@ -443,14 +502,19 @@ def compute_freeze(spec: dict, world: World, *, frozen_on: str) -> tuple[dict, d
             for (track, reason), count in sorted(dropped.items())
             if count > 0
         ],
-        "contamination": _contamination(cases, answers, dropped),
+        "contamination": _contamination(spec, world, cases, answers, dropped),
         "answer_key_sha256": hashlib.sha256(answer_key_bytes(answer_key)).hexdigest(),
     }
     manifest["counts"] = partition_counts(cases)
-    manifest["reviewer_time"] = reviewer_minutes(manifest)
+    if spec["protocol_version"] == 2:
+        manifest["judge_budget"] = judge_calls(manifest)
+    else:
+        manifest["reviewer_time"] = reviewer_minutes(manifest)
     manifest["promote_permitted"] = promote_permitted(spec)
     manifest["manifest_hash"] = manifest_hash(manifest)
-    report = check_protocol(manifest, answer_key=answer_key_bytes(answer_key), spec=spec)
+    report = check_protocol(
+        manifest, answer_key=answer_key_bytes(answer_key), spec=spec, predecessor=predecessor
+    )
     if report.violations:
         raise ProtocolError(report.violations)
     return manifest, answer_key
@@ -565,22 +629,44 @@ def read_packets(path: Path):
             yield json.loads(archive.read(info)), PurePosixPath(info.filename).parent.name
 
 
-def _annotations(path: Path) -> tuple[frozenset[str], dict[str, frozenset[str]]]:
-    """Diseases with a phenotype annotation, and the PMIDs any of a disease's rows cite."""
+_ZERO_FREQUENCY = re.compile(r"0/\d+")  # zero of n patients
+
+
+def annotation_universe(
+    lines: Iterable[str], spec: dict
+) -> tuple[frozenset[str], dict[str, frozenset[str]]]:
+    """Diseases with a phenotype annotation, and the PMIDs the annotation cites per disease.
+
+    v1: a row with aspect P and no NOT qualifier annotates its disease; PMIDs come from every
+    row. v2: only rows of the spec's annotation universe count, for both (aspect P, an OMIM id,
+    no NOT qualifier, a frequency other than 0/n).
+    """
+    v2 = spec["protocol_version"] == 2
     annotated: set[str] = set()
     pmids: dict[str, set[str]] = defaultdict(set)
-    with open(path, encoding="utf-8", newline="") as handle:
-        lines = (line for line in handle if not line.startswith("#"))
-        rows = csv.DictReader(lines, delimiter="\t", quoting=csv.QUOTE_NONE)
-        needed = {"database_id", "qualifier", "reference", "aspect"}
-        if not needed <= set(rows.fieldnames or ()):
-            raise ProtocolError([f"schema: {path.name} lacks columns {sorted(needed)}"])
-        for row in rows:  # bounded by the download's byte cap
-            if row["aspect"] == "P" and row["qualifier"] != "NOT":
-                annotated.add(row["database_id"])
-            cited = [ref for ref in row["reference"].split(";") if ref.startswith("PMID:")]
-            if cited:
-                pmids[row["database_id"]].update(cited)
+    rows = csv.DictReader(
+        (line for line in lines if not line.startswith("#")),
+        delimiter="\t",
+        quoting=csv.QUOTE_NONE,
+    )
+    needed = {"database_id", "qualifier", "reference", "aspect"} | ({"frequency"} if v2 else set())
+    if not needed <= set(rows.fieldnames or ()):
+        raise ProtocolError([f"schema: phenotype.hpoa lacks columns {sorted(needed)}"])
+    for row in rows:  # bounded by the download's byte cap
+        phenotype = row["aspect"] == "P" and row["qualifier"] != "NOT"
+        if v2:
+            phenotype = (
+                phenotype
+                and row["database_id"].startswith("OMIM:")
+                and not _ZERO_FREQUENCY.fullmatch(row["frequency"] or "")
+            )
+            if not phenotype:
+                continue
+        if phenotype:
+            annotated.add(row["database_id"])
+        cited = [ref for ref in row["reference"].split(";") if ref.startswith("PMID:")]
+        if cited:
+            pmids[row["database_id"]].update(cited)
     return frozenset(annotated), {disease: frozenset(ids) for disease, ids in pmids.items()}
 
 
@@ -661,7 +747,8 @@ def load_world(spec: dict) -> World:
     # Gate A never evaluated it, so it is not an evaluation disease.
     development = frozenset(_mondo_ids(paths[DEVELOPMENT_INPUT]))
     pins = {item["name"]: item["pin"]["value"] for item in inputs}
-    annotated, annotation_pmids = _annotations(paths["hpo_annotations"])
+    with open(paths["hpo_annotations"], encoding="utf-8", newline="") as handle:
+        annotated, annotation_pmids = annotation_universe(handle, spec)
     packets = [
         _packet(raw, cohort, str(raw.get("id")))
         for raw, cohort in read_packets(paths["phenopacket_store"])
@@ -746,38 +833,56 @@ def _print_summary(manifest: dict) -> None:
     print(f"  transfer audit: {len(manifest['transfer_audit_case_ids'])} cases")
     for row in manifest["dropped"]:
         print(f"  dropped {row['track']:<8} {row['reason']:<30} {row['count']:>6}")
-    time_ = manifest["reviewer_time"]
-    for line in time_["lines"]:
-        print(f"  reviewer time {line['name']:<30} {line['minutes']:>6} min")
-    print(
-        f"  reviewer time adjudication {time_['adjudication_minutes']} min, total "
-        f"{time_['total_minutes']} min ({time_['total_minutes'] / 60:g} reviewer-hours)"
-    )
+    if "judge_budget" in manifest:
+        budget = manifest["judge_budget"]
+        for line in budget["lines"]:
+            print(f"  judge calls {line['name']:<30} {line['calls']:>6}")
+        print(f"  judge calls total {budget['total_calls']}")
+    else:
+        time_ = manifest["reviewer_time"]
+        for line in time_["lines"]:
+            print(f"  reviewer time {line['name']:<30} {line['minutes']:>6} min")
+        print(
+            f"  reviewer time adjudication {time_['adjudication_minutes']} min, total "
+            f"{time_['total_minutes']} min ({time_['total_minutes'] / 60:g} reviewer-hours)"
+        )
     print(f"  promote_permitted {manifest['promote_permitted']}")
 
 
-def _freeze(frozen_on: str) -> int:
-    _refuse_existing([MANIFEST, ANSWER_KEY])  # before the build; write_freeze refuses again
+def _predecessor(version: int) -> dict | None:
+    """The manifest a version extends, loaded and checked; v1 extends none."""
+    return load_version(version - 1).manifest if version > 1 else None
+
+
+def _freeze(version: int, frozen_on: str) -> int:
+    manifest_path, answer_key_path, spec_path = version_paths(version)
+    _refuse_existing([manifest_path, answer_key_path])  # before the build; write_freeze again
     started = time.monotonic()
-    spec = read_json(SPEC)
-    manifest, answer_key = compute_freeze(spec, load_world(spec), frozen_on=frozen_on)
-    write_freeze(manifest, answer_key, MANIFEST, ANSWER_KEY)
+    spec = read_json(spec_path)
+    manifest, answer_key = compute_freeze(
+        spec, load_world(spec), frozen_on=frozen_on, predecessor=_predecessor(version)
+    )
+    write_freeze(manifest, answer_key, manifest_path, answer_key_path)
     _print_summary(manifest)
     print(f"frozen in {time.monotonic() - started:.1f} s")
     return 0
 
 
-def _verify(rebuild: bool) -> int:
-    spec = read_json(SPEC)
-    stored = read_json(MANIFEST)
-    stored_key = read_bytes(ANSWER_KEY)
-    report = check_protocol(stored, answer_key=stored_key, spec=spec)
+def _verify(version: int, rebuild: bool) -> int:
+    manifest_path, answer_key_path, spec_path = version_paths(version)
+    spec = read_json(spec_path)
+    stored = read_json(manifest_path)
+    stored_key = read_bytes(answer_key_path)
+    predecessor = _predecessor(version)
+    report = check_protocol(stored, answer_key=stored_key, spec=spec, predecessor=predecessor)
     problems = list(report.violations)
     if not problems:
         _print_summary(stored)
     print("checked: " + ", ".join(f"{key} {count}" for key, count in report.checked.items()))
     if rebuild and not problems:
-        rebuilt, rebuilt_key = compute_freeze(spec, load_world(spec), frozen_on=stored["frozen_on"])
+        rebuilt, rebuilt_key = compute_freeze(
+            spec, load_world(spec), frozen_on=stored["frozen_on"], predecessor=predecessor
+        )
         problems += differences(stored, rebuilt)
         if answer_key_bytes(rebuilt_key) != stored_key:
             problems.append("answer_key: the stored answer key is not the rebuilt one")
@@ -789,21 +894,25 @@ def _verify(rebuild: bool) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Freeze the Gate B protocol (013p).")
+    parser = argparse.ArgumentParser(description="Freeze the Gate B protocol (013p, 013q).")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("fetch", help="download the three public inputs to gate_b/raw")
+    fetch_ = sub.add_parser("fetch", help="download the version's public inputs to gate_b/raw")
     freeze = sub.add_parser("freeze", help="build the manifest and the answer key, once")
     freeze.add_argument("--frozen-on", required=True, help="the freeze date, YYYY-MM-DD")
     verify = sub.add_parser("verify", help="check the stored files")
     verify.add_argument("--rebuild", action="store_true", help="also rebuild from the inputs")
+    for command in (fetch_, freeze, verify):
+        command.add_argument(
+            "--version", type=int, required=True, choices=SUPPORTED_VERSIONS, help="protocol"
+        )
     args = parser.parse_args(argv)
     try:
         if args.command == "fetch":
-            print("\n".join(fetch(read_json(SPEC))))
+            print("\n".join(fetch(read_json(version_paths(args.version)[2]))))
             return 0
         if args.command == "freeze":
-            return _freeze(args.frozen_on)
-        return _verify(args.rebuild)
+            return _freeze(args.version, args.frozen_on)
+        return _verify(args.version, args.rebuild)
     except ProtocolError as error:
         for line in error.violations:
             print(f"VIOLATION {line}", file=sys.stderr)
