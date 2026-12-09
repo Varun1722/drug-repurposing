@@ -50,7 +50,7 @@
         {
           "id": "P3",
           "kind": "error_gate",
-          "definition": "Unsupported-transfer rate: borrowed drugs whose transfer rationale the judge panel finds not entailed by its cited sources for the stated endpoint, over borrowed drugs audited. Decided on the corrected rate (judges.correction)."
+          "definition": "Unsupported-transfer rate: borrowed drugs whose transfer rationale the judge panel finds not entailed by its cited sources for the stated endpoint, over borrowed drugs audited. Decided on the panel's strict rate, uncorrected (thresholds.judged_error_gates)."
         }
       ],
       "selection": {
@@ -91,7 +91,7 @@
         {
           "id": "D1",
           "kind": "error_gate",
-          "definition": "Unsupported-claim rate: of the evidence-linked claims the held-out dossiers show, at most claims_per_case_max per disease in seeded order, the share the judge panel finds not entailed by the claim's cited passages read together. Partly entailed and cannot tell count as not entailed. Decided on the corrected rate (judges.correction).",
+          "definition": "Unsupported-claim rate: of the evidence-linked claims the held-out dossiers show, at most claims_per_case_max per disease in seeded order, the share the judge panel finds not entailed by the claim's cited passages read together. Partly entailed and cannot tell count as not entailed. Decided on the panel's strict rate, uncorrected (thresholds.judged_error_gates).",
           "claims_per_case_max": 20
         },
         {
@@ -147,8 +147,10 @@
     "error_gate_families_min": 35,
     "judged_error_gates": {
       "metrics": ["D1", "P3"],
-      "interval": "corrected_bootstrap_95",
-      "rule": "The 95% interval of the corrected rate (judges.correction) replaces the Wilson interval in the outcome order."
+      "interval": "strict_bootstrap_95",
+      "rule": "D1 and P3 are the panel's strict rate (a claim is unsupported when either judge gives a label other than entailed), with no correction. Their 95% interval is the percentile interval of one seeded bootstrap that resamples the Gate B cases (held-out diseases for D1, transfer-audit cases for P3) with replacement, so claims of one case that are wrong together widen it. It replaces the Wilson interval in outcome_order.",
+      "resamples": 10000,
+      "seed": 20261209
     },
     "promotion": {
       "rule": "paired_lower_bound_above_zero",
@@ -196,7 +198,7 @@
   },
   "judges": {
     "effort": "high",
-    "result_label": "Model panel; corrected with public-benchmark error rates, not checked on our claims.",
+    "result_label": "Strict model panel; not checked on our claims.",
     "calls": {
       "output_tokens_max": 16000,
       "timeout_seconds": 300,
@@ -231,29 +233,36 @@
       "key": "row index in the pinned parquet",
       "order": "Within each component, eligible rows in seeded order of their row index.",
       "items_per_component": 200,
+      "spent_pilot": {
+        "name": "prompt_pilot_medfact_1",
+        "items_per_component": 20,
+        "rule": "The 20 eligible rows that follow the 200 exam rows in each component's seeded order. Run once on 2026-12-09 under the earlier rules (record sha256 898af0871a48a8d39b38ef4269fcea938fe0733e2dd471c9de31b1833434a92b); never used again."
+      },
       "pilot_items_per_component": 20,
-      "pilot_rule": "The pilot takes the 20 eligible rows that follow the 200 qualification rows in each component's seeded order, so the two never share a row.",
+      "pilot_rule": "The pilot takes the 20 eligible rows that follow the spent pilot's rows in each component's seeded order, so it shares no row with the exam or the spent pilot.",
       "label_map": {"SUPPORT": "entailed", "NEI": "not_entailed", "CONTRADICT": "not_entailed"},
       "panel_verdict": "Not entailed when either judge gives a label other than entailed.",
-      "confusion_matrix": "A 2x2 of panel verdict against the expert label, and one per judge. catch = caught / expert not entailed; false_alarm = flagged / expert entailed.",
+      "role": "MedFact-Bench measures catch only. Its SUPPORT label is looser than our entailed (the 2026-12-09 pilot: of 30 SUPPORT rows the panel flagged, 11 had a passage that does not back the claim, 11 a claim with a part the passage lacks, 8 an overstatement), so the panel's flag rate on SUPPORT rows is reported and never gates.",
+      "confusion_matrix": "A 2x2 of panel verdict against the expert label, and one per judge. catch = caught / expert not entailed. The flag rate on expert-entailed rows is reported only.",
       "catch_lower_min": 0.8,
-      "false_alarm_upper_max": 0.2,
+      "controls": {
+        "per_component": 40,
+        "pilot_per_component": 8,
+        "source_rows": "Exam controls: each component's eligible rows, exam rows included, except the rows of both pilots, in seeded order. Pilot controls: the pilot's own rows, in seeded order. A control uses only the row's source, never its claim or label, and is its own call.",
+        "sentence": "The source is split after '.', '!' or '?' followed by whitespace. A candidate has 8 to 60 words, starts with an uppercase letter or a digit, ends in '.', '!' or '?', does not end in 'al.', 'e.g.', 'i.e.', 'vs.', 'Fig.', 'cf.', 'approx.' or 'Dr.', and is at most claim_chars_max UTF-16 code units. The control's claim is the candidate first in seeded order of '<row index>:<sentence position>', copied verbatim; its passage is the whole source. A row with no candidate is replaced by the next row in seeded order, and the skips are counted.",
+        "expected": "entailed by construction",
+        "false_alarm_upper_max": 0.05,
+        "limit": "Controls catch a panel that flags everything; they do not measure subtle over-strictness on real claims."
+      },
       "interval": "wilson_95",
       "no_reply_rows_max": 10,
-      "no_reply": "A row on which a judge gave no reply (transport_failed, an HTTP error, a malformed response) is left out of that judge's matrix and of the panel's, and counted by reason. More than no_reply_rows_max such rows for either judge makes the panel unqualified. A refused, unparsable or output-capped reply is a reply: it is cannot_tell and counts as a flag.",
-      "qualified": "The panel's catch has a Wilson 95% lower bound at least catch_lower_min, its false_alarm a Wilson 95% upper bound at most false_alarm_upper_max, and no judge has more than no_reply_rows_max rows without a reply. Otherwise D1 and P3 are insufficient_evidence.",
-      "record": "Stored and hashed before the first held-out item is judged: each model's api_id and effort, the prompt hashes, every response verbatim, both matrices and the qualified verdict. Qualification reads no Gate B case."
-    },
-    "correction": {
-      "estimator": "rogan_gladen",
-      "formula": "(observed - false_alarm) / (catch - false_alarm), clipped to [0, 1]",
-      "interval": "Percentile 95% of one seeded bootstrap that resamples the qualification items and the Gate B cases (held-out diseases for D1, transfer-audit cases for P3) together, each with replacement.",
-      "resamples": 10000,
-      "seed": 20261209
+      "no_reply": "A row on which a judge gave no reply (transport_failed, an HTTP error, a malformed response) is left out of that judge's matrix and of the panel's, and counted by reason. More than no_reply_rows_max such rows (exam and controls together) for either judge makes the panel unqualified. A refused, unparsable or output-capped reply is a reply: it is cannot_tell and counts as a flag.",
+      "qualified": "The panel's catch on expert not-entailed exam rows has a Wilson 95% lower bound at least catch_lower_min, its flag rate on the 200 exam controls a Wilson 95% upper bound at most controls.false_alarm_upper_max (3 flags of 200 pass, 4 do not), and no judge has more than no_reply_rows_max rows without a reply. Otherwise D1 and P3 are insufficient_evidence.",
+      "record": "Stored and hashed before the first held-out item is judged: each model's api_id and effort, the prompt hashes, every response verbatim, the matrices, the control flags and the qualified verdict. Qualification reads no Gate B case."
     },
     "panel": [
       "The models come from the env variables the roles name. A run refuses a model with no stored, passing qualification record for its api_id, effort and prompt hashes.",
-      "A new model needs its own 1,000 qualification responses. The panel's matrix is recomputed with the other judge's stored responses on the same rows.",
+      "A new model needs its own 1,200 qualification responses (exam rows and controls). The panel's verdict is recomputed with the other judge's stored responses on the same items.",
       "A returned model id other than the configured api_id stops the run: judge_drift.",
       "One run uses one panel throughout.",
       "The first held-out run to complete decides. A later run on the same manifest, with any panel, is reported beside it and never replaces it."
@@ -262,6 +271,7 @@
   "judge_budget": {
     "lines": [
       {"name": "qualification", "cases_from": "judges.qualification", "arms": 1, "items_per_case": 1, "models": 2},
+      {"name": "prompt_pilot_medfact_1", "cases_from": "judges.spent_pilot", "arms": 1, "items_per_case": 1, "models": 2},
       {"name": "prompt_pilot_medfact", "cases_from": "judges.pilot", "arms": 1, "items_per_case": 1, "models": 2},
       {"name": "d1_claims", "cases_from": "dossier.held_out", "arms": 1, "items_per_case": 20, "models": 2},
       {"name": "p3_transfer", "cases_from": "profile.transfer_audit", "arms": 2, "items_per_case": 5, "models": 2},
@@ -271,7 +281,7 @@
       {"name": "calibration_pilot_reference", "cases_from": "dossier.calibration", "arms": 1, "items_per_case": 10, "models": 2},
       {"name": "calibration_pilot_review", "cases_from": "dossier.calibration", "arms": 2, "items_per_case": 1, "models": 1}
     ],
-    "rule": "calls = cases x arms x items_per_case x models per line, recomputed from the manifest's own cases. judges.qualification counts its items (1,000) and judges.pilot its pilot items (100) as cases. A qualification rerun after a prompt or model change is another qualification line, recorded with its date."
+    "rule": "calls = cases x arms x items_per_case x models per line, recomputed from the manifest's own cases. judges.qualification counts its exam rows and controls (5 x (200 + 40) = 1,200), judges.spent_pilot its rows (100, already spent) and judges.pilot its rows and controls (5 x (20 + 8) = 140) as cases. A qualification rerun after a prompt or model change is another qualification line, recorded with its date."
   },
   "contamination_rows": [
     {"what": "held_out_profile_cases_cited_by_annotation", "note": "Counted at the freeze: held-out profile cases whose study the annotation universe cites for their diagnosis (annotation_cites_case_study), so the annotation may have been written from the case. P1 decides on the uncited held-out cases; the cited ones are reported."},
@@ -280,9 +290,9 @@
     {"what": "dossier_neighbours_within_three_steps", "note": "Counted at the freeze: held-out dossier diseases within three disease_disease steps of a development or calibration disease. The family is one step, so nearer relatives across partitions can share drugs."},
     {"what": "annotation_newer_than_cases", "note": "phenotype.hpoa (2026-09-03) is newer than the phenopacket release (2026-06-09), so an annotation may have been written from these cases."},
     {"what": "masked_ids_recomputable", "note": "A masked profile id is a hash of the protocol id, version and the public phenopacket id. It hides the id from the method, not from anyone holding the public zip."},
-    {"what": "judge_benchmark_in_training_data", "note": "MedFact-Bench is public and may be in the judges' training data. The judges may look better on it than on our claims, and the correction then under-corrects."},
-    {"what": "judge_benchmark_label_noise", "note": "MedFact-Bench's authors found label mistakes. Wrong labels make the judges look worse, and the correction may then over-correct."},
-    {"what": "judge_not_checked_on_our_claims", "note": "Qualification is on MedFact-Bench, not on dossier claims (several passages, hedged generator wording). Only a gold set of our claims (v3) checks it."},
+    {"what": "judge_benchmark_in_training_data", "note": "MedFact-Bench is public and may be in the judges' training data, so the panel's catch on it may be higher than on our claims."},
+    {"what": "judge_benchmark_label_noise", "note": "MedFact-Bench has label mistakes: in the 2026-12-09 pilot, 11 SUPPORT rows had a passage that does not back the claim. MedFact therefore gates catch only, where a wrong NEI or CONTRADICT label can make the panel look worse, not better."},
+    {"what": "judge_not_checked_on_our_claims", "note": "Catch is measured on MedFact-Bench and false alarm on verbatim controls, not on dossier claims (several passages, hedged generator wording). Controls catch a panel that flags everything, not subtle over-strictness, so a strict panel can still over-count errors on real claims. Only a gold set of our claims (v3) checks either."},
     {"what": "d2_reviewer_annotates_reference", "note": "The d2_reviewer's model is also a reference annotator, so its recall is partly measured against its own reading. Pairing cancels some of this, not all; D2 cannot promote in v2."}
   ],
   "inputs": [
