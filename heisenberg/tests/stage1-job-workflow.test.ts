@@ -44,7 +44,9 @@ import {
   runStage1Job,
   submitStep,
 } from "../lib/stage1-job-workflow"
+import { STAGE1_SOURCE_PINS } from "../lib/stage-results"
 import { newNeonHttpTestDb } from "./_neon-http"
+import { CAND_FIXTURE, WEB_PIN } from "./_stage1-results"
 import {
   ARTIFACT_BYTES_MAX,
   RECORDED_RESULTS,
@@ -93,9 +95,20 @@ async function scenario(
   const double = await startStage1Double(opts)
   try {
     const runId = await createRun(db, "user_test", "rheumatoid arthritis")
-    const data = { runId, round: 1, kind, request: structuredClone(REQUESTS[kind]) } as Stage1JobEventData
+    const data = { ownerId: "user_test", runId, round: 1, kind, request: structuredClone(REQUESTS[kind]) } as Stage1JobEventData
     const key: StageJobKey = { runId, step: STEPS[kind], round: 1 }
-    const deps: WorkflowDeps = { db, client: { baseUrl: double.url, signer: double.signer }, limits: { pollsMax, pollDeadlineMs: 120_000 } }
+    const deps: WorkflowDeps = {
+      db,
+      client: { baseUrl: double.url, signer: double.signer },
+      limits: { pollsMax, pollDeadlineMs: 120_000 },
+      // 008b: the cap never binds here (tests/stage1-job-workflow-008b.test.ts tests it), and the save has its own file.
+      inFlightMax: 1_000,
+      code: { web: WEB_PIN, stage1: CAND_FIXTURE.pins.stage1_code },
+      policy: CAND_FIXTURE.pins.policy,
+      budget: CAND_FIXTURE.pins.budget,
+      pins: STAGE1_SOURCE_PINS,
+      now: () => new Date("2026-12-10T12:00:00.000Z"),
+    }
     pglites.set(db, pglite)
     await fn({
       db,
@@ -629,7 +642,10 @@ describe("stage 1 job workflow: 008a failure cases on contract v1", () => {
       double.finish(s.jobId!, { state: "done" })
       await exactlyOne("poll done (status, artifact, one commit)", () => poll(deps, data, s.jobId!))
       await exactlyOne("poll done replay", () => poll(deps, data, s.jobId!))
-      await exactlyOne("fail on a terminal row", () => failStep(deps, data, new Error("late")))
+      // 008b: on a done row without a result failStep also records the not_saved result (the job row and its commit stay).
+      const before = calls()
+      await failStep(deps, data, new Error("late"))
+      assert.ok(calls() - before <= 2, "failStep on a terminal row: the job write finds nothing to change, then at most the not_saved result")
       assert.deepEqual(jobs(), [s.jobId])
     }))
 
@@ -1013,14 +1029,16 @@ describe("stage 1 job workflow: failStep on the error Inngest hands onFailure (s
       }
     }))
 
-  it("on a terminal row failStep changes nothing; with no row it returns null", () =>
+  // 008b: onFailure's body (not a step) may cost two statements: the job write, then the not_saved result for a stage
+  // that has no result. Its three cases are tested in tests/stage1-job-workflow-008b.test.ts.
+  it("on a terminal row failStep changes the job row not at all; with no row it returns null", () =>
     scenario(async (w) => {
-      assert.equal(await w.step(() => failStep(w.deps, w.data, new Error("before reserve"))), null)
+      assert.equal(await failStep(w.deps, w.data, new Error("before reserve")), null)
       const jobId = await submitted(w)
       w.double.finish(jobId, { state: "done" })
       await w.step(() => poll(w.deps, w.data, jobId))
       const stored = await w.row()
-      assert.deepEqual(await w.step(() => failStep(w.deps, w.data, viaInngest(new Error("service_unavailable: late")))), { state: "done", jobId, reason: null })
+      assert.deepEqual(await failStep(w.deps, w.data, viaInngest(new Error("service_unavailable: late"))), { state: "done", jobId, reason: null })
       assert.deepEqual(await w.row(), stored)
     }))
 })
@@ -1038,7 +1056,8 @@ function stubStep(
     try {
       return JSON.parse(JSON.stringify(await fn())) as T
     } finally {
-      assert.ok(calls() - before <= 1, `step ${id} ran ${calls() - before} SQL statements`)
+      // 008b: `save` is four statements (job row, write, rows read, manifest read), each one; every other step 1.
+      assert.ok(calls() - before <= (id === "save" ? 4 : 1), `step ${id} ran ${calls() - before} SQL statements`)
     }
   }
   return {
@@ -1062,12 +1081,12 @@ function stubStep(
 
 describe("stage 1 job workflow: runStage1Job, the function body, with stub step tools", () => {
   for (const kind of ["candidates", "treatment_overlap"] as const) {
-    it(`(16) ${kind}: reserve, submit, poll-0, wait-0, poll-1, wait-1, poll-2 → done with one charge`, () =>
+    it(`(16) ${kind}: reserve, submit, poll-0, wait-0, poll-1, wait-1, poll-2, save → done and saved with one charge`, () =>
       scenario(
         async ({ double, deps, data, row, jobs, calls }) => {
           const stub = stubStep(calls, { onSleep: (id) => id === "wait-1" && double.finish(jobs()[0], { state: "done" }) })
-          assert.deepEqual(await runStage1Job(stub.step, deps, data), { state: "done", jobId: jobs()[0], reason: null })
-          assert.deepEqual(stub.ids, ["reserve", "submit", "poll-0", "wait-0", "poll-1", "wait-1", "poll-2"])
+          assert.deepEqual(await runStage1Job(stub.step, deps, data), { state: "done", jobId: jobs()[0], reason: null, saveState: "saved", saveReason: null })
+          assert.deepEqual(stub.ids, ["reserve", "submit", "poll-0", "wait-0", "poll-1", "wait-1", "poll-2", "save"])
           assert.deepEqual(stub.sleeps, [POLL_INTERVAL_MS, POLL_INTERVAL_MS])
           const stored = await row()
           assertDone(stored, jobs()[0], RECORDED_RESULTS[kind])
@@ -1115,8 +1134,8 @@ describe("stage 1 job workflow: runStage1Job, the function body, with stub step 
       const jobId = await submitted(w)
       w.double.finish(jobId, { state: "done" })
       const stub = stubStep(w.calls)
-      assert.deepEqual(await runStage1Job(stub.step, w.deps, w.data), { state: "done", jobId, reason: null })
-      assert.deepEqual(stub.ids, ["reserve", "poll-0"])
+      assert.deepEqual(await runStage1Job(stub.step, w.deps, w.data), { state: "done", jobId, reason: null, saveState: "saved", saveReason: null })
+      assert.deepEqual(stub.ids, ["reserve", "poll-0", "save"])
       assert.equal(submits(w.double).length, 1)
       assertDone(await w.row(), jobId)
     }))
@@ -1141,9 +1160,9 @@ describe("stage 1 job workflow: runStage1Job, the function body, with stub step 
         onSleep: (id) => id === "wait-0" && double.finish(jobs()[0], { state: "done" }),
       })
       const out = await runStage1Job(stub.step, deps, data)
-      assert.deepEqual(stub.ids, ["reserve", "submit", "submit", "poll-0", "wait-0", "poll-1"])
+      assert.deepEqual(stub.ids, ["reserve", "submit", "submit", "poll-0", "wait-0", "poll-1", "save"])
       assert.equal(jobs().length, 1)
-      assert.deepEqual(out, { state: "done", jobId: jobs()[0], reason: null })
+      assert.deepEqual(out, { state: "done", jobId: jobs()[0], reason: null, saveState: "saved", saveReason: null })
       assertDone(await row(), jobs()[0])
     }))
 })

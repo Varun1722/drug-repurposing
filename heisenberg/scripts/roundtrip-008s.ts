@@ -22,8 +22,7 @@ import { canonicalJson, sha256 } from "../lib/candidate-records"
 import { createRun } from "../lib/runs"
 import { getStageJob, type StageJob } from "../lib/stage-jobs"
 import {
-  POLL_DEADLINE_MS,
-  POLLS_MAX,
+  defaultWorkflowDeps,
   idempotencyKey,
   runStage1Job,
   type Stage1JobEventData,
@@ -33,6 +32,7 @@ import { newTestDb } from "../tests/_db"
 
 const DEFAULT_URL = "http://127.0.0.1:8001"
 const QUERY = "rheumatoid arthritis"
+const OWNER = "user_roundtrip_008s"
 
 function loadEnv(): void {
   try {
@@ -77,16 +77,17 @@ async function main(): Promise<void> {
   const client: Stage1Client = { baseUrl, signer: signerFromEnv() }
   const { db, close } = await newTestDb()
   try {
-    const runId = await createRun(db, "user_roundtrip_008s", QUERY)
-    const deps: WorkflowDeps = { db, client, limits: { pollsMax: POLLS_MAX, pollDeadlineMs: POLL_DEADLINE_MS } }
+    const runId = await createRun(db, OWNER, QUERY)
+    const deps: WorkflowDeps = defaultWorkflowDeps(db, client)
     console.log(`run ${runId} against <stage1>`)
     const candidates = await roundTrip(deps, {
       runId,
+      ownerId: OWNER,
       round: 1,
       kind: "candidates",
       request: { query: QUERY, variant: "transformed", top_k: 100, matrix_only: false },
     })
-    const overlap = await roundTrip(deps, { runId, round: 1, kind: "treatment_overlap", request: { query: QUERY, top_k: 100 } })
+    const overlap = await roundTrip(deps, { runId, ownerId: OWNER, round: 1, kind: "treatment_overlap", request: { query: QUERY, top_k: 100 } })
     process.exitCode = candidates && overlap ? 0 : 1
   } finally {
     await close()

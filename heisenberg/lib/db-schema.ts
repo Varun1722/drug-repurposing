@@ -342,6 +342,8 @@ export const STAGE_JOB_REASONS = [
   "unsupported_version",
   "limit_exceeded",
   "artifact_mismatch",
+  // 008b: the sweeper fails a row nobody finished.
+  "abandoned",
 ] as const
 
 /**
@@ -400,3 +402,146 @@ export const stageJobs = pgTable(
     ),
   ]
 )
+
+/** Why a stage's result was not saved: the save step's own words plus 008a's failure words that can end a done or never-reserved stage. */
+export const STAGE_RESULT_SAVE_REASONS = [
+  "artifact_gone",
+  "artifact_mismatch",
+  "source_pin_mismatch",
+  "record_refused",
+  "run_not_owned",
+  "no_answer",
+  "abandoned",
+  "service_unavailable",
+  "internal_error",
+  "bad_response",
+  "unauthorized",
+  "limit_exceeded",
+] as const
+/** unverified: no trusted artifact backs the row (not read, gone, mismatched, or the stage never ended); no_answer: the worker answered with a status other than ok. */
+export const ARTIFACT_STATES = ["complete", "partial", "no_answer", "unverified"] as const
+/** The worker's own `result.status` word, kept verbatim. */
+export const ANSWER_STATUSES = ["ok", "choose", "unresolved", "not_covered", "no_evidence"] as const
+/** Reasons whose stage never had a trusted artifact: their rows are `unverified` with no answer_status. */
+export const UNVERIFIED_SAVE_REASONS = [
+  "artifact_gone",
+  "artifact_mismatch",
+  "abandoned",
+  "service_unavailable",
+  "internal_error",
+  "bad_response",
+  "unauthorized",
+  "limit_exceeded",
+] as const
+export const SAVE_STATES = ["saved", "not_saved"] as const
+/** Written by no code in 008b: a scientist's decision, a later slice's. */
+export const ACCEPTANCE_STATES = ["unreviewed", "accepted", "rejected"] as const
+
+const inList = (words: readonly string[]) => sql.raw(words.map((w) => `'${w}'`).join(", "))
+
+/** One stage 1 job's treatment-overlap result as its own versioned record (slice 008b), written and read by lib/overlap-records.ts. */
+export const overlapRecords = pgTable(
+  "overlap_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    record: jsonb("record").$type<unknown>().notNull(),
+    /** sha256 of the record's canonical JSON (jsonb reorders keys, so the stored text is not it). */
+    recordSha256: text("record_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("overlap_records_key_uq").on(t.runId, t.recordSha256),
+    // The target of stage_results' composite foreign key, so a stage can only point at a record of its own run.
+    unique("overlap_records_id_run_uq").on(t.id, t.runId),
+    check("overlap_records_sha_ck", sql`${t.recordSha256} ~ '^[0-9a-f]{64}$'`),
+  ]
+)
+
+/**
+ * What came of one stage (slice 008b): the artifact's state and per-source statuses, and whether its
+ * records were saved. Execution stays on stage_jobs; acceptance is a third, separate column.
+ * Written and read by lib/stage-results.ts. First writer wins: a not_saved row written first keeps
+ * its records from ever being written.
+ */
+export const stageResults = pgTable(
+  "stage_results",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    step: text("step").notNull(),
+    round: integer("round").notNull(),
+    /** Null only when reserve never reached the service, so no job row exists. */
+    stageJobId: uuid("stage_job_id").references(() => stageJobs.id, { onDelete: "cascade" }),
+    artifactState: text("artifact_state", { enum: ARTIFACT_STATES }).notNull(),
+    /** `[{source, status, reason}]`: the worker's own status word per requested source. */
+    sources: jsonb("sources").$type<unknown>().notNull(),
+    saveState: text("save_state", { enum: SAVE_STATES }).notNull(),
+    saveReason: text("save_reason", { enum: STAGE_RESULT_SAVE_REASONS }),
+    /** `result.status` as the worker sent it; null only when no artifact was read (artifact_state unverified). */
+    answerStatus: text("answer_status", { enum: ANSWER_STATUSES }),
+    /** For source_pin_mismatch only: `{ pinned, received }` of the first differing pin. */
+    saveDetail: jsonb("save_detail").$type<unknown>(),
+    manifestId: uuid("manifest_id"),
+    overlapRecordId: uuid("overlap_record_id"),
+    nSaved: integer("n_saved").notNull().default(0),
+    acceptance: text("acceptance", { enum: ACCEPTANCE_STATES }).notNull().default("unreviewed"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("stage_results_key_uq").on(t.runId, t.step, t.round),
+    foreignKey({
+      name: "stage_results_manifest_run_fk",
+      columns: [t.manifestId, t.runId],
+      foreignColumns: [runManifests.id, runManifests.runId],
+    }),
+    foreignKey({
+      name: "stage_results_overlap_run_fk",
+      columns: [t.overlapRecordId, t.runId],
+      foreignColumns: [overlapRecords.id, overlapRecords.runId],
+    }),
+    check(
+      "stage_results_state_ck",
+      sql`${t.step} IN ('stage1_candidates', 'stage1_treatment_overlap') AND ${t.round} > 0 AND ${t.artifactState} IN (${inList(ARTIFACT_STATES)}) AND ${t.saveState} IN (${inList(SAVE_STATES)})`
+    ),
+    check("stage_results_reason_ck", sql`${t.saveReason} IS NULL OR ${t.saveReason} IN (${inList(STAGE_RESULT_SAVE_REASONS)})`),
+    // no_answer and unverified rows have no sources (no source ran, or none was trusted); partial iff a requested source
+    // is not ok (a source the request switched off does not count).
+    check(
+      "stage_results_artifact_ck",
+      sql`CASE WHEN jsonb_typeof(${t.sources}) = 'array' THEN
+        (${t.artifactState} IN ('no_answer', 'unverified')) = (jsonb_array_length(${t.sources}) = 0)
+        AND NOT jsonb_path_exists(${t.sources}, '$[*] ? (@.source != "matrix" && @.source != "txgnn" && @.source != "treatment_overlap")')
+        AND (${t.artifactState} IN ('no_answer', 'unverified') OR (${t.artifactState} = 'partial') = jsonb_path_exists(${t.sources}, '$[*] ? (@.status != "ok" && @.reason != "matrix_only_request")'))
+        ELSE false END`
+    ),
+    check(
+      "stage_results_answer_ck",
+      sql`(${t.answerStatus} IS NULL OR ${t.answerStatus} IN (${inList(ANSWER_STATUSES)}))
+        AND (${t.artifactState} = 'unverified') = (${t.answerStatus} IS NULL)
+        AND (${t.artifactState} = 'no_answer') = (${t.answerStatus} IS NOT NULL AND ${t.answerStatus} <> 'ok')
+        AND (${t.saveReason} IS NULL OR ${t.saveReason} NOT IN (${inList(UNVERIFIED_SAVE_REASONS)}) OR ${t.artifactState} = 'unverified')
+        AND ((${t.saveReason} IS NOT NULL AND ${t.saveReason} NOT IN ('no_answer', 'source_pin_mismatch')) OR ${t.artifactState} <> 'unverified')
+        AND (${t.saveReason} IS DISTINCT FROM 'no_answer' OR ${t.artifactState} = 'no_answer')`
+    ),
+    check("stage_results_detail_ck", sql`${t.saveDetail} IS NULL OR ${t.saveReason} = 'source_pin_mismatch'`),
+    check(
+      "stage_results_saved_ck",
+      sql`(${t.saveState} = 'saved') = (${t.saveReason} IS NULL)
+        AND (${t.saveState} = 'saved') = (${t.manifestId} IS NOT NULL OR ${t.overlapRecordId} IS NOT NULL)
+        AND NOT (${t.manifestId} IS NOT NULL AND ${t.overlapRecordId} IS NOT NULL)
+        AND (${t.saveState} = 'not_saved' OR ${t.stageJobId} IS NOT NULL)
+        AND (${t.manifestId} IS NULL OR (${t.step} = 'stage1_candidates' AND ${t.artifactState} NOT IN ('no_answer', 'unverified')))
+        AND (${t.overlapRecordId} IS NULL OR ${t.step} = 'stage1_treatment_overlap')`
+    ),
+    check("stage_results_nsaved_ck", sql`${t.nSaved} >= 0 AND ${t.nSaved} <= 100 AND (${t.saveState} = 'saved' OR ${t.nSaved} = 0)`),
+    check("stage_results_acceptance_ck", sql`${t.acceptance} IN (${inList(ACCEPTANCE_STATES)})`),
+  ]
+)
+
+// The per-run cap on candidate_hypotheses is a trigger (drizzle has no trigger syntax): see the end of
+// drizzle/0011_*.sql, `candidate_hypotheses_run_cap`.

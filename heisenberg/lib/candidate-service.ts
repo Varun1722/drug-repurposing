@@ -210,6 +210,21 @@ export interface Stage1Client {
   nowS?: () => number
 }
 
+/** Loopback only until a deployment is authorised (008b): the worker's address is never a public host. */
+const STAGE1_HOSTS = new Set(["127.0.0.1", "localhost"])
+
+/** The client from STAGE1_API_URL and STAGE1_JOB_SIGNING_KEY. Throws unless the URL parses, is http(s) and its host is 127.0.0.1 or localhost. */
+export function stage1ClientFromEnv(env: Readonly<Record<string, string | undefined>> = process.env): Stage1Client {
+  const baseUrl = env.STAGE1_API_URL
+  if (!baseUrl) throw new Error("STAGE1_API_URL is not set")
+  const url = URL.canParse(baseUrl) ? new URL(baseUrl) : null
+  // The message never shows the value: it could carry a credential.
+  if (url === null || (url.protocol !== "http:" && url.protocol !== "https:")) throw new Error("STAGE1_API_URL is not an http(s) URL")
+  if (!STAGE1_HOSTS.has(url.hostname)) throw new Error("STAGE1_API_URL must be on 127.0.0.1 or localhost")
+  if (url.username !== "" || url.password !== "") throw new Error("STAGE1_API_URL must not carry credentials")
+  return { baseUrl, signer: signerFromEnv(env) }
+}
+
 type Reason =
   | "bad_response"
   | "invalid_request"

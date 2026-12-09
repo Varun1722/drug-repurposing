@@ -28,6 +28,7 @@ import {
   readStage1Job,
   requestDigest,
   signerFromEnv,
+  stage1ClientFromEnv,
   submitStage1Job,
 } from "../lib/candidate-service"
 import { ExternalCallError } from "../lib/retry"
@@ -580,4 +581,45 @@ describe("review fixes: the client trusts nothing a reply adds", () => {
     assert.match(err.message, /request\.top_k/)
     assert.ok(!err.message.includes("/Users") && !err.message.includes("x".repeat(40)), err.message)
   })
+})
+
+describe("stage1ClientFromEnv: loopback only, and no error carries the URL or the key", () => {
+  const key = keyEntry(newKey("kid-1", "heisenberg"))
+  const envOf = (url: string | undefined) => ({ STAGE1_API_URL: url, STAGE1_JOB_SIGNING_KEY: key })
+
+  for (const url of [
+    "http://evil.example",
+    "http://127.0.0.1@evil.example",
+    "ftp://localhost",
+    "http://localhost.:8001",
+    "http://user:pw@127.0.0.1:8001",
+    "http://127.0.0.1:8001@evil.example:9",
+    "not a url",
+    "",
+  ]) {
+    it(`refuses ${JSON.stringify(url)} without echoing it or the key`, () => {
+      let message: string | undefined
+      try {
+        stage1ClientFromEnv(envOf(url))
+      } catch (e) {
+        message = (e as Error).message
+      }
+      assert.ok(message !== undefined, "it threw")
+      for (const secret of [key, key.split(":")[2], "evil.example", "pw"]) assert.ok(!message.includes(secret), message)
+      if (url) assert.ok(!message.includes(url), message)
+    })
+  }
+
+  it("refuses a missing value", () => {
+    assert.throws(() => stage1ClientFromEnv(envOf(undefined)), /STAGE1_API_URL/)
+  })
+
+  for (const url of ["http://127.0.0.1:8001", "http://localhost:8001"]) {
+    it(`accepts ${url}: the client has that base URL and a signer`, () => {
+      const client = stage1ClientFromEnv(envOf(url))
+      assert.equal(client.baseUrl, url)
+      assert.equal(client.signer.kid, "kid-1")
+      assert.equal(client.signer.caller, "heisenberg")
+    })
+  }
 })
