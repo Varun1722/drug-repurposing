@@ -1,4 +1,5 @@
-// The stage_jobs row (slice 008a): one remote stage 1 job per idempotency key (run, step, round).
+// The stage_jobs row (slices 008a, 008s): one remote stage 1 job per idempotency key (run, step, round),
+// with the digest of the request it was reserved for.
 // Every function is ONE SQL statement (neon-http has no transactions), and every write is conditional
 // on the row's state and job id, so replaying a write changes nothing (submit_attempts and the
 // queued/running poll count excepted: they count calls). Server-side: runId is trusted here (the
@@ -14,10 +15,15 @@ export { STAGE_JOB_REASONS, STAGE_JOB_STATES } from "./db-schema"
 export type StageJobState = (typeof STAGE_JOB_STATES)[number]
 export type StageJobReason = (typeof STAGE_JOB_REASONS)[number]
 export const STAGE1_CANDIDATES_STEP = "stage1_candidates"
+export const STAGE1_TREATMENT_OVERLAP_STEP = "stage1_treatment_overlap"
+/** Submits per key, every outcome counted; Inngest's 4 tries per run make this at most 2 runs' worth. */
+export const SUBMIT_ATTEMPTS_MAX = 8
+/** The worker's key pattern allows a round of at most six digits. */
+export const ROUND_MAX = 999_999
 
 export interface StageJobKey {
   runId: string
-  step: typeof STAGE1_CANDIDATES_STEP
+  step: typeof STAGE1_CANDIDATES_STEP | typeof STAGE1_TREATMENT_OVERLAP_STEP
   round: number
 }
 export interface StageJob {
@@ -26,6 +32,7 @@ export interface StageJob {
   step: string
   round: number
   serviceEpoch: string
+  requestSha256: string
   remoteJobId: string | null
   state: StageJobState
   reason: StageJobReason | null
@@ -39,11 +46,12 @@ export interface StageJob {
   submittedAt: Date | null
   finishedAt: Date | null
 }
-export type SubmitReply = { kind: "job"; jobId: string } | { kind: "epoch_changed" }
+/** `unavailable`: the submit failed in a way a retry may fix (it still counts as an attempt). */
+export type SubmitReply = { kind: "job"; jobId: string } | { kind: "epoch_changed" } | { kind: "unavailable" }
 export type PollReply =
   | { state: "queued" | "running" }
   | { state: "done"; resultSha256: string; resultBytes: number }
-  | { state: "failed"; error: unknown }
+  | { state: "failed"; error: { code: string; exception: string } }
   | { state: "unknown" }
 export interface PollLimits {
   pollsMax: number
@@ -56,6 +64,7 @@ interface StoredRow {
   step: string
   round: number
   service_epoch: string
+  request_sha256: string
   remote_job_id: string | null
   state: string
   reason: string | null
@@ -71,12 +80,23 @@ interface StoredRow {
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/
+const JOB_ERROR_CODES: ReadonlySet<unknown> = new Set(["runner_error", "artifact_too_large"])
+const EXCEPTION_NAME = /^[A-Za-z0-9_]{1,64}$/
+
+/** 008s: a stored remote error is exactly `{code, exception}`, never the worker's message. */
+function isJobError(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+  const keys = Object.keys(value).sort()
+  if (keys.length !== 2 || keys[0] !== "code" || keys[1] !== "exception") return false
+  const { code, exception } = value as Record<string, unknown>
+  return JOB_ERROR_CODES.has(code) && typeof exception === "string" && EXCEPTION_NAME.test(exception)
+}
 
 /** Throws on a malformed key: our own code builds keys, so a bad one is a bug, not input. */
 function checkKey(key: StageJobKey): void {
   assert(isRunId(key.runId), "stage job key: runId is not a uuid")
-  assert(key.step === STAGE1_CANDIDATES_STEP, "stage job key: unknown step")
-  assert(Number.isSafeInteger(key.round) && key.round > 0, "stage job key: round is not a positive integer")
+  assert(key.step === STAGE1_CANDIDATES_STEP || key.step === STAGE1_TREATMENT_OVERLAP_STEP, "stage job key: unknown step")
+  assert(Number.isSafeInteger(key.round) && key.round > 0 && key.round <= ROUND_MAX, "stage job key: round outside 1..ROUND_MAX")
 }
 
 const where = (key: StageJobKey) =>
@@ -108,8 +128,10 @@ function openRow(row: StoredRow): StageJob {
   assert(!(state === "submitted" || done) || row.remote_job_id !== null, `${at}: no job id from submitted on`)
   assert((row.submitted_at === null) === (row.remote_job_id === null), `${at}: submitted_at iff job id`)
   assert(row.remote_error === null || reason === "job_failed", `${at}: remote_error without job_failed`)
+  assert(row.remote_error === null || isJobError(row.remote_error), `${at}: remote_error is not {code, exception}`)
   assert((row.finished_at === null) === !(done || state === "failed"), `${at}: finished_at iff terminal`)
   assert(row.result_sha256 === null || SHA256_HEX.test(row.result_sha256), `${at}: result_sha256 not hex`)
+  assert(SHA256_HEX.test(row.request_sha256), `${at}: request_sha256 not hex`)
   assert(row.result_bytes === null || row.result_bytes >= 0, `${at}: negative result_bytes`)
   assert(row.submit_attempts >= 0 && row.polls >= 0, `${at}: negative counter`)
   return {
@@ -118,6 +140,7 @@ function openRow(row: StoredRow): StageJob {
     step: row.step,
     round: row.round,
     serviceEpoch: row.service_epoch,
+    requestSha256: row.request_sha256,
     remoteJobId: row.remote_job_id,
     state,
     reason,
@@ -146,47 +169,68 @@ async function mustExist(db: Db, query: SQL): Promise<StageJob> {
   return job
 }
 
-/** Insert the row for this key with this epoch; an existing row is returned unchanged (the first epoch wins). */
-export async function reserveStageJob(db: Db, key: StageJobKey, epoch: string): Promise<StageJob> {
+/**
+ * Insert the row for this key with this epoch and request digest; an existing row is returned unchanged
+ * (the first epoch and digest win; the caller compares the digest).
+ */
+export async function reserveStageJob(db: Db, key: StageJobKey, epoch: string, requestSha256: string): Promise<StageJob> {
   checkKey(key)
+  assert(SHA256_HEX.test(requestSha256), "stage job: request digest is not sha256 hex")
   // A no-op DO UPDATE, not DO NOTHING: it locks and returns the existing row even when a concurrent
   // reserve committed it after this statement's snapshot, which a follow-up SELECT would not see.
   return mustExist(
     db,
-    sql`INSERT INTO stage_jobs (run_id, step, round, service_epoch)
-      VALUES (${key.runId}, ${key.step}, ${key.round}, ${epoch})
+    sql`INSERT INTO stage_jobs (run_id, step, round, service_epoch, request_sha256)
+      VALUES (${key.runId}, ${key.step}, ${key.round}, ${epoch}, ${requestSha256})
       ON CONFLICT (run_id, step, round) DO UPDATE SET service_epoch = stage_jobs.service_epoch
       RETURNING *`
   )
 }
 
+// shortcut: remote work of a job that ends failed (lost acceptance, epoch_changed, retries exhausted,
+// poll_deadline, job_failed, job_forgotten after the job finished (evicted at MAX_KEPT or restart), a
+// submit by a second run after another run failed the row, artifact_mismatch, key_conflict and
+// limit_exceeded) is never charged or cancelled; 008c reconciles charges with spend.
+
+/** The column writes for one submit outcome on a `reserved` row. */
+function submitWrites(reply: SubmitReply): SQL[] {
+  const reserved = sql`state = 'reserved'`
+  switch (reply.kind) {
+    case "job":
+      return [
+        setIf(reserved, "state", sql`'submitted'`),
+        setIf(reserved, "remote_job_id", sql`${reply.jobId}`),
+        setIf(reserved, "submitted_at", sql`now()`),
+      ]
+    case "epoch_changed":
+      return [
+        setIf(reserved, "state", sql`'failed'`),
+        setIf(reserved, "reason", sql`'epoch_changed'`),
+        setIf(reserved, "finished_at", sql`now()`),
+      ]
+    case "unavailable": {
+      // SET reads the row as it was, so this attempt is `submit_attempts + 1`.
+      const capped = sql`(state = 'reserved' AND submit_attempts + 1 >= ${SUBMIT_ATTEMPTS_MAX})`
+      return [
+        setIf(capped, "state", sql`'failed'`),
+        setIf(capped, "reason", sql`'limit_exceeded'`),
+        setIf(capped, "finished_at", sql`now()`),
+      ]
+    }
+  }
+}
+
 /**
- * Count a submit on a non-terminal row and, only from `reserved`, save the job id (submitted) or fail epoch_changed. Any
- * other row is unchanged. Throws AssertionError if the row holds a job id other than the reply's.
+ * Count a submit on a non-terminal row and, only from `reserved`, save the job id (submitted), fail
+ * epoch_changed, or at SUBMIT_ATTEMPTS_MAX attempts without a job fail limit_exceeded. Any other row is
+ * unchanged. Throws AssertionError if the row holds a job id other than the reply's.
  */
 export async function recordSubmitted(db: Db, key: StageJobKey, reply: SubmitReply): Promise<StageJob> {
   checkKey(key)
-  const reserved = sql`state = 'reserved'`
-  const writes =
-    reply.kind === "job"
-      ? [
-          setIf(reserved, "state", sql`'submitted'`),
-          setIf(reserved, "remote_job_id", sql`${reply.jobId}`),
-          setIf(reserved, "submitted_at", sql`now()`),
-        ]
-      : // shortcut: remote work of a job that ends failed (lost acceptance, epoch_changed, retries exhausted,
-        // poll_deadline, job_failed, job_forgotten after the job finished (evicted at MAX_KEPT or restart), and a
-        // submit by a second run after another run failed the row) is never charged or cancelled; 008c reconciles
-        // charges with spend.
-        [
-          setIf(reserved, "state", sql`'failed'`),
-          setIf(reserved, "reason", sql`'epoch_changed'`),
-          setIf(reserved, "finished_at", sql`now()`),
-        ]
   const job = await mustExist(
     db,
     sql`UPDATE stage_jobs SET ${setIf(NON_TERMINAL, "submit_attempts", sql`submit_attempts + 1`)},
-      ${sql.join(writes, sql`, `)} WHERE ${where(key)} RETURNING *`
+      ${sql.join(submitWrites(reply), sql`, `)} WHERE ${where(key)} RETURNING *`
   )
   if (reply.kind === "job") {
     assert(job.remoteJobId === null || job.remoteJobId === reply.jobId, "stage job holds a different job id")
@@ -209,7 +253,8 @@ function pollWrites(guard: SQL, reply: PollReply, limits: PollLimits): SQL[] {
       return [
         setIf(guard, "state", sql`'failed'`),
         setIf(guard, "reason", sql`'job_failed'`),
-        setIf(guard, "remote_error", sql`${JSON.stringify(reply.error)}::jsonb`),
+        // Only the code and the class name cross the seam, never the message (008s).
+        setIf(guard, "remote_error", sql`${JSON.stringify({ code: reply.error.code, exception: reply.error.exception })}::jsonb`),
         setIf(guard, "finished_at", sql`now()`),
       ]
     case "unknown":
@@ -265,10 +310,7 @@ export async function recordPoll(
 export async function failStageJob(db: Db, key: StageJobKey, reason: StageJobReason): Promise<StageJob | null> {
   checkKey(key)
   assert(STAGE_JOB_REASONS.includes(reason), "unknown failure reason")
-  // shortcut: remote work of a job that ends failed (lost acceptance, epoch_changed, retries exhausted,
-  // poll_deadline, job_failed, job_forgotten after the job finished (evicted at MAX_KEPT or restart), and a
-  // submit by a second run after another run failed the row) is never charged or cancelled; 008c reconciles
-  // charges with spend.
+  // Uncharged: see the shortcut above submitWrites.
   return one(
     db,
     sql`UPDATE stage_jobs SET ${setIf(NON_TERMINAL, "state", sql`'failed'`)},

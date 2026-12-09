@@ -1,0 +1,925 @@
+{
+  "components": {
+    "schemas": {
+      "ArtifactRef": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "result_version": {
+            "title": "Result Version",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "result_version",
+          "sha256",
+          "bytes"
+        ],
+        "title": "ArtifactRef",
+        "type": "object"
+      },
+      "CandidateRequest": {
+        "additionalProperties": false,
+        "description": "What a client may ask for: every field required (no defaults, so both sides hash the same\nbytes), unknown fields refused, types strict (`true` is not a `top_k`, `\"5\"` is not a number).",
+        "properties": {
+          "matrix_only": {
+            "title": "Matrix Only",
+            "type": "boolean"
+          },
+          "query": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Query",
+            "type": "string"
+          },
+          "top_k": {
+            "maximum": 1000,
+            "minimum": 0,
+            "title": "Top K",
+            "type": "integer"
+          },
+          "variant": {
+            "enum": [
+              "transformed",
+              "raw"
+            ],
+            "title": "Variant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "variant",
+          "top_k",
+          "matrix_only"
+        ],
+        "title": "CandidateRequest",
+        "type": "object"
+      },
+      "CandidatesSubmit": {
+        "additionalProperties": false,
+        "properties": {
+          "epoch": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Epoch",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:stage1_candidates:[1-9][0-9]{0,5}$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "kind": {
+            "const": "candidates",
+            "title": "Kind",
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/CandidateRequest"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "epoch",
+          "kind",
+          "request"
+        ],
+        "title": "CandidatesSubmit",
+        "type": "object"
+      },
+      "EpochReply": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_version": {
+            "const": 1,
+            "title": "Contract Version",
+            "type": "integer"
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_version",
+          "epoch"
+        ],
+        "title": "EpochReply",
+        "type": "object"
+      },
+      "InvalidRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_version": {
+            "const": 1,
+            "title": "Contract Version",
+            "type": "integer"
+          },
+          "error": {
+            "const": "invalid_request",
+            "title": "Error",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "contract_version",
+          "error",
+          "fields"
+        ],
+        "title": "InvalidRequest",
+        "type": "object"
+      },
+      "JobError": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "runner_error",
+              "artifact_too_large"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "exception": {
+            "title": "Exception",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "exception"
+        ],
+        "title": "JobError",
+        "type": "object"
+      },
+      "JobView": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArtifactRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contract_version": {
+            "const": 1,
+            "title": "Contract Version",
+            "type": "integer"
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "candidates",
+              "treatment_overlap"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "request_sha256": {
+            "title": "Request Sha256",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "submitted_at": {
+            "title": "Submitted At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_version",
+          "job_id",
+          "kind",
+          "run_id",
+          "idempotency_key",
+          "epoch",
+          "request_sha256",
+          "state",
+          "submitted_at",
+          "started_at",
+          "finished_at",
+          "artifact",
+          "error"
+        ],
+        "title": "JobView",
+        "type": "object"
+      },
+      "Rejection": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_version": {
+            "const": 1,
+            "title": "Contract Version",
+            "type": "integer"
+          },
+          "error": {
+            "enum": [
+              "credential_missing",
+              "credential_invalid",
+              "credential_expired",
+              "request_too_large",
+              "key_run_mismatch",
+              "epoch_changed",
+              "key_conflict",
+              "run_jobs_max",
+              "queue_full",
+              "unknown_artifact",
+              "artifact_corrupt"
+            ],
+            "title": "Error",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_version",
+          "error"
+        ],
+        "title": "Rejection",
+        "type": "object"
+      },
+      "SubmitBody": {
+        "description": "`POST /v1/jobs`: the request's shape follows `kind`, and the key's step must be the kind's.",
+        "discriminator": {
+          "mapping": {
+            "candidates": "#/components/schemas/CandidatesSubmit",
+            "treatment_overlap": "#/components/schemas/TreatmentOverlapSubmit"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CandidatesSubmit"
+          },
+          {
+            "$ref": "#/components/schemas/TreatmentOverlapSubmit"
+          }
+        ],
+        "title": "SubmitBody"
+      },
+      "SubmittedJob": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArtifactRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "contract_version": {
+            "const": 1,
+            "title": "Contract Version",
+            "type": "integer"
+          },
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "epoch": {
+            "title": "Epoch",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "idempotency_key": {
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "candidates",
+              "treatment_overlap"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "request_sha256": {
+            "title": "Request Sha256",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "submitted_at": {
+            "title": "Submitted At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_version",
+          "job_id",
+          "kind",
+          "run_id",
+          "idempotency_key",
+          "epoch",
+          "request_sha256",
+          "state",
+          "submitted_at",
+          "started_at",
+          "finished_at",
+          "artifact",
+          "error",
+          "created"
+        ],
+        "title": "SubmittedJob",
+        "type": "object"
+      },
+      "TreatmentOverlapRequest": {
+        "additionalProperties": false,
+        "description": "007d: known-treatment overlap for one disease. `top_k` has no default: it changes the result.",
+        "properties": {
+          "query": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Query",
+            "type": "string"
+          },
+          "top_k": {
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Top K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query",
+          "top_k"
+        ],
+        "title": "TreatmentOverlapRequest",
+        "type": "object"
+      },
+      "TreatmentOverlapSubmit": {
+        "additionalProperties": false,
+        "properties": {
+          "epoch": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Epoch",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:stage1_treatment_overlap:[1-9][0-9]{0,5}$",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "kind": {
+            "const": "treatment_overlap",
+            "title": "Kind",
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/TreatmentOverlapRequest"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "epoch",
+          "kind",
+          "request"
+        ],
+        "title": "TreatmentOverlapSubmit",
+        "type": "object"
+      },
+      "UnknownJob": {
+        "additionalProperties": false,
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "state": {
+            "const": "unknown",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "state"
+        ],
+        "title": "UnknownJob",
+        "type": "object"
+      },
+      "UnsupportedVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_version": {
+            "const": 1,
+            "title": "Contract Version",
+            "type": "integer"
+          },
+          "error": {
+            "const": "unsupported_version",
+            "title": "Error",
+            "type": "string"
+          },
+          "supported": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Supported",
+            "type": "array"
+          }
+        },
+        "required": [
+          "contract_version",
+          "error",
+          "supported"
+        ],
+        "title": "UnsupportedVersion",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Heisenberg stage 1 jobs",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/artifacts/{artifact_id}": {
+      "get": {
+        "operationId": "artifact_v1_artifacts__artifact_id__get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Stage1-Contract-Version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "the result's exact bytes",
+            "headers": {
+              "Stage1-Artifact-Sha256": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedVersion"
+                }
+              }
+            },
+            "description": "unsupported_version"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rejection"
+                }
+              }
+            },
+            "description": "credential_missing | credential_invalid | credential_expired"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rejection"
+                }
+              }
+            },
+            "description": "unknown_artifact"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rejection"
+                }
+              }
+            },
+            "description": "artifact_corrupt"
+          }
+        },
+        "summary": "Artifact"
+      }
+    },
+    "/v1/epoch": {
+      "get": {
+        "operationId": "epoch_v1_epoch_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Stage1-Contract-Version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EpochReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedVersion"
+                }
+              }
+            },
+            "description": "unsupported_version"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rejection"
+                }
+              }
+            },
+            "description": "credential_missing | credential_invalid | credential_expired"
+          }
+        },
+        "summary": "Epoch"
+      }
+    },
+    "/v1/jobs": {
+      "post": {
+        "operationId": "submit_v1_jobs_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Stage1-Contract-Version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmittedJob"
+                }
+              }
+            },
+            "description": "replay: the key's own job, created false"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmittedJob"
+                }
+              }
+            },
+            "description": "a new job, created true"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedVersion"
+                }
+              }
+            },
+            "description": "unsupported_version"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rejection"
+                }
+              }
+            },
+            "description": "credential_missing | credential_invalid | credential_expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rejection"
+                }
+              }
+            },
+            "description": "key_run_mismatch"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rejection"
+                }
+              }
+            },
+            "description": "epoch_changed | key_conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rejection"
+                }
+              }
+            },
+            "description": "request_too_large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequest"
+                }
+              }
+            },
+            "description": "invalid_request"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rejection"
+                }
+              }
+            },
+            "description": "run_jobs_max"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rejection"
+                }
+              }
+            },
+            "description": "queue_full"
+          }
+        },
+        "summary": "Submit"
+      }
+    },
+    "/v1/jobs/{job_id}": {
+      "get": {
+        "operationId": "job_v1_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Authorization",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Stage1-Contract-Version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedVersion"
+                }
+              }
+            },
+            "description": "unsupported_version"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rejection"
+                }
+              }
+            },
+            "description": "credential_missing | credential_invalid | credential_expired"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownJob"
+                }
+              }
+            },
+            "description": "unknown, evicted, or another run's job"
+          }
+        },
+        "summary": "Job"
+      }
+    }
+  }
+}

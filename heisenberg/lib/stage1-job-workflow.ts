@@ -1,19 +1,35 @@
-// The stage 1 candidate job as an Inngest workflow (slice 008a): reserve a stage_jobs row, submit the
-// job by idempotency key with the service epoch saved at reserve, poll it, and commit the result's
-// hash plus one charge. Each step makes at most one HTTP call and one SQL statement and returns only
-// ids and states; a step replayed from its start changes nothing (lib/stage-jobs.ts writes are
-// conditional). Model: formal/job-protocol/JobProtocol.tla.
-//
-// shortcut: a second stage 1 client beside lib/candidate-service.ts, until 008s merges the keyed contract into it.
+// A stage 1 job as an Inngest workflow (slices 008a, 008s): reserve a stage_jobs row with the request's
+// digest, submit the job by idempotency key with the service epoch saved at reserve, poll it, read and
+// verify its artifact, and commit the result's hash plus one charge. Each step makes at most one HTTP
+// call (a poll that finds the job done makes a second, the artifact read) and one SQL statement, and
+// returns only ids and states; a step replayed from its start changes nothing (lib/stage-jobs.ts writes
+// are conditional). The worker is reached through lib/candidate-service.ts, the one stage 1 client.
+// Model: formal/job-protocol/JobProtocol.tla (.claude/skills/verify-job-protocol/SKILL.md maps its
+// actions to these steps).
 
 import { Inngest, NonRetriableError } from "inngest"
 import { z } from "zod/v4"
 import { AssertionError } from "./assert"
+import {
+  CandidatesRequestSchema,
+  RESULT_VERSIONS,
+  STAGE1_STEPS,
+  TreatmentOverlapRequestSchema,
+  getEpoch,
+  parseTreatmentOverlapResult,
+  readStage1Artifact,
+  readStage1Job,
+  requestDigest,
+  stage1RunId,
+  submitStage1Job,
+  type Stage1Client,
+  type Stage1JobView,
+} from "./candidate-service"
 import { canonicalJson, sha256 } from "./candidate-records"
 import type { Db } from "./db"
-import { ExternalCallError, fetchWithRetry, responseJson, type FailureKind } from "./retry"
+import { ExternalCallError, type FailureKind } from "./retry"
 import {
-  STAGE1_CANDIDATES_STEP,
+  ROUND_MAX,
   STAGE_JOB_REASONS,
   failStageJob,
   recordPoll,
@@ -31,25 +47,26 @@ export const STAGE1_JOB_EVENT = "stage1/candidate-job.requested"
 export const POLL_INTERVAL_MS = 2_000
 export const POLLS_MAX = 60
 export const POLL_DEADLINE_MS = 120_000
-export const EPOCH_TIMEOUT_MS = 5_000
-export const SUBMIT_TIMEOUT_MS = 15_000
-export const POLL_TIMEOUT_MS = 20_000
 export const STEP_RETRIES = 3
 
-export interface Stage1JobRequest {
-  query: string
-  variant: "transformed" | "raw"
-  top_k: number
-  matrix_only: boolean
-}
-export interface Stage1JobEventData {
-  runId: string
-  round: number
-  request: Stage1JobRequest
-}
+const EventDataSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    runId: z.string(),
+    round: z.number().int().positive().max(ROUND_MAX),
+    kind: z.literal("candidates"),
+    request: CandidatesRequestSchema,
+  }),
+  z.strictObject({
+    runId: z.string(),
+    round: z.number().int().positive().max(ROUND_MAX),
+    kind: z.literal("treatment_overlap"),
+    request: TreatmentOverlapRequestSchema,
+  }),
+])
+export type Stage1JobEventData = z.infer<typeof EventDataSchema>
 export interface WorkflowDeps {
   db: Db
-  baseUrl: string
+  client: Stage1Client
   limits: PollLimits
 }
 export type StepOutcome = { state: StageJobState; jobId: string | null; reason: StageJobReason | null }
@@ -58,80 +75,24 @@ const SOURCE = "stage1-job"
 
 export function idempotencyKey(key: StageJobKey): string {
   // Postgres compares uuids in any case; the service compares keys as text, so one case for every run id.
-  return `${key.runId.toLowerCase()}:${key.step}:${key.round}`
+  return `${stage1RunId(key.runId)}:${key.step}:${key.round}`
 }
 
 const keyOf = (data: Stage1JobEventData): StageJobKey => ({
   runId: data.runId,
-  step: STAGE1_CANDIDATES_STEP,
+  step: STAGE1_STEPS[data.kind],
   round: data.round,
 })
 
+const digestOf = (data: Stage1JobEventData) => requestDigest(data.kind, data.request)
+
 const outcome = (job: StageJob): StepOutcome => ({ state: job.state, jobId: job.remoteJobId, reason: job.reason })
-
-// ---------- wire protocol ----------
-
-const RequestSchema = z
-  .object({
-    query: z.string(),
-    variant: z.enum(["transformed", "raw"]),
-    top_k: z.number().int().positive(),
-    matrix_only: z.boolean(),
-  })
-  .strict()
-const EventDataSchema = z
-  .object({ runId: z.string(), round: z.number().int().positive(), request: RequestSchema })
-  .strict()
-const EpochReply = z.object({ epoch: z.string().min(1) }).strict()
-const JobState = z.enum(["queued", "running", "done", "failed"])
-// shortcut: a replayed submit may find its job past queued, so any job state is accepted here, not only "queued".
-const SubmitAccepted = z.object({ job_id: z.string().min(1), state: JobState, created: z.boolean() }).strict()
-const SubmitRefused = z.object({ error: z.literal("epoch_changed") }).strict()
-const Timestamp = z.string().nullable()
-const StatusReply = z
-  .object({
-    job_id: z.string().min(1),
-    kind: z.literal("candidates"),
-    state: JobState,
-    submitted_at: Timestamp,
-    started_at: Timestamp,
-    finished_at: Timestamp,
-    request: RequestSchema,
-    result: z.record(z.string(), z.unknown()).nullable(),
-    error: z.object({ kind: z.string(), message: z.string() }).strict().nullable(),
-  })
-  .strict()
-const StatusUnknown = z.object({ job_id: z.string(), state: z.literal("unknown") }).strict()
-
-const badResponse = (what: string) => new ExternalCallError(SOURCE, "bad_response", `${SOURCE} ${what}: breaks the protocol`)
-
-async function parseReply<T>(res: Response, schema: z.ZodType<T>, what: string): Promise<T> {
-  const parsed = schema.safeParse(await responseJson(res, SOURCE))
-  if (!parsed.success) throw badResponse(what)
-  return parsed.data
-}
-
-/** One attempt per step run: Inngest does the retrying, so a replay is a whole step from its start. */
-async function call(deps: WorkflowDeps, path: string, init: RequestInit, timeoutMs: number, allowStatus: number[] = []) {
-  try {
-    return await fetchWithRetry(`${deps.baseUrl}${path}`, init, {
-      source: SOURCE,
-      timeoutMs,
-      allowStatus,
-      policy: { maxAttempts: 1 },
-    })
-  } catch (error) {
-    // The service address stays out of messages, as lib/candidate-service.ts does with `<stage1-api>`.
-    if (error instanceof ExternalCallError) error.message = error.message.split(deps.baseUrl).join("<stage1>")
-    throw error
-  }
-}
 
 // Inngest hands onFailure a serialized error (name, message, stack, cause; no other fields), so the
 // reason word travels as a message prefix: `<reason>: <message>`.
 const REASON_PREFIX = new RegExp(`^(${STAGE_JOB_REASONS.join("|")}): `)
 
-/** A 422 and our own bugs are not retried. */
+/** A rejection retrying cannot fix, and our own bugs, are not retried. */
 function nonRetriable(reason: StageJobReason, message: string, cause?: unknown): NonRetriableError {
   return new NonRetriableError(`${reason}: ${message}`, { cause })
 }
@@ -142,70 +103,126 @@ async function guarded<T>(body: () => Promise<T>): Promise<T> {
     return await body()
   } catch (error) {
     if (error instanceof AssertionError) throw nonRetriable("internal_error", error.message, error)
+    if (error instanceof NonRetriableError) throw error
     const message = error instanceof Error ? error.message : String(error)
-    if (REASON_PREFIX.test(message)) throw error
-    // A permanent HTTP failure (400, 401, 403, 404, 413 …) is not retried; transient ones stay plain Errors.
+    // The client's permanent failures (401, 403, 409, 413, 422, 429, a broken reply …) are not retried.
     if (error instanceof ExternalCallError && !error.retryable) throw nonRetriable(failureReason(error), message, error)
+    if (REASON_PREFIX.test(message)) throw error
     throw new Error(`${failureReason(error)}: ${message}`, { cause: error })
+  }
+}
+
+/** A view of another job, run, key, epoch, kind or request breaks the contract: nothing is written. */
+function checkIdentity(view: Stage1JobView, data: Stage1JobEventData, expected: { jobId?: string; epoch: string }): void {
+  const want = {
+    job_id: expected.jobId ?? view.job_id,
+    run_id: stage1RunId(data.runId),
+    idempotency_key: idempotencyKey(keyOf(data)),
+    epoch: expected.epoch,
+    kind: data.kind,
+    request_sha256: digestOf(data),
+  }
+  for (const [field, value] of Object.entries(want)) {
+    if (view[field as keyof typeof want] !== value) {
+      throw nonRetriable("bad_response", `${SOURCE}: job view ${field} differs from the stage job's`)
+    }
   }
 }
 
 // ---------- step bodies ----------
 
-/** GET /epoch, then reserve the row; returns the ROW's epoch (the first reserve's wins). */
+/** GET /v1/epoch, then reserve the row; returns the ROW's epoch (the first reserve's wins). */
 export function reserveStep(deps: WorkflowDeps, data: Stage1JobEventData): Promise<StepOutcome & { epoch: string }> {
   return guarded(async () => {
-    const res = await call(deps, "/epoch", { method: "GET" }, EPOCH_TIMEOUT_MS)
-    const { epoch } = await parseReply(res, EpochReply, "GET /epoch")
-    const job = await reserveStageJob(deps.db, keyOf(data), epoch)
+    const epoch = await getEpoch(deps.client, data.runId)
+    const job = await reserveStageJob(deps.db, keyOf(data), epoch, digestOf(data))
+    // Two requests for one key are a caller bug; onFailure fails the row (model: ReserveMemo's conflict).
+    if (job.requestSha256 !== digestOf(data)) {
+      throw nonRetriable("key_conflict", `${SOURCE}: the stage job was reserved for another request`)
+    }
     return { ...outcome(job), epoch: job.serviceEpoch }
   })
 }
 
-/** POST /submit with the saved epoch, then save the job id (or epoch_changed) on a reserved row. */
+const isUnavailable = (error: unknown) =>
+  !(error instanceof ExternalCallError) && failureReason(error) === "service_unavailable"
+
+/** POST /v1/jobs with the saved epoch, then count the attempt and save the job id (or the refusal). */
 export function submitStep(deps: WorkflowDeps, data: Stage1JobEventData, epoch: string): Promise<StepOutcome> {
   return guarded(async () => {
-    const body = { idempotency_key: idempotencyKey(keyOf(data)), epoch, request: data.request }
-    const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
-    const res = await call(deps, "/submit", init, SUBMIT_TIMEOUT_MS, [409, 422])
-    if (res.status === 422) throw nonRetriable("invalid_request", `${SOURCE} POST /submit: HTTP 422`)
-    if (res.status === 409) {
-      await parseReply(res, SubmitRefused, "POST /submit 409")
-      return outcome(await recordSubmitted(deps.db, keyOf(data), { kind: "epoch_changed" }))
+    const key = keyOf(data)
+    // Spread, not field by field: the union keeps `kind` and `request` paired.
+    const input = { ...data, idempotencyKey: idempotencyKey(key), epoch }
+    let reply
+    try {
+      reply = await submitStage1Job(deps.client, input)
+    } catch (error) {
+      if (!isUnavailable(error)) throw error
+      // A retryable failure is an attempt too; at SUBMIT_ATTEMPTS_MAX a reserved row fails limit_exceeded.
+      const job = await recordSubmitted(deps.db, key, { kind: "unavailable" })
+      if (job.state === "failed") return outcome(job)
+      throw error
     }
-    if (res.status !== 202) throw badResponse(`POST /submit HTTP ${res.status}`)
-    const accepted = await parseReply(res, SubmitAccepted, "POST /submit")
-    return outcome(await recordSubmitted(deps.db, keyOf(data), { kind: "job", jobId: accepted.job_id }))
+    if (reply.kind === "epoch_changed") return outcome(await recordSubmitted(deps.db, key, reply))
+    checkIdentity(reply.view, data, { epoch })
+    return outcome(await recordSubmitted(deps.db, key, { kind: "job", jobId: reply.view.job_id }))
   })
 }
 
-async function readStatus(deps: WorkflowDeps, jobId: string): Promise<PollReply> {
-  const res = await call(deps, `/status/${encodeURIComponent(jobId)}`, { method: "GET" }, POLL_TIMEOUT_MS, [404])
-  if (res.status === 404) {
-    const gone = await parseReply(res, StatusUnknown, "GET /status 404")
-    if (gone.job_id !== jobId) throw badResponse("GET /status 404: another job id")
-    return { state: "unknown" }
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+/**
+ * The artifact (bytes, count and sha256 checked by the client), its result version and, for an overlap
+ * table, its own schema_version and 007d's strict parser; then 007a's hash. An artifact the worker no
+ * longer holds is the job forgotten, as an unknown job is.
+ */
+async function readResult(deps: WorkflowDeps, data: Stage1JobEventData, view: Stage1JobView): Promise<PollReply> {
+  const artifact = view.artifact
+  if (artifact === null) throw nonRetriable("bad_response", `${SOURCE}: a done job without an artifact`)
+  if (artifact.result_version !== RESULT_VERSIONS[data.kind]) {
+    throw nonRetriable("artifact_mismatch", `${SOURCE}: result_version ${artifact.result_version}`)
   }
-  if (res.status !== 200) throw badResponse(`GET /status HTTP ${res.status}`)
-  const status = await parseReply(res, StatusReply, "GET /status")
-  if (status.job_id !== jobId) throw badResponse("GET /status: another job id")
-  if (status.state === "done") {
-    if (status.result === null) throw badResponse("GET /status: done without result")
-    // The result table is hashed here and never leaves this step.
-    const json = canonicalJson(status.result)
-    return { state: "done", resultSha256: sha256(json), resultBytes: Buffer.byteLength(json, "utf8") }
+  let result: unknown
+  try {
+    result = await readStage1Artifact(deps.client, data.runId, artifact)
+  } catch (error) {
+    if (error instanceof ExternalCallError && error.status === 404) return { state: "unknown" }
+    throw error
   }
-  if (status.state === "failed") {
-    if (status.error === null) throw badResponse("GET /status: failed without error")
-    return { state: "failed", error: status.error }
+  if (data.kind === "treatment_overlap") {
+    if (isObject(result) && "schema_version" in result && result.schema_version !== artifact.result_version) {
+      throw nonRetriable("artifact_mismatch", `${SOURCE}: overlap schema_version differs from result_version`)
+    }
+    result = parseTreatmentOverlapResult(result) // any other break: bad_response, not retried
   }
-  return { state: status.state }
+  // The result is hashed here and never leaves this step (the same hash as a manifest's result_sha256).
+  const json = canonicalJson(result)
+  return { state: "done", resultSha256: sha256(json), resultBytes: Buffer.byteLength(json, "utf8") }
 }
 
-/** GET /status/{jobId}, then apply it to the row only if the row is submitted with this job id. */
-export function pollStep(deps: WorkflowDeps, data: Stage1JobEventData, jobId: string): Promise<StepOutcome> {
+async function readStatus(deps: WorkflowDeps, data: Stage1JobEventData, jobId: string, epoch: string): Promise<PollReply> {
+  const view = await readStage1Job(deps.client, data.runId, jobId)
+  if (view.state === "unknown") return { state: "unknown" }
+  checkIdentity(view, data, { jobId, epoch })
+  switch (view.state) {
+    case "done":
+      return readResult(deps, data, view)
+    case "failed":
+      if (view.error === null) throw nonRetriable("bad_response", `${SOURCE}: a failed job without an error`)
+      return { state: "failed", error: view.error }
+    case "queued":
+    case "running":
+      return { state: view.state }
+    default:
+      return view satisfies never
+  }
+}
+
+/** GET /v1/jobs/{jobId} (and its artifact when done), then apply it only if the row is submitted with this job id. */
+export function pollStep(deps: WorkflowDeps, data: Stage1JobEventData, jobId: string, epoch: string): Promise<StepOutcome> {
   return guarded(async () => {
-    const reply = await readStatus(deps, jobId)
+    const reply = await readStatus(deps, data, jobId, epoch)
     return outcome(await recordPoll(deps.db, keyOf(data), jobId, reply, deps.limits))
   })
 }
@@ -273,9 +290,10 @@ export async function runStage1Job(
 ): Promise<StepOutcome> {
   const reserved = await step.run("reserve", () => reserveStep(deps, data))
   if (isTerminal(reserved)) return reserved
+  const epoch = reserved.epoch
   let jobId = reserved.jobId
   if (jobId === null) {
-    const submitted = await step.run("submit", () => submitStep(deps, data, reserved.epoch))
+    const submitted = await step.run("submit", () => submitStep(deps, data, epoch))
     if (isTerminal(submitted)) return submitted
     // A bug, not a transient fault: not retried (tigerstyle §4.3).
     if (submitted.jobId === null) throw nonRetriable("internal_error", "submitted stage job without a job id")
@@ -283,7 +301,7 @@ export async function runStage1Job(
   }
   const id = jobId
   for (let i = 0; i < POLLS_MAX; i++) {
-    const polled = await step.run(`poll-${i}`, () => pollStep(deps, data, id))
+    const polled = await step.run(`poll-${i}`, () => pollStep(deps, data, id, epoch))
     if (isTerminal(polled)) return polled
     if (i < POLLS_MAX - 1) await step.sleep(`wait-${i}`, POLL_INTERVAL_MS)
   }
@@ -298,7 +316,7 @@ export function createStage1JobFunction(inngest: Inngest, deps: () => WorkflowDe
       triggers: [{ event: STAGE1_JOB_EVENT }],
       retries: STEP_RETRIES,
       // One step at a time per key, and one overall (steps, not jobs in flight: a sleeping run frees its slot).
-      concurrency: [{ key: 'event.data.runId + ":" + string(event.data.round)', limit: 1 }, { limit: 1 }],
+      concurrency: [{ key: 'event.data.runId + ":" + event.data.kind + ":" + string(event.data.round)', limit: 1 }, { limit: 1 }],
       onFailure: async ({ event, error }) => {
         const data = EventDataSchema.safeParse(event.data.event.data)
         return data.success ? failStep(deps(), data.data, error) : null
