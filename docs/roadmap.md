@@ -186,6 +186,10 @@ Section 1 stands. The rule for grey areas: **Python when code interprets science
 - [ ] Skipped drugs: tell "not in PubChem" from "no SMILES" (one reason, `no_structure`, today; needs a change to the shared lookup cache).
 - [ ] Check the remaining `Promise.all` fan-outs in `lib` and `app` for a cap on their input size.
 - [ ] CI for the Python services: only `heisenberg/` runs in CI (`web-tests.yml`). Add a workflow for `services/stage1` (`uv run ruff check`, `uv run pytest`; the tests that need the 11 GB data already skip without it) and `services/docking` (its README's `pytest` command).
+- [ ] Treatment-overlap controls (007d) are MATRIX's known positives only; PrimeKG indication and off-label edges on the disease's node are not consulted (the result says `controls_basis: matrix_snapshot_known_positives`). Add them, per the cross-slice known-control rule, when the product joins sources (008b or 010).
+- [ ] Treatment-overlap donors from other vocabularies (UMLS, HP, DOID, NCIT, EFO, OMIM and Orphanet targets of MATRIX; 1,225 of 3,431 groups) have no name. Name them from a pinned vocabulary source, and decide whether phenotype (HP) targets should donate at all; Gate A's comparator keeps them, so changing it is a new comparator version.
+- [ ] Store the treatment-overlap result as its own versioned run record when 008b persists job outputs; 007d serves it and persists nothing.
+- [ ] Set DuckDB `temp_directory` for the treatment-overlap job (`stage1/treatment_overlap.configure_duckdb`), outside `services/stage1/data`; it sets `memory_limit` and `threads` only, and no spill was observed.
 
 ### 9.6 Formal checks (tigerstyle §14)
 Slice-owned: 008a (the job protocol, including Stage 1 forgetting finished jobs), 008c (no paid step after cancel; the token budget's worst-case overshoot), 007a (older saved runs still open), 013b (benchmark metrics before gate B).
