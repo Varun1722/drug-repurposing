@@ -23,7 +23,13 @@
 (*  - The service may restart (forgets jobs, keys, draws a new epoch),     *)
 (*    rotate its key table at KEYS_MAX (new epoch, keeps jobs), evict a    *)
 (*    finished job (MAX_KEPT), or never finish a job (a hang).             *)
-(*  - A step may exhaust its retries; onFailure then fails the row.        *)
+(*  - A step may exhaust its retries; onFailure then fails the row, and    *)
+(*    that write succeeds (GiveUp is atomic). Inngest gives onFailure two  *)
+(*    attempts; a row it could not fail stays non-terminal until the same  *)
+(*    event is sent again (roadmap 9.6: a sweeper with 008b).              *)
+(*  - Each statement returns the row as it is after the statement; the    *)
+(*    code uses one UPDATE ... RETURNING that locks the row (READ          *)
+(*    COMMITTED would otherwise return a stale row from a fallback SELECT).*)
 (*                                                                         *)
 (* Covers (heisenberg/): lib/stage-jobs.ts (every function),               *)
 (* lib/stage1-job-workflow.ts (the function and its keyed HTTP calls),     *)
@@ -91,8 +97,8 @@ FailRow(reason) ==
     ELSE [row EXCEPT !.state = "failed", !.reason = reason]
 
 ----------------------------------------------------------------------------
-(* Step "reserve": GET /epoch, then INSERT ... ON CONFLICT DO NOTHING       *)
-(* RETURNING the row (the first epoch wins).                               *)
+(* Step "reserve": GET /epoch, then INSERT ... ON CONFLICT DO UPDATE (a    *)
+(* no-op) RETURNING the row (the first epoch wins).                       *)
 
 ReserveEpoch(r) ==
     /\ pc[r] = "r_epoch"
