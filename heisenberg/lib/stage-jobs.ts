@@ -1,0 +1,285 @@
+// The stage_jobs row (slice 008a): one remote stage 1 job per idempotency key (run, step, round).
+// Every function is ONE SQL statement (neon-http has no transactions), and every write is conditional
+// on the row's state and job id, so replaying a write changes nothing (submit_attempts and the
+// queued/running poll count excepted: they count calls). Server-side: runId is trusted here (the
+// owner check happens where the event is sent, 008b).
+
+import { sql, type SQL } from "drizzle-orm"
+import { assert } from "./assert"
+import type { Db } from "./db"
+import { STAGE_JOB_REASONS, STAGE_JOB_STATES } from "./db-schema"
+import { isRunId } from "./runs"
+
+export { STAGE_JOB_REASONS, STAGE_JOB_STATES } from "./db-schema"
+export type StageJobState = (typeof STAGE_JOB_STATES)[number]
+export type StageJobReason = (typeof STAGE_JOB_REASONS)[number]
+export const STAGE1_CANDIDATES_STEP = "stage1_candidates"
+
+export interface StageJobKey {
+  runId: string
+  step: typeof STAGE1_CANDIDATES_STEP
+  round: number
+}
+export interface StageJob {
+  id: string
+  runId: string
+  step: string
+  round: number
+  serviceEpoch: string
+  remoteJobId: string | null
+  state: StageJobState
+  reason: StageJobReason | null
+  remoteError: unknown | null
+  resultSha256: string | null
+  resultBytes: number | null
+  chargeUnits: 0 | 1
+  submitAttempts: number
+  polls: number
+  createdAt: Date
+  submittedAt: Date | null
+  finishedAt: Date | null
+}
+export type SubmitReply = { kind: "job"; jobId: string } | { kind: "epoch_changed" }
+export type PollReply =
+  | { state: "queued" | "running" }
+  | { state: "done"; resultSha256: string; resultBytes: number }
+  | { state: "failed"; error: unknown }
+  | { state: "unknown" }
+export interface PollLimits {
+  pollsMax: number
+  pollDeadlineMs: number
+}
+
+interface StoredRow {
+  id: string
+  run_id: string
+  step: string
+  round: number
+  service_epoch: string
+  remote_job_id: string | null
+  state: string
+  reason: string | null
+  remote_error: unknown | null
+  result_sha256: string | null
+  result_bytes: number | null
+  charge_units: number
+  submit_attempts: number
+  polls: number
+  created_at: Date | string
+  submitted_at: Date | string | null
+  finished_at: Date | string | null
+}
+
+const SHA256_HEX = /^[0-9a-f]{64}$/
+
+/** Throws on a malformed key: our own code builds keys, so a bad one is a bug, not input. */
+function checkKey(key: StageJobKey): void {
+  assert(isRunId(key.runId), "stage job key: runId is not a uuid")
+  assert(key.step === STAGE1_CANDIDATES_STEP, "stage job key: unknown step")
+  assert(Number.isSafeInteger(key.round) && key.round > 0, "stage job key: round is not a positive integer")
+}
+
+const where = (key: StageJobKey) =>
+  sql`run_id = ${key.runId} AND step = ${key.step} AND round = ${key.round}`
+
+// `column = value` where the guard holds, else the column unchanged. Writes guard per column instead of
+// in WHERE, so the UPDATE always locks and returns the key's row in its latest committed version (a
+// skipped row would need a second read, which sees the statement's older snapshot under READ COMMITTED).
+const setIf = (guard: SQL, column: string, value: SQL) =>
+  sql`${sql.raw(column)} = CASE WHEN ${guard} THEN ${value} ELSE ${sql.raw(column)} END`
+
+const NON_TERMINAL = sql`state IN ('reserved', 'submitted')`
+
+const toDate = (value: Date | string) => (value instanceof Date ? value : new Date(value))
+const toDateOrNull = (value: Date | string | null) => (value === null ? null : toDate(value))
+
+/** The storage rules (the table's CHECKs) re-checked on a row we read: a read-side pair check. */
+function openRow(row: StoredRow): StageJob {
+  const at = `stage job ${row.id}`
+  const state = row.state as StageJobState
+  const reason = row.reason as StageJobReason | null
+  assert(STAGE_JOB_STATES.includes(state), `${at}: unknown state`)
+  assert(reason === null || STAGE_JOB_REASONS.includes(reason), `${at}: unknown reason`)
+  assert((state === "failed") === (reason !== null), `${at}: failed iff reason set`)
+  const done = state === "done"
+  assert(done === (row.result_sha256 !== null), `${at}: done iff result_sha256 set`)
+  assert(done === (row.result_bytes !== null), `${at}: done iff result_bytes set`)
+  assert(row.charge_units === (done ? 1 : 0), `${at}: charge_units is 1 iff done`)
+  assert(!(state === "submitted" || done) || row.remote_job_id !== null, `${at}: no job id from submitted on`)
+  assert((row.submitted_at === null) === (row.remote_job_id === null), `${at}: submitted_at iff job id`)
+  assert(row.remote_error === null || reason === "job_failed", `${at}: remote_error without job_failed`)
+  assert((row.finished_at === null) === !(done || state === "failed"), `${at}: finished_at iff terminal`)
+  assert(row.result_sha256 === null || SHA256_HEX.test(row.result_sha256), `${at}: result_sha256 not hex`)
+  assert(row.result_bytes === null || row.result_bytes >= 0, `${at}: negative result_bytes`)
+  assert(row.submit_attempts >= 0 && row.polls >= 0, `${at}: negative counter`)
+  return {
+    id: row.id,
+    runId: row.run_id,
+    step: row.step,
+    round: row.round,
+    serviceEpoch: row.service_epoch,
+    remoteJobId: row.remote_job_id,
+    state,
+    reason,
+    remoteError: row.remote_error,
+    resultSha256: row.result_sha256,
+    resultBytes: row.result_bytes,
+    chargeUnits: done ? 1 : 0,
+    submitAttempts: row.submit_attempts,
+    polls: row.polls,
+    createdAt: toDate(row.created_at),
+    submittedAt: toDateOrNull(row.submitted_at),
+    finishedAt: toDateOrNull(row.finished_at),
+  }
+}
+
+async function one(db: Db, query: SQL): Promise<StageJob | null> {
+  // Db is generic over the driver, so execute() is typed unknown; neon-http and PGlite both return { rows }.
+  const { rows } = (await db.execute(query)) as unknown as { rows: StoredRow[] }
+  assert(rows.length <= 1, "one key matched more than one stage job")
+  return rows.length === 0 ? null : openRow(rows[0])
+}
+
+async function mustExist(db: Db, query: SQL): Promise<StageJob> {
+  const job = await one(db, query)
+  assert(job !== null, "stage job row missing")
+  return job
+}
+
+/** Insert the row for this key with this epoch; an existing row is returned unchanged (the first epoch wins). */
+export async function reserveStageJob(db: Db, key: StageJobKey, epoch: string): Promise<StageJob> {
+  checkKey(key)
+  // A no-op DO UPDATE, not DO NOTHING: it locks and returns the existing row even when a concurrent
+  // reserve committed it after this statement's snapshot, which a follow-up SELECT would not see.
+  return mustExist(
+    db,
+    sql`INSERT INTO stage_jobs (run_id, step, round, service_epoch)
+      VALUES (${key.runId}, ${key.step}, ${key.round}, ${epoch})
+      ON CONFLICT (run_id, step, round) DO UPDATE SET service_epoch = stage_jobs.service_epoch
+      RETURNING *`
+  )
+}
+
+/**
+ * Count a submit on a non-terminal row and, only from `reserved`, save the job id (submitted) or fail epoch_changed. Any
+ * other row is unchanged. Throws AssertionError if the row holds a job id other than the reply's.
+ */
+export async function recordSubmitted(db: Db, key: StageJobKey, reply: SubmitReply): Promise<StageJob> {
+  checkKey(key)
+  const reserved = sql`state = 'reserved'`
+  const writes =
+    reply.kind === "job"
+      ? [
+          setIf(reserved, "state", sql`'submitted'`),
+          setIf(reserved, "remote_job_id", sql`${reply.jobId}`),
+          setIf(reserved, "submitted_at", sql`now()`),
+        ]
+      : // shortcut: remote work of a job that ends failed (lost acceptance, epoch_changed, retries exhausted,
+        // poll_deadline, job_failed, job_forgotten after the job finished (evicted at MAX_KEPT or restart), and a
+        // submit by a second run after another run failed the row) is never charged or cancelled; 008c reconciles
+        // charges with spend.
+        [
+          setIf(reserved, "state", sql`'failed'`),
+          setIf(reserved, "reason", sql`'epoch_changed'`),
+          setIf(reserved, "finished_at", sql`now()`),
+        ]
+  const job = await mustExist(
+    db,
+    sql`UPDATE stage_jobs SET ${setIf(NON_TERMINAL, "submit_attempts", sql`submit_attempts + 1`)},
+      ${sql.join(writes, sql`, `)} WHERE ${where(key)} RETURNING *`
+  )
+  if (reply.kind === "job") {
+    assert(job.remoteJobId === null || job.remoteJobId === reply.jobId, "stage job holds a different job id")
+  }
+  return job
+}
+
+/** The column writes for one status reply, each applied only where `guard` holds. */
+function pollWrites(guard: SQL, reply: PollReply, limits: PollLimits): SQL[] {
+  switch (reply.state) {
+    case "done":
+      return [
+        setIf(guard, "state", sql`'done'`),
+        setIf(guard, "result_sha256", sql`${reply.resultSha256}::text`),
+        setIf(guard, "result_bytes", sql`${reply.resultBytes}::integer`),
+        setIf(guard, "charge_units", sql`1`),
+        setIf(guard, "finished_at", sql`now()`),
+      ]
+    case "failed":
+      return [
+        setIf(guard, "state", sql`'failed'`),
+        setIf(guard, "reason", sql`'job_failed'`),
+        setIf(guard, "remote_error", sql`${JSON.stringify(reply.error)}::jsonb`),
+        setIf(guard, "finished_at", sql`now()`),
+      ]
+    case "unknown":
+      return [
+        setIf(guard, "state", sql`'failed'`),
+        setIf(guard, "reason", sql`'job_forgotten'`),
+        setIf(guard, "finished_at", sql`now()`),
+      ]
+    case "queued":
+    case "running": {
+      // The deadline uses the database clock, the same one that wrote submitted_at.
+      const late = sql`(polls + 1 >= ${limits.pollsMax}
+        OR now() - submitted_at >= ${limits.pollDeadlineMs} * interval '1 millisecond')`
+      return [
+        setIf(guard, "polls", sql`polls + 1`),
+        setIf(guard, "state", sql`CASE WHEN ${late} THEN 'failed' ELSE state END`),
+        setIf(guard, "reason", sql`CASE WHEN ${late} THEN 'poll_deadline' ELSE reason END`),
+        setIf(guard, "finished_at", sql`CASE WHEN ${late} THEN now() ELSE finished_at END`),
+      ]
+    }
+  }
+}
+
+/**
+ * Apply one status reply, only to a `submitted` row holding this job id; any other row is unchanged.
+ * Throws AssertionError when a `done` reply for the committed job carries another hash or size.
+ */
+export async function recordPoll(
+  db: Db,
+  key: StageJobKey,
+  jobId: string,
+  reply: PollReply,
+  limits: PollLimits
+): Promise<StageJob> {
+  checkKey(key)
+  assert(Number.isSafeInteger(limits.pollsMax) && limits.pollsMax > 0, "pollsMax is not a positive integer")
+  assert(Number.isSafeInteger(limits.pollDeadlineMs) && limits.pollDeadlineMs > 0, "pollDeadlineMs not positive")
+  const guard = sql`(state = 'submitted' AND remote_job_id = ${jobId})`
+  const job = await mustExist(
+    db,
+    sql`UPDATE stage_jobs SET ${sql.join(pollWrites(guard, reply, limits), sql`, `)} WHERE ${where(key)} RETURNING *`
+  )
+  if (reply.state === "done" && job.state === "done" && job.remoteJobId === jobId) {
+    assert(
+      job.resultSha256 === reply.resultSha256 && job.resultBytes === reply.resultBytes,
+      "committed result hash differs from the replayed one"
+    )
+  }
+  return job
+}
+
+/** A non-terminal row → failed with this reason; a terminal row is unchanged; null when there is no row. */
+export async function failStageJob(db: Db, key: StageJobKey, reason: StageJobReason): Promise<StageJob | null> {
+  checkKey(key)
+  assert(STAGE_JOB_REASONS.includes(reason), "unknown failure reason")
+  // shortcut: remote work of a job that ends failed (lost acceptance, epoch_changed, retries exhausted,
+  // poll_deadline, job_failed, job_forgotten after the job finished (evicted at MAX_KEPT or restart), and a
+  // submit by a second run after another run failed the row) is never charged or cancelled; 008c reconciles
+  // charges with spend.
+  return one(
+    db,
+    sql`UPDATE stage_jobs SET ${setIf(NON_TERMINAL, "state", sql`'failed'`)},
+      ${setIf(NON_TERMINAL, "reason", sql`${reason}::text`)},
+      ${setIf(NON_TERMINAL, "finished_at", sql`now()`)}
+      WHERE ${where(key)} RETURNING *`
+  )
+}
+
+/** The row for this key, every storage rule re-checked; null when there is none. */
+export async function getStageJob(db: Db, key: StageJobKey): Promise<StageJob | null> {
+  checkKey(key)
+  return one(db, sql`SELECT * FROM stage_jobs WHERE ${where(key)}`)
+}

@@ -29,3 +29,7 @@ build/
 
 # Logs
 *.log
+
+# TLA+ tools (downloaded by formal/*/check.sh) and TLC output
+formal/.tools/
+formal/*/out/
