@@ -13,7 +13,7 @@ Give runs a place to keep their evidence, so nothing is lost to truncation or re
 
 ## Planned pull requests
 
-007a is approved (2026-12-09) and in progress on `feat/007a-save-reproducible-candidate`. The remaining PRs are outlines; prepare each before build. See the [delivery table](../project.md#delivery-order).
+007a is done (2026-12-09). 007b is approved (2026-12-09) and in progress on `feat/007b-trace-one-claim`. The remaining PRs are outlines; prepare each before build. See the [delivery table](../project.md#delivery-order).
 
 ### 007a
 
@@ -77,16 +77,62 @@ getRunCandidates(db: Db, ownerId: string, runId: string): Promise<SavedCandidate
 
 **Trace one claim to evidence.** Requires 007a.
 
-Attach one recorded public observation, raw artifact reference and normalized evidence to the example candidate. Give the claim a source pointer or an explicit unverified state.
+**Contract (approved 2026-12-09).** Attach claims about the example candidate (Teriflunomide `EC:01600`, saved by 007a) to evidence from one recorded public record, and reopen both offline exactly as recorded. A claim either links to passages that a machine check finds at their recorded place in a stored raw artifact (`linked`), or is `unverified` with a reason. Whether a passage supports its claim is not checked here: each evidence row keeps `reviewer_state: "unreviewed"`, and nothing is called "supported". No search, LLM, route, UI, Python or frozen-file change; no stage or decision records (they arrive with the PR that first writes them).
 
-**Review and test.** Follow the claim to its original field or passage. A dangling reference fails validation. Add stage and decision record fields in the later PR that first writes them.
+**Fixture** (shared by 007b–009):
+- `heisenberg/tests/fixtures/openfda-arava-label.raw.json`: the openFDA drug label response for ARAVA (leflunomide, sanofi-aventis), byte for byte. Set id `320f63f2-fac3-4aee-aff8-85724e00ef52`, SPL version 27, effective 2025-06-04 (DailyMed published it 2025-06-09). Retrieved 2026-12-08T23:59:43Z (`meta.last_updated` 2026-12-08); 107,632 bytes, sha256 `7c4fb0ac…`. CC0 1.0 ([open.fda.gov/license](https://open.fda.gov/license/)). openFDA serves only the latest version, so the stored bytes are the replay copy.
+- `heisenberg/tests/fixtures/claim-teriflunomide.recorded.json`: source, terms, dates, normalizer and two claims, with passages checked against the raw file.
+  - **Linked:** "Teriflunomide is the active metabolite of leflunomide, and leflunomide is indicated for adults with active rheumatoid arthritis." Evidence: `results[0].indications_and_usage[0]` [24, 109) and `results[0].pharmacokinetics[0]` [22, 195).
+  - **Unverified:** "Teriflunomide has been tested in people with rheumatoid arthritis." Reason: not searched; trial records are 010a's.
+- The claim records what the label says; it changes no flag, score or rank of the candidate. It traces the gap 007a recorded: known-use flags match exact drug ids, so the parent drug's indication does not reach its active metabolite.
 
-- Lane: science/security
-- Limits and budgets: one public record, one claim, one immutable artifact reference; no live search. Bound stored passage bytes before parsing.
-- Invariants: evidence/claim links agree at write and read; direct observations cannot be relabelled as predictions, or vice versa.
-- Failure cases: dangling/cross-run evidence, missing field locator or restricted raw copy; reject or explicitly mark unverified with reason.
-- Placement: TS/Postgres; store permitted content by hash, normalized record with source/study, release, first-available/retrieved dates, direction, units, conditions and review state.
-- Explicit options: pin normalizer, source snapshot and redistribution policy. Dropped data: record omitted passages/unknowns with reason. Formal check: none; independent link/rights tests.
+**Storage** (migration `0008_evidence_records`: three `CREATE TABLE`s and `UNIQUE (id, run_id)` on `candidate_hypotheses`, which its primary key already guarantees; no existing row changes):
+- `evidence_artifacts(sha256 text PK, bytes int, media_type text, content bytea, created_at)`: global and hash-addressed (v3 §7). Written once (`ON CONFLICT DO NOTHING`), never updated. Only redistributable public content, no user data, so it outlives run and account deletion; a label stored once serves every run.
+- `claim_records(id, run_id→runs cascade, candidate_id, FK (candidate_id, run_id)→candidate_hypotheses(id, run_id) cascade, claim jsonb, claim_sha256, created_at; unique (id, run_id); unique (candidate_id, claim_sha256))`. `claim_sha256` is over the canonical JSON of the claim and its evidence records in order, so the same text with other evidence is another claim, never a silent merge.
+- `evidence_records(id, run_id, claim_id, ordinal, FK (claim_id, run_id)→claim_records(id, run_id) cascade, artifact_sha256→evidence_artifacts(sha256) restrict, record jsonb, record_sha256, created_at; unique (claim_id, ordinal))`. Each row belongs to one claim; a passage cited by two claims is two small rows over one artifact.
+
+**Claim JSON, version 1:** `{ schema_version: 1, text, state: "linked" | "unverified", unverified_reason: string | null }`.
+
+**Evidence JSON, version 1:**
+```
+{ schema_version: 1,
+  assertion_class: "curated",              // set by code from source.kind (openfda_drug_label → curated); never an input
+  source: { kind: "openfda_drug_label", url, set_id, spl_id, spl_version, effective_date, source_last_updated, retrieved_at },
+  terms: { licence, url },                 // licence must be on REDISTRIBUTABLE_LICENCES = ["CC0-1.0"]
+  artifact: { sha256, bytes, media_type },
+  locator: { path: (string | number)[], start, end },   // path into the parsed artifact to a string; [start, end) in UTF-16 code units
+  passage,                                 // exactly that slice
+  dates: { release: Pin, first_available: Pin },
+  conditions: Pin, direction: Pin, units: Pin, normalizer: Pin,
+  validator: "passage_found", reviewer_state: "unreviewed" }
+```
+`Pin` is 007a's: `{ state: "pinned", value } | { state: "not_reported" | "not_applicable", reason }`.
+
+**Functions** (`heisenberg/lib/evidence-records.ts`):
+```ts
+EVIDENCE_ARTIFACT_BYTES_MAX = 1024 * 1024    // checked before decoding or parsing
+PASSAGE_CHARS_MAX = 2000; CLAIM_TEXT_CHARS_MAX = 1000; EVIDENCE_PER_CLAIM_MAX = 8
+saveClaim(db, ownerId, runId, {
+  candidateId, text, state, unverifiedReason,
+  evidence: { source, artifact: { bytes: Uint8Array, mediaType: "application/json" }, terms, dates,
+              normalizer, locator, passage, conditions, direction, units }[],
+}) → { claimId, evidenceIds } | null          // null: not the caller's run, candidate not in that run, or a non-UUID id
+getCandidateClaims(db, ownerId, runId, candidateId) → SavedClaim[] | null   // [] for a candidate with none
+EvidenceRecordError kinds: invalid | dangling | restricted | over_cap | unsupported_version
+```
+Each save and each read is one SQL statement, as in 007a (artifacts, claim and evidence in one CTE). Artifact bytes cross the driver as text decoded in SQL (hex or base64), because the neon-http stand-in cannot show how the real driver encodes a binary parameter. The same artifact passed twice is hashed once and stored once.
+
+- Lane: science/security.
+- Limits and budgets: one recorded record, two claims, no network. Artifact ≤ 1 MiB (the fixture: 107,632 bytes) by byte length before strict UTF-8 decoding and `JSON.parse`; passage ≤ 2,000 and claim text ≤ 1,000 UTF-16 units; ≤ 8 evidence per claim. Claims per candidate are not capped yet (a `shortcut:` comment; roadmap §9.5, with 009).
+- Invariants, each checked at write and again at read: the passage equals the artifact's string at the locator; the artifact's sha256 and byte count match its content; claim, evidence and candidate share one run (foreign keys, then read asserts); `assertion_class` matches the source kind; a `linked` claim has 1–8 evidence rows and no reason, an `unverified` claim has none and a non-empty reason.
+- Failure cases (each is a test): a locator to a missing field, to a non-string, outside the string or with start ≥ end, or a passage one character off (`dangling`, nothing written); a licence not on the list (`restricted`, nothing written), after which the same claim saves as `unverified` with that reason; an artifact over 1 MiB, refused before parsing even when it is not JSON; a passage, text or evidence count over its cap (`over_cap`); a linked claim with no evidence, an unverified claim with evidence or no reason, an `assertion_class` input, an unknown field, invalid UTF-8, NUL or a lone surrogate (`invalid`); another user's run or candidate, or a candidate from another run (save `null`, read `null`, nothing written); evidence pointing at another run's claim, a missing claim or a missing artifact (the database rejects it); a statement aborted after the claim insert (nothing written, the artifact included); a repeated save (same ids); the same artifact from two runs (stored once); deleting a run (its claims and evidence go, the artifact stays); hand-edited artifact bytes, a hand-edited passage, or a class changed to `predicted` with its hash recomputed (`AssertionError` on read); an unknown `schema_version` (`unsupported_version`); a save and a read through the neon-http stand-in (one client call each).
+- Placement: TypeScript only: `lib/db-schema.ts`, migration 0008, new `lib/evidence-records.ts`. Reuse 007a's canonical JSON and `Pin` from `lib/candidate-records.ts` (export them; no second copy).
+- Explicit options: the licence allowlist, the source kind and its class, the caps, the dates, normalizer, conditions, direction and units pins: all required, no defaults. Dropped data: the rest of the label stays in the stored artifact, unparsed; unknowns are `not_reported` or `not_applicable` with a reason; an unverified claim keeps its reason.
+- Formal check: none. Independent link and rights tests.
+
+**Decisions (user, 2026-12-09).** Source: the openFDA ARAVA label (CC0), not DailyMed XML or a trial record. Artifacts: global and hash-addressed, not copied per run. Tables: three; a claim–evidence link table waits until one passage must serve many claims (010b at the earliest). Label evidence is `curated`, not `observed`.
+
+**Gate and demo.** Independent tests from this contract; the `heisenberg/` gates. Demo: the fixture → claim and evidence ids → reopened through a new database connection with the network failing, each passage followed to its field in the stored artifact; one dangling locator refused; one restricted source saved as `unverified`; the artifact saved from two runs and stored once. Two reviewers (storage correctness; scientific provenance and rights); the user signs off on the demo.
 
 ### 007c
 
