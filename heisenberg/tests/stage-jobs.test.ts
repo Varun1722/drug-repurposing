@@ -1,7 +1,7 @@
 // 008a, 008s: the stage_jobs row (lib/stage-jobs.ts). Written from the slice contract (docs/rolling-wave/heisenberg/
 // slices/008-durable-workflow.md, 008a and 008s) and the shared interface by an independent author: the hashes
 // below are computed here from the recorded case, not taken from the code under test. 008s adds the request digest
-// (stored on reserve, CHECKed on write, asserted on read), SUBMIT_ATTEMPTS_MAX and the five new reason words.
+// (stored on reserve, CHECKed on write, asserted on read), SUBMIT_ATTEMPTS_MAX and the five new reason words (008b adds `abandoned`: tests/stage-jobs-008b.test.ts).
 //
 // A real Postgres (PGlite) with the real migrations; drizzle's production driver (neon-http) over it where a
 // test counts statements. Covers the storage side of failure cases (7), (11), (14), (16), the database checks
@@ -47,6 +47,13 @@ const EPOCH = "epoch-one"
 /** The request digest the rows carry (case 17's constant, computed outside the code under test). */
 const DIGEST = DIGEST_CANDIDATES
 const OTHER_DIGEST = sha256("another request")
+/** The in-flight cap (008b) never binds in these tests: they are about one row. tests/stage-jobs-008b.test.ts tests the cap. */
+const NO_CAP = 1_000
+async function reserveOne(db: Db, key: StageJobKey, epoch: string, digest: string): Promise<StageJob> {
+  const row = await reserveStageJob(db, key, epoch, digest, NO_CAP)
+  assert.ok(row, "reserved: the cap does not bind")
+  return row
+}
 const REMOTE_ERROR = { code: "runner_error", exception: "ValueError" }
 
 async function withDb(fn: (db: Db, key: StageJobKey) => Promise<void>): Promise<void> {
@@ -66,7 +73,7 @@ const row = async (db: Db, key: StageJobKey): Promise<StageJob> => {
 }
 
 async function doneRow(db: Db, key: StageJobKey): Promise<StageJob> {
-  await reserveStageJob(db, key, EPOCH, DIGEST)
+  await reserveOne(db, key, EPOCH, DIGEST)
   await recordSubmitted(db, key, { kind: "job", jobId: JOB })
   return recordPoll(db, key, JOB, DONE, LIMITS)
 }
@@ -77,7 +84,7 @@ const stable = ({ submitAttempts: _s, ...rest }: StageJob) => rest
 describe("stage_jobs: writes", () => {
   it("reserve: the first epoch and digest win; a second reserve returns the same row unchanged, digest included", () =>
     withDb(async (db, key) => {
-      const first = await reserveStageJob(db, key, EPOCH, DIGEST)
+      const first = await reserveOne(db, key, EPOCH, DIGEST)
       assert.equal(first.state, "reserved")
       assert.equal(first.serviceEpoch, EPOCH)
       assert.equal(first.requestSha256, DIGEST)
@@ -85,9 +92,9 @@ describe("stage_jobs: writes", () => {
       assert.equal(first.chargeUnits, 0)
       assert.equal(first.submitAttempts, 0)
       assert.equal(first.polls, 0)
-      const second = await reserveStageJob(db, key, "epoch-two", DIGEST)
+      const second = await reserveOne(db, key, "epoch-two", DIGEST)
       assert.deepEqual(second, first)
-      const otherRequest = await reserveStageJob(db, key, "epoch-two", OTHER_DIGEST)
+      const otherRequest = await reserveOne(db, key, "epoch-two", OTHER_DIGEST)
       assert.deepEqual(otherRequest, first, "a reserve with another digest gets the stored one back; the caller compares")
       assert.deepEqual(await row(db, key), first)
     }))
@@ -97,8 +104,8 @@ describe("stage_jobs: writes", () => {
       const overlapKey: StageJobKey = { ...key, step: STAGE1_TREATMENT_OVERLAP_STEP }
       assert.equal(STAGE1_CANDIDATES_STEP, "stage1_candidates")
       assert.equal(STAGE1_TREATMENT_OVERLAP_STEP, "stage1_treatment_overlap")
-      await reserveStageJob(db, key, EPOCH, DIGEST)
-      const overlap = await reserveStageJob(db, overlapKey, EPOCH, OTHER_DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
+      const overlap = await reserveOne(db, overlapKey, EPOCH, OTHER_DIGEST)
       assert.equal(overlap.requestSha256, OTHER_DIGEST)
       assert.equal((await row(db, overlapKey)).requestSha256, OTHER_DIGEST)
       assert.equal((await row(db, key)).requestSha256, DIGEST)
@@ -106,7 +113,7 @@ describe("stage_jobs: writes", () => {
 
   it("submit: reserved → submitted with the job id; a replay with the same id changes only submit_attempts", () =>
     withDb(async (db, key) => {
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       const a = await recordSubmitted(db, key, { kind: "job", jobId: JOB })
       assert.equal(a.state, "submitted")
       assert.equal(a.remoteJobId, JOB)
@@ -119,7 +126,7 @@ describe("stage_jobs: writes", () => {
 
   it("submit: a row holding another job id is an AssertionError and keeps its job id", () =>
     withDb(async (db, key) => {
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       await recordSubmitted(db, key, { kind: "job", jobId: JOB })
       await assert.rejects(recordSubmitted(db, key, { kind: "job", jobId: "another" }), AssertionError)
       assert.equal((await row(db, key)).remoteJobId, JOB)
@@ -127,7 +134,7 @@ describe("stage_jobs: writes", () => {
 
   it("submit: epoch_changed fails a reserved row with that reason word and no job id", () =>
     withDb(async (db, key) => {
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       const r = await recordSubmitted(db, key, { kind: "epoch_changed" })
       assert.equal(r.state, "failed")
       assert.equal(r.reason, "epoch_changed")
@@ -150,7 +157,7 @@ describe("stage_jobs: writes", () => {
 
   it("poll: a reply for another job id changes nothing", () =>
     withDb(async (db, key) => {
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       const before = await recordSubmitted(db, key, { kind: "job", jobId: JOB })
       assert.deepEqual(await recordPoll(db, key, "another", DONE, LIMITS), before)
       assert.deepEqual(await recordPoll(db, key, "another", { state: "queued" }, LIMITS), before)
@@ -159,7 +166,7 @@ describe("stage_jobs: writes", () => {
 
   it("poll: failed stores job_failed and the service's {code, exception} verbatim", () =>
     withDb(async (db, key) => {
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       await recordSubmitted(db, key, { kind: "job", jobId: JOB })
       const error = { code: "artifact_too_large", exception: "ArtifactTooLarge" }
       const r = await recordPoll(db, key, JOB, { state: "failed", error }, LIMITS)
@@ -171,7 +178,7 @@ describe("stage_jobs: writes", () => {
 
   it("poll: unknown fails with job_forgotten", () =>
     withDb(async (db, key) => {
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       await recordSubmitted(db, key, { kind: "job", jobId: JOB })
       const r = await recordPoll(db, key, JOB, { state: "unknown" }, LIMITS)
       assert.equal(r.state, "failed")
@@ -182,7 +189,7 @@ describe("stage_jobs: writes", () => {
   it("(11) poll_deadline: the pollsMax-th queued/running poll fails the row", () =>
     withDb(async (db, key) => {
       const limits = { pollsMax: 3, pollDeadlineMs: 3_600_000 }
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       await recordSubmitted(db, key, { kind: "job", jobId: JOB })
       assert.equal((await recordPoll(db, key, JOB, { state: "queued" }, limits)).state, "submitted")
       const two = await recordPoll(db, key, JOB, { state: "running" }, limits)
@@ -198,7 +205,7 @@ describe("stage_jobs: writes", () => {
   it("(11) poll_deadline: past pollDeadlineMs since submitted_at by the database clock", () =>
     withDb(async (db, key) => {
       const limits = { pollsMax: 60, pollDeadlineMs: 120_000 }
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       await recordSubmitted(db, key, { kind: "job", jobId: JOB })
       // Age the row by the database clock instead of waiting: submitted_at stays set, so no check breaks.
       await db.execute(sql`update stage_jobs set submitted_at = now() - interval '121 seconds'`)
@@ -231,7 +238,7 @@ describe("stage_jobs: writes", () => {
   it("failStageJob: non-terminal → failed with the reason; no row → null", () =>
     withDb(async (db, key) => {
       assert.equal(await failStageJob(db, key, "service_unavailable"), null)
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       const r = await failStageJob(db, key, "service_unavailable")
       assert.equal(r?.state, "failed")
       assert.equal(r?.reason, "service_unavailable")
@@ -240,7 +247,7 @@ describe("stage_jobs: writes", () => {
 
   it("submit: epoch_changed on a submitted row leaves it submitted with its job id", () =>
     withDb(async (db, key) => {
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       const before = await recordSubmitted(db, key, { kind: "job", jobId: JOB })
       const after = await recordSubmitted(db, key, { kind: "epoch_changed" })
       assert.equal(after.state, "submitted")
@@ -252,7 +259,7 @@ describe("stage_jobs: writes", () => {
 
   it("failStageJob on a submitted row fails it with the reason and keeps its job id", () =>
     withDb(async (db, key) => {
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       const before = await recordSubmitted(db, key, { kind: "job", jobId: JOB })
       const r = await failStageJob(db, key, "service_unavailable")
       assert.ok(r)
@@ -270,14 +277,14 @@ describe("stage_jobs: writes", () => {
       withDb(async (db, key) => {
         if (terminal === "done") await doneRow(db, key)
         else {
-          await reserveStageJob(db, key, EPOCH, DIGEST)
+          await reserveOne(db, key, EPOCH, DIGEST)
           await recordSubmitted(db, key, { kind: "job", jobId: JOB })
           await recordPoll(db, key, JOB, { state: "unknown" }, LIMITS)
         }
         const before = await row(db, key)
         const after = [
-          await reserveStageJob(db, key, "epoch-two", DIGEST),
-          await reserveStageJob(db, key, "epoch-two", OTHER_DIGEST),
+          await reserveOne(db, key, "epoch-two", DIGEST),
+          await reserveOne(db, key, "epoch-two", OTHER_DIGEST),
           await recordSubmitted(db, key, { kind: "job", jobId: JOB }),
           await recordSubmitted(db, key, { kind: "epoch_changed" }),
           await recordSubmitted(db, key, { kind: "unavailable" }),
@@ -310,8 +317,8 @@ describe("stage_jobs: (16) each write and read is one statement (one neon-http c
         return out
       }
       await once("read, no row", () => getStageJob(db, key))
-      await once("reserve", () => reserveStageJob(db, key, EPOCH, DIGEST))
-      await once("reserve replay", () => reserveStageJob(db, key, EPOCH, DIGEST))
+      await once("reserve", () => reserveOne(db, key, EPOCH, DIGEST))
+      await once("reserve replay", () => reserveOne(db, key, EPOCH, DIGEST))
       await once("submit", () => recordSubmitted(db, key, { kind: "job", jobId: JOB }))
       await once("submit replay", () => recordSubmitted(db, key, { kind: "job", jobId: JOB }))
       await once("poll queued", () => recordPoll(db, key, JOB, { state: "queued" }, LIMITS))
@@ -323,7 +330,7 @@ describe("stage_jobs: (16) each write and read is one statement (one neon-http c
       assert.equal(r?.state, "done")
       assert.equal(r?.chargeUnits, 1)
       assert.equal(r?.resultSha256, SHA)
-      await once("reserve other", () => reserveStageJob(db, other, EPOCH, DIGEST))
+      await once("reserve other", () => reserveOne(db, other, EPOCH, DIGEST))
       await once("fail other", () => failStageJob(db, other, "service_unavailable"))
       await once("fail no row", () => failStageJob(db, { ...key, round: 3 }, "service_unavailable"))
       assert.equal((await getStageJob(db, other))?.reason, "service_unavailable")
@@ -340,7 +347,7 @@ describe("stage_jobs: 008s submit attempts and reason words", () => {
 
   it("each unavailable submit counts an attempt; the 8th on a reserved row fails it limit_exceeded, no job, no charge", () =>
     withDb(async (db, key) => {
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       for (let attempt = 1; attempt < SUBMIT_ATTEMPTS_MAX; attempt++) {
         const r = await recordSubmitted(db, key, { kind: "unavailable" })
         assert.equal(r.state, "reserved", `attempt ${attempt}`)
@@ -360,7 +367,7 @@ describe("stage_jobs: 008s submit attempts and reason words", () => {
 
   it("a job id on the 8th attempt is taken: the row is submitted, not failed", () =>
     withDb(async (db, key) => {
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       for (let attempt = 1; attempt < SUBMIT_ATTEMPTS_MAX; attempt++) await recordSubmitted(db, key, { kind: "unavailable" })
       const r = await recordSubmitted(db, key, { kind: "job", jobId: JOB })
       assert.equal(r.state, "submitted")
@@ -370,7 +377,7 @@ describe("stage_jobs: 008s submit attempts and reason words", () => {
 
   it("unavailable submits on a submitted row count attempts and never fail it", () =>
     withDb(async (db, key) => {
-      await reserveStageJob(db, key, EPOCH, DIGEST)
+      await reserveOne(db, key, EPOCH, DIGEST)
       await recordSubmitted(db, key, { kind: "job", jobId: JOB })
       let r = await row(db, key)
       for (let i = 0; i < SUBMIT_ATTEMPTS_MAX + 2; i++) r = await recordSubmitted(db, key, { kind: "unavailable" })
@@ -379,7 +386,7 @@ describe("stage_jobs: 008s submit attempts and reason words", () => {
       assert.equal(r.submitAttempts, SUBMIT_ATTEMPTS_MAX + 3)
     }))
 
-  it("every one of the 13 reason words is stored by failStageJob and reads clean", () =>
+  it("every one of the 14 reason words is stored by failStageJob and reads clean", () =>
     withDb(async (db, key) => {
       const words = [
         "epoch_changed",
@@ -395,10 +402,11 @@ describe("stage_jobs: 008s submit attempts and reason words", () => {
         "unsupported_version",
         "limit_exceeded",
         "artifact_mismatch",
+        "abandoned",
       ] as const
       for (const [i, word] of words.entries()) {
         const k = { ...key, round: i + 1 }
-        await reserveStageJob(db, k, EPOCH, DIGEST)
+        await reserveOne(db, k, EPOCH, DIGEST)
         // job_failed is stored by recordPoll with the remote error; failStageJob takes any word in the list.
         if (word === "job_failed") {
           await recordSubmitted(db, k, { kind: "job", jobId: JOB })
@@ -413,7 +421,7 @@ describe("stage_jobs: 008s submit attempts and reason words", () => {
       }
     }))
 
-  it("the reason CHECK refuses a word outside the 13", () =>
+  it("the reason CHECK refuses a word outside the 14", () =>
     withDb(async (db, key) => {
       await prepare(db, key, "epoch_changed")
       for (const word of ["limit_exceed", "Unauthorized", "artifact_corrupt", "queue_full"]) {
@@ -443,7 +451,7 @@ describe("stage_jobs: 008s submit attempts and reason words", () => {
 /** Prepare a row in the named state, then run one raw UPDATE on it. */
 type Setup = "done" | "submitted" | "epoch_changed" | "job_failed"
 async function prepare(db: Db, key: StageJobKey, setup: Setup): Promise<void> {
-  await reserveStageJob(db, key, EPOCH, DIGEST)
+  await reserveOne(db, key, EPOCH, DIGEST)
   if (setup === "epoch_changed") {
     await recordSubmitted(db, key, { kind: "epoch_changed" })
     return
@@ -532,13 +540,13 @@ describe("stage_jobs: read asserts (rows edited by hand, checks dropped first)",
 describe("stage_jobs: 008s round cap and migration", () => {
   it("a round past ROUND_MAX (the worker's six-digit key) is a bug, refused before any statement", () =>
     withDb(async (db, key) => {
-      await assert.rejects(reserveStageJob(db, { ...key, round: ROUND_MAX + 1 }, EPOCH, DIGEST), (err: unknown) => {
+      await assert.rejects(reserveOne(db, { ...key, round: ROUND_MAX + 1 }, EPOCH, DIGEST), (err: unknown) => {
         assert.ok(err instanceof AssertionError)
         assert.match(err.message, /round outside 1\.\.ROUND_MAX/)
         return true
       })
       assert.equal(await getStageJob(db, key), null)
-      assert.equal((await reserveStageJob(db, { ...key, round: ROUND_MAX }, EPOCH, DIGEST)).round, ROUND_MAX)
+      assert.equal((await reserveOne(db, { ...key, round: ROUND_MAX }, EPOCH, DIGEST)).round, ROUND_MAX)
     }))
 
   it("the request_sha256 migration stops on an existing row instead of inventing a hash", async () => {

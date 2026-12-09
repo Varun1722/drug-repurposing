@@ -33,11 +33,10 @@ import { signerFromEnv, type Stage1Signer } from "../lib/candidate-service"
 import { createRun } from "../lib/runs"
 import { getStageJob, STAGE1_CANDIDATES_STEP, type StageJob } from "../lib/stage-jobs"
 import {
-  POLL_DEADLINE_MS,
-  POLLS_MAX,
   STAGE1_JOB_EVENT,
   createInngestClient,
   createStage1JobFunction,
+  defaultWorkflowDeps,
 } from "../lib/stage1-job-workflow"
 import { startStage1Double, type Stage1Double } from "../tests/_stage1-double"
 import fixture from "../tests/fixtures/candidate-ra.recorded.json"
@@ -66,11 +65,7 @@ async function worker(): Promise<void> {
   const { db } = await openDb(String(process.env.RECOVER_DB_DIR))
   const client = { baseUrl: String(process.env.STAGE1_DOUBLE_URL), signer: signerFromEnv() }
   const inngest = createInngestClient()
-  const fn = createStage1JobFunction(inngest, () => ({
-    db,
-    client,
-    limits: { pollsMax: POLLS_MAX, pollDeadlineMs: POLL_DEADLINE_MS },
-  }))
+  const fn = createStage1JobFunction(inngest, () => defaultWorkflowDeps(db, client))
   createServer(serve({ client: inngest, functions: [fn], serveOrigin: `http://127.0.0.1:${WORKER_PORT}` })).listen(WORKER_PORT, "127.0.0.1")
 }
 
@@ -245,7 +240,7 @@ async function harness(variant: Variant): Promise<boolean> {
     Object.assign(process.env, { INNGEST_DEV: "1", INNGEST_BASE_URL: DEV_URL })
     const { ids } = await createInngestClient().send({
       name: STAGE1_JOB_EVENT,
-      data: { runId, round: 1, kind: "candidates", request: fixture.request },
+      data: { runId, ownerId: "user_recover_008a", round: 1, kind: "candidates", request: fixture.request },
     })
     log(`event sent (${ids[0]})`)
     runStatus = await waitForRun(ids[0])

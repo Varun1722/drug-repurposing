@@ -43,7 +43,10 @@ const routeFiles = readdirSync(apiDir, { recursive: true, encoding: "utf8" })
 // Routes called by another service, not by a signed-in user: they check the sender's signature
 // instead of a session. Only the routes listed here may skip requireUser().
 const SIGNED_ROUTES = ["webhooks/clerk/route.ts"]
-const userRoutes = routeFiles.filter((f) => !SIGNED_ROUTES.includes(f))
+// 008b: Inngest calls /api/inngest with its own signature (checked by `serve`), and the route fails closed on any
+// deployment through inngestGuard (tests/inngest-guard.test.ts runs it). Not a signed-in user either.
+const INNGEST_ROUTES = ["inngest/route.ts"]
+const userRoutes = routeFiles.filter((f) => !SIGNED_ROUTES.includes(f) && !INNGEST_ROUTES.includes(f))
 
 /**
  * Where each HTTP handler's body starts. A handler is either `export async function POST(` or
@@ -65,8 +68,21 @@ function routeHandlers(source: string): RegExpMatchArray[] {
 describe("API routes", () => {
   it("finds the routes (guards the list below against an empty glob)", () => {
     assert.ok(userRoutes.length >= 9, `found ${routeFiles.join(", ")}`)
-    for (const file of SIGNED_ROUTES) assert.ok(routeFiles.includes(file), `${file} is listed but does not exist`)
+    for (const file of [...SIGNED_ROUTES, ...INNGEST_ROUTES]) assert.ok(routeFiles.includes(file), `${file} is listed but does not exist`)
   })
+
+  it("the stage 1 route is a user route (so every handler below is checked for requireUser first)", () => {
+    assert.ok(userRoutes.includes("runs/[id]/stage1/route.ts"), `found ${userRoutes.join(", ")}`)
+  })
+
+  for (const file of INNGEST_ROUTES) {
+    it(`${file}: calls inngestGuard before serving anything`, () => {
+      const source = readFileSync(new URL(file, apiDir), "utf8")
+      const guard = source.indexOf("inngestGuard(")
+      assert.notEqual(guard, -1, "does not call inngestGuard()")
+      assert.ok(!source.slice(0, guard).includes("requireUser"), "no user check is expected here")
+    })
+  }
 
   for (const file of SIGNED_ROUTES) {
     it(`${file}: every handler verifies the signature before doing anything, and rejects an unsigned request`, async () => {

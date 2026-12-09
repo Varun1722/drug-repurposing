@@ -20,6 +20,14 @@ export const STAGE1_TREATMENT_OVERLAP_STEP = "stage1_treatment_overlap"
 export const SUBMIT_ATTEMPTS_MAX = 8
 /** The worker's key pattern allows a round of at most six digits. */
 export const ROUND_MAX = 999_999
+/** Rows `reserved` or `submitted` at once, all keys: the worker has one thread, so a job queued behind the others waits at most this many × SERVICE_JOB_S_MAX. */
+export const STAGE1_JOBS_IN_FLIGHT_MAX = 4
+/** The worker's longest job (007d's KNOWLEDGE_QUERY_S_MAX); STAGE1_JOBS_IN_FLIGHT_MAX × this must fit the poll deadline. */
+export const SERVICE_JOB_S_MAX = 30
+/** A non-terminal row older than this is abandoned: longer than any run (about 4 minutes plus Inngest's retry backoff). */
+export const SWEEP_AFTER_MS = 30 * 60 * 1000
+/** Rows one sweep statement touches. */
+export const SWEEP_BATCH_MAX = 100
 
 export interface StageJobKey {
   runId: string
@@ -58,7 +66,7 @@ export interface PollLimits {
   pollDeadlineMs: number
 }
 
-interface StoredRow {
+export interface StoredStageJobRow {
   id: string
   run_id: string
   step: string
@@ -114,7 +122,7 @@ const toDate = (value: Date | string) => (value instanceof Date ? value : new Da
 const toDateOrNull = (value: Date | string | null) => (value === null ? null : toDate(value))
 
 /** The storage rules (the table's CHECKs) re-checked on a row we read: a read-side pair check. */
-function openRow(row: StoredRow): StageJob {
+export function openStageJobRow(row: StoredStageJobRow): StageJob {
   const at = `stage job ${row.id}`
   const state = row.state as StageJobState
   const reason = row.reason as StageJobReason | null
@@ -158,9 +166,9 @@ function openRow(row: StoredRow): StageJob {
 
 async function one(db: Db, query: SQL): Promise<StageJob | null> {
   // Db is generic over the driver, so execute() is typed unknown; neon-http and PGlite both return { rows }.
-  const { rows } = (await db.execute(query)) as unknown as { rows: StoredRow[] }
+  const { rows } = (await db.execute(query)) as unknown as { rows: StoredStageJobRow[] }
   assert(rows.length <= 1, "one key matched more than one stage job")
-  return rows.length === 0 ? null : openRow(rows[0])
+  return rows.length === 0 ? null : openStageJobRow(rows[0])
 }
 
 async function mustExist(db: Db, query: SQL): Promise<StageJob> {
@@ -171,20 +179,80 @@ async function mustExist(db: Db, query: SQL): Promise<StageJob> {
 
 /**
  * Insert the row for this key with this epoch and request digest; an existing row is returned unchanged
- * (the first epoch and digest win; the caller compares the digest).
+ * (the first epoch and digest win; the caller compares the digest). When the key has no row and
+ * `inFlightMax` rows (all keys) are `reserved` or `submitted`, nothing is inserted and the result is null.
+ * The count and the insert are one statement, which is exact only while one reserve runs at a time (the
+ * workflow's global concurrency limit of 1); raising that limit needs a lock on the count first.
  */
-export async function reserveStageJob(db: Db, key: StageJobKey, epoch: string, requestSha256: string): Promise<StageJob> {
+export async function reserveStageJob(
+  db: Db,
+  key: StageJobKey,
+  epoch: string,
+  requestSha256: string,
+  inFlightMax: number
+): Promise<StageJob | null> {
   checkKey(key)
   assert(SHA256_HEX.test(requestSha256), "stage job: request digest is not sha256 hex")
+  assert(Number.isSafeInteger(inFlightMax) && inFlightMax > 0, "stage job: inFlightMax is not a positive integer")
   // A no-op DO UPDATE, not DO NOTHING: it locks and returns the existing row even when a concurrent
   // reserve committed it after this statement's snapshot, which a follow-up SELECT would not see.
-  return mustExist(
+  return one(
     db,
     sql`INSERT INTO stage_jobs (run_id, step, round, service_epoch, request_sha256)
-      VALUES (${key.runId}, ${key.step}, ${key.round}, ${epoch}, ${requestSha256})
+      SELECT ${key.runId}::uuid, ${key.step}::text, ${key.round}::integer, ${epoch}::text, ${requestSha256}::text
+      WHERE EXISTS (SELECT 1 FROM stage_jobs WHERE ${where(key)})
+        OR (SELECT count(*) FROM stage_jobs WHERE ${NON_TERMINAL}) < ${inFlightMax}
       ON CONFLICT (run_id, step, round) DO UPDATE SET service_epoch = stage_jobs.service_epoch
       RETURNING *`
   )
+}
+
+/** Rows `reserved` or `submitted`, all keys. */
+export async function countStage1JobsInFlight(db: Db): Promise<number> {
+  const { rows } = (await db.execute(sql`SELECT count(*)::integer AS n FROM stage_jobs WHERE ${NON_TERMINAL}`)) as unknown as {
+    rows: { n: number }[]
+  }
+  assert(rows.length === 1 && Number.isSafeInteger(rows[0].n), "in-flight count is not one integer")
+  return rows[0].n
+}
+
+/**
+ * The sweeper, two statements. (1) Up to batchMax non-terminal rows whose coalesce(submitted_at, created_at) is
+ * at least olderThanMs old by the database clock, oldest first then by id, fail `abandoned`. (2) Up to batchMax
+ * `done` rows finished at least that long ago with no stage result get one: not_saved, `abandoned`. A terminal
+ * row never changes; a run the sweeper abandoned that wakes up later changes nothing (every write is conditional).
+ * Rows another statement holds locked are skipped: they are live, and the next tick sees them again.
+ */
+export async function sweepStageJobs(
+  db: Db,
+  olderThanMs: number,
+  batchMax: number
+): Promise<{ failedRows: number; unsavedResults: number }> {
+  assert(Number.isSafeInteger(olderThanMs) && olderThanMs >= 0, "sweep: olderThanMs is not a non-negative integer")
+  assert(Number.isSafeInteger(batchMax) && batchMax > 0, "sweep: batchMax is not a positive integer")
+  const age = sql`${olderThanMs} * interval '1 millisecond'`
+  const failed = (await db.execute(
+    sql`WITH stale AS (
+        SELECT id FROM stage_jobs
+        WHERE ${NON_TERMINAL} AND coalesce(submitted_at, created_at) <= now() - ${age}
+        ORDER BY coalesce(submitted_at, created_at), id LIMIT ${batchMax}
+        FOR UPDATE SKIP LOCKED)
+      UPDATE stage_jobs SET state = 'failed', reason = 'abandoned', finished_at = now()
+      WHERE id IN (SELECT id FROM stale) AND ${NON_TERMINAL}
+      RETURNING id`
+  )) as unknown as { rows: unknown[] }
+  // The artifact and sources of a swept stage are unknown: the worker was never asked, so unverified with no sources.
+  const unsaved = (await db.execute(
+    sql`INSERT INTO stage_results (run_id, step, round, stage_job_id, artifact_state, sources, save_state, save_reason)
+      SELECT j.run_id, j.step, j.round, j.id, 'unverified', '[]'::jsonb, 'not_saved', 'abandoned'
+      FROM stage_jobs j
+      WHERE j.state = 'done' AND j.finished_at <= now() - ${age}
+        AND NOT EXISTS (SELECT 1 FROM stage_results s WHERE s.run_id = j.run_id AND s.step = j.step AND s.round = j.round)
+      ORDER BY j.finished_at, j.id LIMIT ${batchMax}
+      ON CONFLICT (run_id, step, round) DO NOTHING
+      RETURNING id`
+  )) as unknown as { rows: unknown[] }
+  return { failedRows: failed.rows.length, unsavedResults: unsaved.rows.length }
 }
 
 // shortcut: remote work of a job that ends failed (lost acceptance, epoch_changed, retries exhausted,

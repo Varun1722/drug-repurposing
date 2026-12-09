@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The 008a job-protocol model (tigerstyle §14): the model must pass and every broken variant must
+# The 008a-008b job-protocol model (tigerstyle §14): the model must pass and every broken variant must
 # fail on the property it breaks. Counterexamples are written to out/<variant>.out.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -20,4 +20,7 @@ run BrokenB_CurrentEpoch "Invariant OneJob is violated."
 run BrokenC_UnguardedCommit "Invariant OneJob is violated."
 run BrokenD_NoPollDeadline "Temporal property Ends was violated."
 run BrokenE_IgnoreDigest "Invariant OneJob is violated."
+run BrokenF_UncheckedSave "Invariant OneRecord is violated."
+run BrokenG_NoSweep "Temporal property Ends was violated."
+run BrokenH_AppendSave "Invariant OneRecord is violated."
 exit $fail

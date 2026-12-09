@@ -1,15 +1,17 @@
 // A stage 1 job as an Inngest workflow (slices 008a, 008s): reserve a stage_jobs row with the request's
 // digest, submit the job by idempotency key with the service epoch saved at reserve, poll it, read and
-// verify its artifact, and commit the result's hash plus one charge. Each step makes at most one HTTP
-// call (a poll that finds the job done makes a second, the artifact read) and one SQL statement, and
-// returns only ids and states; a step replayed from its start changes nothing (lib/stage-jobs.ts writes
-// are conditional). The worker is reached through lib/candidate-service.ts, the one stage 1 client.
+// verify its artifact, and commit the result's hash plus one charge; then (008b) save the artifact's
+// records and the stage's result row. Each step makes at most one HTTP call (a poll that finds the job
+// done, and the save step, make two: the status and the artifact) and one SQL statement (save: the
+// write and the read-back), and returns only ids and states; a step replayed from its start changes
+// nothing (lib/stage-jobs.ts and lib/stage-results.ts writes are conditional). The worker is reached
+// through lib/candidate-service.ts, the one stage 1 client.
 // Model: formal/job-protocol/JobProtocol.tla (.claude/skills/verify-job-protocol/SKILL.md maps its
 // actions to these steps).
 
 import { Inngest, NonRetriableError } from "inngest"
 import { z } from "zod/v4"
-import { AssertionError } from "./assert"
+import { assert, AssertionError } from "./assert"
 import {
   CandidatesRequestSchema,
   RESULT_VERSIONS,
@@ -25,16 +27,30 @@ import {
   type Stage1Client,
   type Stage1JobView,
 } from "./candidate-service"
-import { canonicalJson, sha256 } from "./candidate-records"
+import {
+  canonicalJson,
+  CANDIDATES_PER_RUN_MAX,
+  getRunCandidates,
+  getRunManifest,
+  sha256,
+  type Pin,
+} from "./candidate-records"
 import type { Db } from "./db"
+import { reportError } from "./observability"
+import { getRunOverlapRecord } from "./overlap-records"
 import { ExternalCallError, type FailureKind } from "./retry"
 import {
   ROUND_MAX,
+  SWEEP_AFTER_MS,
+  SWEEP_BATCH_MAX,
   STAGE_JOB_REASONS,
+  STAGE1_JOBS_IN_FLIGHT_MAX,
   failStageJob,
+  getStageJob,
   recordPoll,
   recordSubmitted,
   reserveStageJob,
+  sweepStageJobs,
   type PollLimits,
   type PollReply,
   type StageJob,
@@ -42,32 +58,81 @@ import {
   type StageJobReason,
   type StageJobState,
 } from "./stage-jobs"
+import {
+  STAGE1_SOURCE_PINS,
+  STAGE_RESULT_SAVE_REASONS,
+  compareStoredToArtifact,
+  recordNotSaved,
+  saveStageOutput,
+  sourcePinMismatch,
+  type SaveReason,
+  type SaveState,
+  type Stage1SourcePins,
+  type StageResult,
+} from "./stage-results"
 
 export const STAGE1_JOB_EVENT = "stage1/candidate-job.requested"
 export const POLL_INTERVAL_MS = 2_000
 export const POLLS_MAX = 60
 export const POLL_DEADLINE_MS = 120_000
 export const STEP_RETRIES = 3
+/** A row is abandoned at SWEEP_AFTER_MS, so a tick every 15 minutes closes it within 45. */
+export const SWEEP_CRON = "*/15 * * * *"
 
+// Deep's cap (CANDIDATES_PER_RUN_MAX): refused here and by the route; the worker allows 1,000.
+const topK = z.number().int().min(0).max(CANDIDATES_PER_RUN_MAX)
+export const CandidatesJobRequestSchema = z.strictObject({ ...CandidatesRequestSchema.shape, top_k: topK })
+export const TreatmentOverlapJobRequestSchema = z.strictObject({ ...TreatmentOverlapRequestSchema.shape, top_k: topK })
+
+const eventShape = {
+  runId: z.string(),
+  /** Checked by the save's SQL against the run's owner; the route has already checked it once. */
+  ownerId: z.string().min(1),
+  round: z.number().int().positive().max(ROUND_MAX),
+}
 const EventDataSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
-    runId: z.string(),
-    round: z.number().int().positive().max(ROUND_MAX),
-    kind: z.literal("candidates"),
-    request: CandidatesRequestSchema,
-  }),
-  z.strictObject({
-    runId: z.string(),
-    round: z.number().int().positive().max(ROUND_MAX),
-    kind: z.literal("treatment_overlap"),
-    request: TreatmentOverlapRequestSchema,
-  }),
+  z.strictObject({ ...eventShape, kind: z.literal("candidates"), request: CandidatesJobRequestSchema }),
+  z.strictObject({ ...eventShape, kind: z.literal("treatment_overlap"), request: TreatmentOverlapJobRequestSchema }),
 ])
 export type Stage1JobEventData = z.infer<typeof EventDataSchema>
 export interface WorkflowDeps {
   db: Db
   client: Stage1Client
   limits: PollLimits
+  /** Rows `reserved` or `submitted` at which reserve refuses a new key. */
+  inFlightMax: number
+  /** What the records say they were made by; `policy` and `budget` likewise. */
+  code: { web: Pin; stage1: Pin }
+  policy: Pin
+  budget: Pin
+  pins: Stage1SourcePins
+  now: () => Date
+}
+
+/**
+ * The deployed defaults: the worker reports no code or policy version (roadmap §9.5), the web code is the
+ * commit Vercel built when it says so, and the run budget waits for 008c.
+ */
+export function defaultWorkflowDeps(
+  db: Db,
+  client: Stage1Client,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): WorkflowDeps {
+  const commit = env.VERCEL_GIT_COMMIT_SHA
+  return {
+    db,
+    client,
+    limits: { pollsMax: POLLS_MAX, pollDeadlineMs: POLL_DEADLINE_MS },
+    inFlightMax: STAGE1_JOBS_IN_FLIGHT_MAX,
+    code: {
+      web: commit ? { state: "pinned", value: commit } : { state: "not_reported", reason: "VERCEL_GIT_COMMIT_SHA is not set" },
+      stage1: { state: "not_reported", reason: "the stage 1 service does not report its code version" },
+    },
+    policy: { state: "not_reported", reason: "the eligibility and known-use rules live in stage 1, which does not report a policy version" },
+    budget: { state: "not_applicable", reason: "stage 1 is a local lookup of pinned data; the run budget waits for 008c" },
+    pins: STAGE1_SOURCE_PINS,
+    now: () => new Date(),
+  }
 }
 export type StepOutcome = { state: StageJobState; jobId: string | null; reason: StageJobReason | null }
 
@@ -135,7 +200,9 @@ function checkIdentity(view: Stage1JobView, data: Stage1JobEventData, expected: 
 export function reserveStep(deps: WorkflowDeps, data: Stage1JobEventData): Promise<StepOutcome & { epoch: string }> {
   return guarded(async () => {
     const epoch = await getEpoch(deps.client, data.runId)
-    const job = await reserveStageJob(deps.db, keyOf(data), epoch, digestOf(data))
+    const job = await reserveStageJob(deps.db, keyOf(data), epoch, digestOf(data), deps.inFlightMax)
+    // Retried like any busy worker; then the run ends with no row, the model's GiveUp before the insert.
+    if (job === null) throw new Error(`service_unavailable: ${SOURCE}: ${deps.inFlightMax} stage jobs are already in flight`)
     // Two requests for one key are a caller bug; onFailure fails the row (model: ReserveMemo's conflict).
     if (job.requestSha256 !== digestOf(data)) {
       throw nonRetriable("key_conflict", `${SOURCE}: the stage job was reserved for another request`)
@@ -227,6 +294,95 @@ export function pollStep(deps: WorkflowDeps, data: Stage1JobEventData, jobId: st
   })
 }
 
+export interface SaveOutcome {
+  saveState: SaveState
+  saveReason: SaveReason | null
+  stageResultId: string
+}
+
+const saveOutcome = (result: StageResult): SaveOutcome => ({
+  saveState: result.saveState,
+  saveReason: result.saveReason,
+  stageResultId: result.id,
+})
+
+/** Read back what a save wrote and compare it with the artifact held in memory and with what the stage committed (the reading half of the pair check). */
+async function readBack(deps: WorkflowDeps, data: Stage1JobEventData, stage: StageResult, artifact: unknown, jobId: string): Promise<void> {
+  const committed = { jobId, request: data.request, code: deps.code }
+  if (data.kind === "candidates") {
+    assert(stage.manifestId !== null, "read-back: a saved candidates stage names no manifest")
+    // The manifest is read by id, not through a row, so a stage with no rows is compared too.
+    const manifest = await getRunManifest(deps.db, data.ownerId, data.runId, stage.manifestId)
+    assert(manifest !== null, "read-back: the run is not readable by its owner")
+    const saved = await getRunCandidates(deps.db, data.ownerId, data.runId)
+    assert(saved !== null, "read-back: the run is not readable by its owner")
+    // A run may also hold single-pick saves from other manifests; this stage's are the ones under its manifest.
+    compareStoredToArtifact("candidates", { manifest, rows: saved.filter((c) => c.manifestId === stage.manifestId) }, artifact, committed)
+    return
+  }
+  const records = await getRunOverlapRecord(deps.db, data.ownerId, data.runId)
+  assert(records !== null, "read-back: the run is not readable by its owner")
+  const record = records.find((r) => r.id === stage.overlapRecordId)
+  assert(record !== undefined, "read-back: the stage's overlap record is not in the run")
+  compareStoredToArtifact("treatment_overlap", record, artifact, committed)
+}
+
+/**
+ * After a `done` commit: read the job view and the artifact again by the saved job id, require the
+ * artifact's canonical hash and byte count to equal the committed row's (else `not_saved:
+ * artifact_mismatch`; the charge stays), then save through saveStageOutput (one statement) and read the
+ * records back. A repeated call returns the first result. Returns ids and states only.
+ */
+export function saveStep(deps: WorkflowDeps, data: Stage1JobEventData, jobId: string): Promise<SaveOutcome> {
+  return guarded(async () => {
+    const key = keyOf(data)
+    const job = await getStageJob(deps.db, key)
+    assert(
+      job !== null && job.state === "done" && job.remoteJobId === jobId && job.resultSha256 !== null && job.resultBytes !== null,
+      "save: the stage job is not the committed done job"
+    )
+    const refuse = async (reason: SaveReason) => saveOutcome(await recordNotSaved(deps.db, key, job.id, reason))
+    const view = await readStage1Job(deps.client, data.runId, jobId)
+    if (view.state === "unknown") return refuse("artifact_gone")
+    checkIdentity(view, data, { jobId, epoch: job.serviceEpoch })
+    if (view.state !== "done" || view.artifact === null) {
+      throw nonRetriable("bad_response", `${SOURCE}: the committed job is ${view.state} on the worker`)
+    }
+    if (view.artifact.result_version !== RESULT_VERSIONS[data.kind]) return refuse("artifact_mismatch")
+    let artifact: unknown
+    try {
+      artifact = await readStage1Artifact(deps.client, data.runId, view.artifact)
+    } catch (error) {
+      if (error instanceof ExternalCallError && error.status === 404) return refuse("artifact_gone")
+      // The client's own integrity check (count, sha256, header): the artifact is not the one the view promised.
+      if (error instanceof ExternalCallError && failureReason(error) === "artifact_mismatch") return refuse("artifact_mismatch")
+      throw error
+    }
+    const json = canonicalJson(artifact)
+    if (sha256(json) !== job.resultSha256 || Buffer.byteLength(json, "utf8") !== job.resultBytes) return refuse("artifact_mismatch")
+    const stage = await saveStageOutput(deps.db, data.ownerId, key, {
+      kind: data.kind,
+      request: data.request,
+      jobId,
+      recordedAt: deps.now().toISOString(),
+      result: artifact,
+      code: deps.code,
+      policy: deps.policy,
+      budget: deps.budget,
+      pins: deps.pins,
+    })
+    // The event's owner does not own the run: nothing was written, so record why on the stage.
+    if (stage === null) return refuse("run_not_owned")
+    if (stage.saveState === "saved") await readBack(deps, data, stage, artifact, jobId)
+    else if (stage.saveReason === "source_pin_mismatch") {
+      reportError("stage1-save", new Error(`source_pin_mismatch: ${sourcePinMismatch(data.kind, artifact, deps.pins) ?? "pins now match"}`), {
+        extra: { runId: data.runId, step: key.step },
+      })
+    }
+    return saveOutcome(stage)
+  })
+}
+
 const UNAVAILABLE: ReadonlySet<string> = new Set<FailureKind>(["timeout", "connection", "server", "rate_limited", "quota"])
 
 /**
@@ -250,14 +406,33 @@ export function failureReason(error: unknown): StageJobReason {
   return "internal_error"
 }
 
-/** onFailure body: a non-terminal row → failed with the error's reason word; null when there is no row. */
+/** A done row's failure is a save failure: only some failure words can end a stage without a result. */
+export function saveReasonOf(reason: StageJobReason): SaveReason {
+  if ((STAGE_RESULT_SAVE_REASONS as readonly string[]).includes(reason)) return reason as SaveReason
+  // A reply or request the protocol refuses is a broken reply either way; every other word needs a job
+  // that is not done (poll, submit, reserve), so it cannot end a stage that has a committed result.
+  return reason === "invalid_request" || reason === "unsupported_version" ? "bad_response" : "internal_error"
+}
+
+/**
+ * onFailure body: a non-terminal row → failed with the error's reason word; a `done` row → its stage's
+ * not_saved result with that word (a result already there wins); no row at all (reserve never got there)
+ * → a not_saved result with no job. Null when there was no row.
+ */
 export async function failStep(
   deps: WorkflowDeps,
   data: Stage1JobEventData,
   error: unknown
 ): Promise<StepOutcome | null> {
-  const job = await failStageJob(deps.db, keyOf(data), failureReason(error))
-  return job === null ? null : outcome(job)
+  const key = keyOf(data)
+  const reason = failureReason(error)
+  const job = await failStageJob(deps.db, key, reason)
+  if (job === null) {
+    await recordNotSaved(deps.db, key, null, saveReasonOf(reason))
+    return null
+  }
+  if (job.state === "done") await recordNotSaved(deps.db, key, job.id, saveReasonOf(reason))
+  return outcome(job)
 }
 
 // ---------- Inngest ----------
@@ -282,19 +457,32 @@ export interface WorkflowSteps {
   sleep(id: string, ms: number): Promise<unknown>
 }
 
-/** The function body: reserve, submit unless a job id is saved, then poll until terminal. */
+export type RunOutcome = StepOutcome & { saveState?: SaveState; saveReason?: SaveReason | null }
+
+/**
+ * The function body: reserve, submit unless a job id is saved, poll until terminal, and after a `done`
+ * commit (from reserve, submit or a poll) save the artifact's records.
+ */
 export async function runStage1Job(
   step: WorkflowSteps,
   deps: WorkflowDeps,
   data: Stage1JobEventData
-): Promise<StepOutcome> {
+): Promise<RunOutcome> {
+  const finish = async (done: StepOutcome): Promise<RunOutcome> => {
+    if (done.state !== "done") return done
+    // A bug, not a transient fault: not retried (tigerstyle §4.3).
+    if (done.jobId === null) throw nonRetriable("internal_error", "done stage job without a job id")
+    const jobId = done.jobId
+    const saved = await step.run("save", () => saveStep(deps, data, jobId))
+    return { ...done, saveState: saved.saveState, saveReason: saved.saveReason }
+  }
   const reserved = await step.run("reserve", () => reserveStep(deps, data))
-  if (isTerminal(reserved)) return reserved
+  if (isTerminal(reserved)) return finish(reserved)
   const epoch = reserved.epoch
   let jobId = reserved.jobId
   if (jobId === null) {
     const submitted = await step.run("submit", () => submitStep(deps, data, epoch))
-    if (isTerminal(submitted)) return submitted
+    if (isTerminal(submitted)) return finish(submitted)
     // A bug, not a transient fault: not retried (tigerstyle §4.3).
     if (submitted.jobId === null) throw nonRetriable("internal_error", "submitted stage job without a job id")
     jobId = submitted.jobId
@@ -302,7 +490,7 @@ export async function runStage1Job(
   const id = jobId
   for (let i = 0; i < POLLS_MAX; i++) {
     const polled = await step.run(`poll-${i}`, () => pollStep(deps, data, id, epoch))
-    if (isTerminal(polled)) return polled
+    if (isTerminal(polled)) return finish(polled)
     if (i < POLLS_MAX - 1) await step.sleep(`wait-${i}`, POLL_INTERVAL_MS)
   }
   // Only reachable when deps.limits.pollsMax exceeds POLLS_MAX: onFailure marks the row poll_deadline.
@@ -316,6 +504,8 @@ export function createStage1JobFunction(inngest: Inngest, deps: () => WorkflowDe
       triggers: [{ event: STAGE1_JOB_EVENT }],
       retries: STEP_RETRIES,
       // One step at a time per key, and one overall (steps, not jobs in flight: a sleeping run frees its slot).
+      // The global limit of 1 is what makes reserve's in-flight count exact (one reserve at a time): raising it
+      // needs a lock on the count first (lib/stage-jobs.ts reserveStageJob).
       concurrency: [{ key: 'event.data.runId + ":" + event.data.kind + ":" + string(event.data.round)', limit: 1 }, { limit: 1 }],
       onFailure: async ({ event, error }) => {
         const data = EventDataSchema.safeParse(event.data.event.data)
@@ -331,5 +521,25 @@ export function createStage1JobFunction(inngest: Inngest, deps: () => WorkflowDe
       }
       return runStage1Job(steps, deps(), data)
     }
+  )
+}
+
+export interface SweepDeps {
+  db: Db
+}
+
+/** One sweep: fail the rows nobody finished and close the done rows nobody saved; reports only when it did something. */
+export async function runSweep(deps: SweepDeps): Promise<{ failedRows: number; unsavedResults: number }> {
+  const swept = await sweepStageJobs(deps.db, SWEEP_AFTER_MS, SWEEP_BATCH_MAX)
+  if (swept.failedRows > 0 || swept.unsavedResults > 0) {
+    reportError("stage1-sweep", new Error("stage 1 sweep closed stages nobody finished"), { level: "warning", extra: swept })
+  }
+  return swept
+}
+
+export function createStage1SweepFunction(inngest: Inngest, deps: SweepDeps | (() => SweepDeps)) {
+  return inngest.createFunction(
+    { id: "stage1-sweep", triggers: [{ cron: SWEEP_CRON }], retries: STEP_RETRIES },
+    async ({ step }) => step.run("sweep", () => runSweep(typeof deps === "function" ? deps() : deps))
   )
 }

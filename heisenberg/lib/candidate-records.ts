@@ -17,7 +17,15 @@ import { isRunId } from "./runs"
 
 /** Canonical manifest + row, in UTF-8 bytes. The fixture uses about 15 KB; a bigger record is refused, never truncated. */
 export const CANDIDATE_RECORD_BYTES_MAX = 256 * 1024
+/**
+ * Deep's cap on candidates: rows one run may hold in candidate_hypotheses (all three lists together).
+ * The database trigger `candidate_hypotheses_run_cap` enforces it; a bulk save over it is refused before SQL.
+ */
+export const CANDIDATES_PER_RUN_MAX = 100
+/** Manifest and every row of one bulk save together, canonical UTF-8 bytes (100 rows are about 115 KB). */
+export const CANDIDATE_RECORDS_BYTES_MAX = 256 * 1024
 const MANIFEST_VERSION = 1
+const RUN_CAP_CONSTRAINT = "candidate_hypotheses_run_cap"
 
 export type CandidateList = (typeof CANDIDATE_LISTS)[number]
 export type Pin = { state: "pinned"; value: string } | { state: "not_reported" | "not_applicable"; reason: string }
@@ -231,17 +239,22 @@ const ManifestV1Schema = z.strictObject({
   parent_run_id: runIdOrNull,
 }) satisfies z.ZodType<RunManifestV1>
 
-const InputSchema = z.strictObject({
+const inputShape = {
   request: RequestSchema,
   jobId: text.min(1),
   recordedAt: recordedAtSchema,
   result: ResultSchema,
-  pick: z.strictObject({ list: z.enum(CANDIDATE_LISTS), drugEcId: EcDrugId }),
   code: CodeSchema,
   policy: PinSchema,
   budget: PinSchema,
   parentRunId: runIdOrNull,
+}
+const InputSchema = z.strictObject({
+  ...inputShape,
+  pick: z.strictObject({ list: z.enum(CANDIDATE_LISTS), drugEcId: EcDrugId }),
 })
+const BulkInputSchema = z.strictObject(inputShape)
+type ParsedBulkInput = z.output<typeof BulkInputSchema>
 type ParsedInput = z.output<typeof InputSchema>
 
 export interface SaveCandidateInput {
@@ -298,8 +311,8 @@ function formatPath(path: readonly PropertyKey[]): string {
     .join("")
 }
 
-function parseInput(input: unknown): ParsedInput {
-  const parsed = InputSchema.safeParse(input)
+function parseWith<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
+  const parsed = schema.safeParse(input)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
     throw new CandidateRecordError("invalid", `input${formatPath(issue.path)}: ${issue.code}`)
@@ -309,9 +322,9 @@ function parseInput(input: unknown): ParsedInput {
 
 const refuse = (path: string, rule: string) => new CandidateRecordError("invalid", `input.${path}: ${rule}`)
 
-/** The rules a schema cannot state: the result answers this request, its mapping is consistent, the pick is in it once. */
-function checkInvariants(input: ParsedInput): CombinedRow {
-  const { request, result, pick } = input
+/** The rules a schema cannot state: the result answers this request and its mapping is consistent. */
+function checkInvariants(input: ParsedBulkInput): void {
+  const { request, result } = input
   if (result.status !== "ok") throw refuse("result.status", "not ok")
   if (result.disease === null) throw refuse("result.disease", "null with status ok")
   if (request.query !== result.query) throw refuse("request.query", "differs from result.query")
@@ -335,6 +348,11 @@ function checkInvariants(input: ParsedInput): CombinedRow {
       throw refuse("result.txgnn.node.member_mondo_ids", "does not include disease.mondo_id")
     }
   }
+}
+
+/** The picked row: in its list, once. */
+function pickRow(input: ParsedInput): CombinedRow {
+  const { result, pick } = input
   const matches = result[pick.list].filter((row) => row.drug_ec_id === pick.drugEcId)
   if (matches.length === 0) {
     throw new CandidateRecordError("no_such_row", `input.pick: drug not in result.${pick.list}`)
@@ -343,7 +361,7 @@ function checkInvariants(input: ParsedInput): CombinedRow {
   return matches[0]
 }
 
-function buildManifest(input: ParsedInput): RunManifestV1 {
+function buildManifest(input: ParsedBulkInput): RunManifestV1 {
   const { candidates: _c, known_controls: _k, excluded: _e, ...envelope } = input.result
   const resultJson = canonicalJson(input.result)
   return {
@@ -361,11 +379,62 @@ function buildManifest(input: ParsedInput): RunManifestV1 {
   }
 }
 
+export type SaveCandidatesInput = Omit<SaveCandidateInput, "pick">
+
+export interface PreparedCandidateRecords {
+  manifest: RunManifestV1
+  /** canonicalJson(manifest) */
+  manifestJson: string
+  /** Every row of result.candidates, in the result's order. */
+  rows: { list: "candidates"; row: CombinedRow; rowJson: string }[]
+}
+
+/** The cap trigger's violation as `over_cap`; drivers wrap the Postgres error, so its cause chain is searched. */
+export function runCapViolation(error: unknown): CandidateRecordError | null {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && typeof current === "object" && current !== null; depth++) {
+    const constraint = "constraint" in current ? current.constraint : undefined
+    const message = "message" in current ? current.message : undefined
+    if (constraint === RUN_CAP_CONSTRAINT || (typeof message === "string" && message.includes(RUN_CAP_CONSTRAINT))) {
+      return new CandidateRecordError("over_cap", `run holds more than ${CANDIDATES_PER_RUN_MAX} candidates`)
+    }
+    current = "cause" in current ? current.cause : undefined
+  }
+  return null
+}
+
+/**
+ * Pure. The validation, invariants and manifest of saveRecordedCandidate, for every row of result.candidates.
+ * Throws CandidateRecordError: "invalid", or "over_cap" for more than CANDIDATES_PER_RUN_MAX rows or a
+ * manifest + rows over CANDIDATE_RECORDS_BYTES_MAX. Nothing is truncated.
+ */
+export function prepareCandidateRecords(input: unknown): PreparedCandidateRecords {
+  const parsed = parseWith(BulkInputSchema, input)
+  checkInvariants(parsed)
+  const list = parsed.result.candidates
+  if (list.length > CANDIDATES_PER_RUN_MAX) {
+    throw new CandidateRecordError("over_cap", `result.candidates: ${list.length} rows > ${CANDIDATES_PER_RUN_MAX}`)
+  }
+  // (manifest, list, drug) is a key: a repeated drug would make one statement touch a row twice.
+  if (new Set(list.map((row) => row.drug_ec_id)).size !== list.length) {
+    throw refuse("result.candidates", "a drug occurs more than once")
+  }
+  const manifest = buildManifest(parsed)
+  const manifestJson = canonicalJson(manifest)
+  const rows = list.map((row) => ({ list: "candidates" as const, row, rowJson: canonicalJson(row) }))
+  const bytes = rows.reduce((sum, r) => sum + Buffer.byteLength(r.rowJson, "utf8"), Buffer.byteLength(manifestJson, "utf8"))
+  if (bytes > CANDIDATE_RECORDS_BYTES_MAX) {
+    throw new CandidateRecordError("over_cap", `manifest + rows: ${bytes} bytes > ${CANDIDATE_RECORDS_BYTES_MAX}`)
+  }
+  return { manifest, manifestJson, rows }
+}
+
 /**
  * Save one picked row of a recorded stage 1 result with its manifest. Throws CandidateRecordError
- * (nothing written) for input that fails validation, a pick not in its list, or a record over
- * CANDIDATE_RECORD_BYTES_MAX. Null (nothing written) when the run does not exist, is not the
- * caller's, or runId is not a uuid. Repeating a save returns the same ids and adds nothing.
+ * (nothing written) for input that fails validation, a pick not in its list, a record over
+ * CANDIDATE_RECORD_BYTES_MAX, or a run that would hold more than CANDIDATES_PER_RUN_MAX candidates.
+ * Null (nothing written) when the run does not exist, is not the caller's, or runId is not a uuid.
+ * Repeating a save returns the same ids and adds nothing.
  */
 export async function saveRecordedCandidate(
   db: Db,
@@ -373,8 +442,9 @@ export async function saveRecordedCandidate(
   runId: string,
   input: SaveCandidateInput
 ): Promise<{ manifestId: string; candidateId: string } | null> {
-  const parsed = parseInput(input)
-  const row = checkInvariants(parsed)
+  const parsed = parseWith(InputSchema, input)
+  checkInvariants(parsed)
+  const row = pickRow(parsed)
   const manifestJson = canonicalJson(buildManifest(parsed))
   const rowJson = canonicalJson(row)
   const bytes = Buffer.byteLength(manifestJson, "utf8") + Buffer.byteLength(rowJson, "utf8")
@@ -383,11 +453,13 @@ export async function saveRecordedCandidate(
   }
   if (!isRunId(runId)) return null
 
-  // shortcut: no cap on candidates per run, 008b adds Deep's 100 (roadmap §9.5)
+  // Per-run cap: the AFTER INSERT trigger `candidate_hypotheses_run_cap` raises, and this maps it to over_cap.
   // One statement, so it is atomic on neon-http (no transactions) and PGlite alike. The owner check
   // is the manifest insert's SELECT: no run of the caller's, no manifest row, so no candidate row.
   // The no-op DO UPDATEs make a repeated save return the existing ids.
-  const result = await db.execute(sql`
+  let result
+  try {
+    result = await db.execute(sql`
     WITH m AS (
       INSERT INTO run_manifests (run_id, manifest, manifest_sha256)
       SELECT id, ${manifestJson}::jsonb, ${sha256(manifestJson)}
@@ -400,6 +472,9 @@ export async function saveRecordedCandidate(
     FROM m
     ON CONFLICT (manifest_id, list, drug_ec_id) DO UPDATE SET row_sha256 = candidate_hypotheses.row_sha256
     RETURNING id AS candidate_id, manifest_id`)
+  } catch (error) {
+    throw runCapViolation(error) ?? error
+  }
   // Db is generic over the driver, so execute() is typed unknown; neon-http and PGlite both return { rows }.
   const written = result as unknown as { rows: { candidate_id: string; manifest_id: string }[] }
   const rows = written.rows
@@ -492,6 +567,7 @@ export async function getRunCandidates(db: Db, ownerId: string, runId: string): 
     )
   if (rows.length === 0) return null
   if (rows[0].candidateId === null) return []
+  assert(rows.length <= CANDIDATES_PER_RUN_MAX, `run ${id} holds more than ${CANDIDATES_PER_RUN_MAX} candidates`)
   return rows.map((stored) => {
     const { candidateId, candidateRunId, manifestRef, list, drugEcId, row, rowSha256 } = stored
     assert(
@@ -501,4 +577,26 @@ export async function getRunCandidates(db: Db, ownerId: string, runId: string): 
     assert(rowSha256 !== null && CANDIDATE_LISTS.includes(list), "a joined candidate row has bad columns")
     return openRecord({ ...stored, candidateId, candidateRunId, manifestRef, list, drugEcId, row, rowSha256 }, id)
   })
+}
+
+/**
+ * One manifest of the caller's run by id, parsed and re-hashed, for a stage whose rows may be none. Null when
+ * the run is not the caller's (or runId is not a uuid); an AssertionError when the run has no such manifest
+ * (the stage names it by a foreign key, so that is corruption).
+ */
+export async function getRunManifest(db: Db, ownerId: string, runId: string, manifestId: string): Promise<RunManifestV1 | null> {
+  if (!isRunId(runId)) return null
+  const id = runId.toLowerCase()
+  const rows = await db
+    .select({ found: runManifests.id, manifest: runManifests.manifest, manifestSha256: runManifests.manifestSha256 })
+    .from(runs)
+    .leftJoin(runManifests, and(eq(runManifests.runId, runs.id), eq(runManifests.id, manifestId)))
+    .where(and(eq(runs.id, id), eq(runs.ownerId, ownerId)))
+  if (rows.length === 0) return null
+  const [stored] = rows
+  assert(stored.found !== null, `manifest ${manifestId} is not in run ${id}`)
+  const parsed = ManifestV1Schema.safeParse(stored.manifest)
+  assert(parsed.success, `manifest ${manifestId}: stored manifest does not parse`)
+  assert(sha256(canonicalJson(stored.manifest)) === stored.manifestSha256, "stored manifest hash differs")
+  return parsed.data
 }
