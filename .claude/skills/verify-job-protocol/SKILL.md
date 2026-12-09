@@ -32,7 +32,7 @@ Scope: one key, two workflow runs that may interleave, at most 3 step interrupti
 
 Broken variants (each must fail): **A** `IgnoreKey`, the service does not reconcile by key (crash after accept, replay, second job); **B** `SendCurrentEpoch`, submit sends the service's epoch instead of the saved one (crash, restart, replay, second job); **C** `UnguardedCommit`, the commit does not check the row is still `submitted` (replayed export charges twice); **D** `NoPollDeadline`, a hung job is polled forever.
 
-**Last checked against:** the 008a contract (`docs/rolling-wave/heisenberg/slices/008-durable-workflow.md`, section 008a) at the commit that added this skill. The code it covers did not exist yet; move this line to the commit you checked once you have confirmed the model still describes the code.
+**Last checked against:** commit `35a8fee` (`lib/stage-jobs.ts`, `lib/stage1-job-workflow.ts`, `tests/_stage1-double.ts`). Each action maps to the code (second review, 008a): `GiveUp` before `reserve` leaves no row, as `failStageJob` (an UPDATE only) does. Not modelled: cancelled runs and `submit_attempts`. Move this line to the commit you check next.
 
 ## Run
 
