@@ -100,7 +100,7 @@ Python: `python -O` strips `assert`. Code that may run with `-O` (services) rais
 
 Run it after every locked pass. It exits non-zero on any violation, and a violation voids the result. The current runner is frozen, so it does not call the audit itself; a future runner calls it before `write_result`.
 
-**A check that cannot match anything passes silently.** MATRIX `labels.source_ec_id` is empty in this snapshot, so a join on it finds nothing and "0 violations" means nothing. Every check reports how many rows it could have matched (positive space), not only its violations.
+**A check that cannot match anything passes silently.** MATRIX `labels.source_ec_id` is empty in this snapshot, so a join on it finds nothing and "0 violations" means nothing. Every check reports how many rows it could have matched (positive space), not only its violations. The same holds in tests: a sweep over records, rows or files asserts it saw at least one, and is shown failing once with a planted violation (013p's Gate A rules passed over an emptied id list; 008s's log-redaction sweep read pytest's teardown records, which are empty).
 
 **Frozen code.** Files whose hashes a recorded result depends on (`CODE_FILES` in `benchmark_run.py`, plus `cohort.py` through the cohort hash) are not refactored, reformatted or "cleaned up". New checks go in new files.
 
@@ -254,5 +254,6 @@ Example tests check the cases someone thought of. Two tools check more:
 - **Show it failing.** Break the guarded code on purpose (remove the check, reorder two steps) and see the check catch it. A check never seen failing proves nothing.
 - **A counterexample is a finding.** Never weaken the property or the model until it passes.
 - **A model lists its assumptions** ("Inngest runs a step at least once") and the files and functions it covers, with the commit it was last checked against. A change to a covered file reruns it. An assumption about a third party is confirmed by a real test (008a's recovery test).
+- **Every code path that ends a row names its model action**, or the coverage table lists it as not modelled; the reviewer rereads the table at each covered change (008a's `GiveUp` failed a row the code never creates; 008s's skill sent the attempt cap through `onFailure`, which the code does not).
 - **Cheap to rerun:** one command, seconds, a pinned tool version.
 - **Tooling, added with its first use:** pstack's `create-formal-verification-skill`, `maintain-formal-verification-skill` and `statechart` (cursor/plugins, MIT), copied into `.claude/skills/` at a pinned commit; Hypothesis or fast-check as a dev dependency with its first test.
