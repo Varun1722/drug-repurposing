@@ -182,67 +182,75 @@ load_world(spec) -> World                                                       
 
 ### 013q
 
-**Model review panel: Gate B protocol v2.** Requires 013p. **Contract (approved 2026-12-09).**
+**Model review panel: Gate B protocol v2.** Requires 013p. **Contract (approved 2026-12-09; amended and finalised the same day).** Rules: `services/stage1/gate_b/protocol_spec.v2.json`, written by hand before the code. `21bf12a` holds the text as first approved; where they differ, this text and the spec win.
 
-**Why.** In v1 every role is `not_secured`, so nobody fills D1, P3 or the D2 reference, and every Gate B metric can only end `insufficient_evidence`. v2 gives those roles to a pinned panel of two models. The error gates can then end `reject` or pass. `promote` stays impossible in v2.
+**Why.** In v1 every role is `not_secured`, so nobody fills D1, P3 or the D2 reference, and every Gate B metric can only end `insufficient_evidence`. v1 also has eight rule gaps the 013p science review found (Review Notes 11 to 18). v2 gives the roles to a model panel and fixes the gaps. The error gates can then end `reject` or pass. `promote` stays impossible in v2.
 
 **Decisions (user, 2026-12-09).**
-1. **Judges:** Claude Opus 5.5 (Anthropic) and GLM-5.3 (Z.ai). Neither family is the dossier's default generator (OpenAI `gpt-5.6-terra`, `heisenberg/lib/llm-provider.ts`). `LLM_PROVIDER=glm` makes GLM-5.3 the generator, so a Gate B run whose generator shares a family with a judge is refused (`judge_family`).
-2. **No gold set:** nobody hand-labels our own claims. The judges are measured only on public, expert-labelled MedFact-Bench. Every D1 and P3 result carries the label "model panel; error not corrected for our claims", and `promote_permitted` stays false.
-3. **D2 by model proxy:** Claude Opus 5.5 is the reviewer for both arms. The result is recorded as `model_proxy` and leads to `retain` or `insufficient_evidence`, never `promote`. The reference contradictions are annotated by the two judges from the pinned records, blind to both arms.
+1. **Judges:** Claude Opus 5.5 (Anthropic, `claude-opus-5-5`) and GLM-5.3 (Z.ai, `glm-5.3`), both at effort `high`. Neither family is the dossier's default generator (OpenAI `gpt-5.6-terra`, `heisenberg/lib/llm-provider.ts`). `LLM_PROVIDER=glm` makes GLM-5.3 the generator, so a Gate B run whose generator shares a family with a judge is refused (`judge_family`).
+2. **No gold set:** nobody hand-labels our own claims. The judges are measured only on public, expert-labelled MedFact-Bench. D1 and P3 are decided on the error rate corrected with the panel's MedFact-Bench confusion matrix and carry the label "Model panel; corrected with public-benchmark error rates, not checked on our claims". `promote_permitted` stays false.
+3. **D2 by model proxy:** Claude Opus 5.5 is the reviewer for both arms, one call per case and arm with no shared context. The result is `model_proxy` and leads to `retain` or `insufficient_evidence`, never `promote`. The reference contradictions are the union of both judges' annotations from the pinned records, blind to both arms. Opus's double role is accepted and recorded as a contamination row.
+4. **Disagreement rule, no adjudicator:** a claim is unsupported if either judge gives anything other than `entailed`.
+5. **Qualification** (an entrance exam, before any Gate B claim is judged): 1,000 MedFact-Bench rows (revision `249028ca…`, MIT), 200 per component in seeded order, from rows whose source is at most 2,000 characters (2,177 of 14,274 are longer and excluded, counted; scifact keeps 259 of 340). `SUPPORT` maps to `entailed`; `NEI` and `CONTRADICT` to not entailed.
+   - The record holds a 2×2 confusion matrix of the panel verdict against the expert label, and one per judge, with kappa.
+   - The panel qualifies when catch (recall on not-entailed rows) has a Wilson 95% lower bound ≥ 0.80 **and** false alarm (flagged entailed rows) has a Wilson 95% upper bound ≤ 0.20. An unqualified panel makes D1 and P3 `insufficient_evidence`.
+   - D1 and P3 use the corrected rate (observed − false alarm) ÷ (catch − false alarm), clipped to [0, 1] (Rogan–Gladen). Its 95% interval comes from one seeded bootstrap that resamples the qualification rows and the Gate B cases (held-out diseases for D1, transfer-audit cases for P3) together. Resampling by case also covers claims of one disease being wrong together.
+   - Stored and hashed, with model ids, effort, prompt hashes and every response verbatim, before the first held-out item is judged.
+6. **Blinding:** a judge sees the claim and all its cited passages (1 to 8, read together; entailed only if they support it jointly). Never the arm, the generator, scores or another judge's label. Items are shuffled with the seed. Every response is stored verbatim.
+7. **Outcome order:** an error gate whose 95% lower bound is above 0.10 is `reject` at any sample size. Next, a gate under its minimum (or judged with an unqualified panel) is `insufficient_evidence`. Then a gate whose upper bound is above 0.10 is `reject`. Otherwise it passes.
+8. **Cases:** every v1 case keeps its v1 partition. Ten held-out dossier diseases are appended: the next 10 accepted diseases in v1's seeded order (v1's first 10 `not_drawn`; acceptance already refuses a family shared with any earlier accepted, development or Gate A evaluation disease). Held-out dossier diseases: 40. `cases_changed` means a v1 case missing or moved.
+9. **The v1 review gaps (Review Notes 11 to 18):**
+   - P1 decides on uncited held-out cases (131 cases, 57 families) with explicitly absent findings removed from both arms' view. The other readings are reported.
+   - D2: a case with no reference contradiction (0/0) is left out, counted and reported.
+   - P2: one confident substitution makes the family an error. The answer key lists every diagnosis of each family, and that list is what is withheld.
+   - Annotation universe: `phenotype.hpoa` rows with aspect P, an OMIM id, no `NOT` qualifier, and a frequency other than 0/n. Checked 2026-12-09: no v1 profile case's diagnosis leaves it (8,463 OMIM diseases remain).
+   - Contamination rows added: numbered sibling diseases across partitions, dossier neighbours within three steps, an annotation file newer than the cases, recomputable masked ids, plus four judge rows (public benchmark, label noise, not checked on our claims, the D2 double role).
+   - Scope: a held-out disease's PrimeKG group has a known drug; the disease may have none of its own (2 of the 30 v1 held-out diseases).
+10. **Spend:** no per-run dollar ceiling. Spend is bounded by the call count, one retry per call and the output-token cap, and recorded per judge and arm.
+11. **Prompt pilot:** first on 100 MedFact-Bench rows (the 20 per component after the qualification rows, so the two never share a row). Again on the 5 calibration dossiers once 010 to 012 produce them; a prompt change there reruns qualification. A prompt change after any held-out item was judged is v3.
+12. **Models from `.env`:** `GATE_B_JUDGE_1`, `GATE_B_JUDGE_2`, `GATE_B_D2_REVIEWER`. A run refuses a model with no stored, passing qualification record for its api id, effort and prompt hashes, or one in the generator's family. A new model costs its own 1,000 qualification calls (the panel is recomputed with the other judge's stored responses), not v3. One run uses one panel. The first held-out run to complete decides; a later run on the same manifest is reported beside it and never replaces it, so swapping a judge cannot be used to retry a result.
 
-**Choices made in this contract (change before the v2 freeze, not after).**
-4. **Disagreement rule, no adjudicator:** a claim counts as unsupported if either judge gives anything other than `entailed`. This leans toward `reject`, and one lenient judge cannot pass a claim alone. A reference contradiction is likewise the union of both judges'. A missed one lowers both arms' recall, because D2 is paired.
-5. **Qualification:** 1,000 items from MedFact-Bench (revision `249028caf7ad5a3e63331269a606f4b2696693ed`, MIT). That is 200 per component, seeded draw, key = row index. `SUPPORT` maps to `entailed`; `NEI` and `CONTRADICT` map to not entailed.
-   - The panel qualifies when the union's recall on not-entailed items has a Wilson 95% lower bound ≥ 0.80.
-   - Each judge's sensitivity, specificity and Cohen's kappa are recorded.
-   - An unqualified panel makes D1 and P3 `insufficient_evidence`.
-   - Qualification reads no Gate B case and is stored, hashed, before 013a produces any output.
-6. **Blinding:** a judge sees only the claim text and the cited passage. The arm, the generator, scores and the other judge's label are never shown. Claim order is shuffled with a seed. There is one prompt file per role, hashed into the manifest. Every response is stored verbatim.
-7. **Coverage:** D1 audits every evidence-linked claim the held-out dossiers show, with no sampling. P3 audits every borrowed-drug slot of the transfer-audit cases. `claims_min` 200 is unchanged.
-8. **Outcome order (user, 2026-12-09):** an error gate whose Wilson lower bound is above `acceptable_error_upper` is `reject` at any sample size. Next, a gate under its minimum is `insufficient_evidence`. Then a gate whose upper bound is above the limit is `reject`. Otherwise the gate passes.
-
-**Spec v2: what changes from v1** (`protocol_spec.v2.json`, written by hand before the code). The v1 files stay and still load.
-- `annotators.roles`: `judge_1`, `judge_2` and `d2_reviewer`, each with `state: "model"` and `model: { provider, api_id, family }`. The API id is pinned at the freeze. No human role and no `adjudicator`. `promote_permitted` stays "every role `secured`", so it is false.
-- `annotators.independence`: v1's "a model judge never fills a role" is dropped. New rules: judges share no family with the run's generator; they see the claim and passage only; they never see each other's labels.
-- New `judges` block: qualification (dataset, revision, sample, seed, mapping, `recall_lower_min: 0.80`), prompt hashes, the result label text.
-- `reviewer_time` is replaced by `judge_budget`: calls = items × judges, recomputed from the manifest's own cases.
-- `inputs` gains MedFact-Bench, first available 2026-03-12, which is before the cutoff.
-- Cases, partitions, cutoff, seed, thresholds and arms are v1's. The v2 freeze must reproduce v1's cases exactly. Tuning on development began at the v1 freeze, so redrawing held-out would leak.
+**Details fixed while writing the spec (agent's choices; change before the v2 freeze, not after).**
+- D1 audits at most 20 evidence-linked claims per held-out disease, seeded. Without a cap the budget cannot be computed at the freeze.
+- Each call: 16,000 output tokens, 300 s timeout. Effort `high` thinking counts against output tokens, and 120 s was set before effort was. Both are estimates; no call has been timed.
+- At most one retry, on a transport error only. Logical calls ≤ `judge_budget`, asserted before the first call; attempts ≤ 2 × logical calls. A call that still fails is `cannot_tell` with reason `transport_failed`, counted.
+- Prompt hashes live in the qualification record, not the manifest, so the calibration pilot can change a prompt without v3 until the first held-out item is judged.
+- `judge_budget` at the freeze: 5,990 logical calls. Qualification 2,000; MedFact pilot 200; D1 1,600 (40 × 20 × 2); P3 1,000 (50 cases × 2 arms × 5 slots × 2); D2 reference 800 (40 × 10 × 2); D2 review 80; calibration pilot 310.
 
 - Lane: science/security. Opus implements, an independent Opus writes the tests, and two reviewers (correctness; science and leakage) check it.
-- Limits and budgets:
-  - Qualification: 1,000 items × 2 judges = 2,000 calls.
-  - Each call has a cap on output tokens and a 120 s timeout, with one retry on a transport error only. A refusal or an unparsable label is stored as `cannot_tell`, which counts as unsupported, never as a retry.
-  - Calls per run ≤ items × judges, asserted before the first call.
-  - Spend is recorded per judge; the ceiling comes from 008.
-  - Passages longer than the cap are refused with a reason, never truncated.
+- Limits and budgets: `judge_budget` above, recomputed from the manifest's own cases; per call 16,000 output tokens, 300 s, one transport retry; passages ≤ 2,000 characters, ≤ 8 per claim, refused with a reason over either cap, never truncated.
 - Invariants:
-  - Pair checks, at freeze and on load: v2 cases equal v1 cases; no judge family equals the generator family; the prompt hashes match the files; qualification is stored and hashed before any held-out claim is judged.
-  - A response's returned model id that differs from the pinned `api_id` stops the run (`judge_drift`).
+  - Pair checks, at freeze and on load: every v1 case is in v2 in the same partition with the same family ids, and the only new cases are the 10 appended; no judge or reviewer family equals the generator family; prompt hashes match the qualification record; qualification is stored and hashed before any held-out item is judged.
+  - A returned model id that differs from the configured api id stops the run (`judge_drift`).
+  - At the point estimates, catch − false alarm ≥ 0.60 whenever the panel qualifies, so the correction's denominator is never near zero.
 - Failure cases (each is a test):
-  1. A generator in a judge's family: `judge_family`.
+  1. A generator in a judge's or the reviewer's family: `judge_family`.
   2. A judge reply naming another model: `judge_drift`.
-  3. A v2 manifest whose held-out cases differ from v1's: `cases_changed`.
+  3. A v1 case missing or moved: `cases_changed`. The 10 appended diseases load; an 11th, or one out of seeded order, is refused.
   4. A prompt carrying the arm, generator or other judge's label: refused (`blinding`).
-  5. Judges split `entailed` / `not_entailed`: counted unsupported.
-  6. An unparsable or refused reply: `cannot_tell`, unsupported.
-  7. Union recall lower bound 0.79: panel unqualified, D1 and P3 `insufficient_evidence`; at 0.80 the panel qualifies.
-  8. Qualification stored after a held-out claim was judged: refused.
-  9. 30 errors in 150 claims: `reject`. 0 errors in 150: `insufficient_evidence`. 11 in 200: pass. 12 in 200: `reject`.
+  5. Judges split `entailed` / `not_entailed`: unsupported.
+  6. An unparsable or refused reply, or a call that fails twice in transport: `cannot_tell`, unsupported, counted by reason.
+  7. Catch lower bound 0.79: unqualified; 0.80 with false-alarm upper 0.20: qualified; false-alarm upper 0.21: unqualified. Unqualified makes D1 and P3 `insufficient_evidence`.
+  8. Qualification stored after a held-out item was judged: refused. A model or prompt hash with no passing record: refused.
+  9. Outcome order, on P2 (Wilson): 30 errors in 150 is `reject`; 0 in 150 is `insufficient_evidence`; 11 in 200 passes; 12 in 200 is `reject`. Corrected: observed 140 of 1,000 with catch 0.90 and false alarm 0.10 gives 0.05, where the raw rate would be `reject` (Wilson 0.120 to 0.163).
   10. Any v2 manifest: `promote_permitted` false. D2 by `model_proxy` never yields `promote`.
-  11. The v1 files still load unchanged.
-- Placement: Python in `services/stage1`, in new files `gate_b_judge.py` (prompting, provider calls, parsing, union, qualification) and its tests. `gate_b_protocol` and `gate_b_freeze` get versioned paths and the v2 checks. Frozen Gate A code is not edited.
-- Explicit options: the models, API ids, seed, sample sizes, token caps, timeout and `recall_lower_min` all come from the spec, with no defaults in code.
-- Dropped data: refused passages and unparsable replies are kept with their reason and counted. `contamination` records that MedFact-Bench is public and may be in the judges' training data, which may inflate qualification.
-- Formal check: none. The rules are set equality and counts, reached by example tests.
+  11. A held-out case with no reference contradiction: out of D2, counted.
+  12. A passage over 2,000 characters or a claim with 9 passages: refused with a reason, not truncated. A claim with 8 passages: one call with all 8.
+  13. More planned calls than `judge_budget`: refused before the first call.
+  14. A second completed held-out run: reported, does not replace the first.
+  15. The v1 files still load unchanged.
+- Placement: Python in `services/stage1`, in new files `gate_b_judge.py` (prompting, provider calls, parsing, union, qualification, correction) and its tests. `gate_b_protocol` and `gate_b_freeze` get versioned paths and the v2 checks. Frozen Gate A code is not edited.
+- Explicit options: the models (from `.env`), effort, seed, sample sizes, caps, timeout, `catch_lower_min`, `false_alarm_upper_max`, resamples and the D1 claim cap all come from the spec or `.env`, with no defaults in code.
+- Dropped data: refused passages, over-length MedFact rows, `cannot_tell` replies and 0/0 D2 cases are kept with their reason and counted. `contamination_rows` in the spec lists what the freeze must report.
+- Formal check: none. The rules are set equality, counts and one estimator, reached by example tests.
 
-**Gate and demo.** `uv run ruff check` and `uv run pytest` in `services/stage1`. Demo: the qualification report (per-judge sensitivity, specificity and kappa; union recall with its interval), a GLM-generated run refused, and the v2 manifest with `promote_permitted: false`.
+**Gate and demo.** `uv run ruff check` and `uv run pytest` in `services/stage1`. Demo: the qualification report (panel and per-judge confusion matrices, kappa, catch and false alarm with their intervals), a GLM-generated run refused, a model with no qualification record refused, and the v2 manifest with 40 held-out dossier diseases and `promote_permitted: false`. The qualification run is 2,000 paid calls.
 
 **Risks.**
-- Public-benchmark accuracy is about 72–74% on biomedical attribution (MedFact-Bench, frontier models) and up to about 79.5% on general grounding (LLM-AggreFact). At benchmark-level accuracy, the union rule over-counts errors, so a good dossier may be rejected.
-- Without a gold set, that bias is reported, not corrected. A gold set of about 100 claims labelled blind is protocol v3 and the route to `promote`.
-- Hosted models are retired (Gemini 4 Argon is redirected on 2026-12-15), so a v2 result may not be rerunnable once Opus 5.5 or GLM-5.3 is withdrawn. The stored verbatim responses are the record.
+- The correction uses MedFact-Bench error rates, not error rates on our claims (several passages, hedged generator wording). Only a gold set of about 100 of our claims labelled blind (protocol v3) checks that, and it is also the route to `promote`.
+- MedFact-Bench is public and has label mistakes, so the correction may be off in either direction; both are contamination rows.
+- Nobody knows yet whether Opus 5.5 and GLM-5.3 together meet false alarm ≤ 0.20. Frontier models score about 72–74% on MedFact-Bench, and the union rule raises false alarms. If they miss it, D1 and P3 stay `insufficient_evidence` until the prompts or the panel change.
+- A retired model is a `.env` change plus one qualification run. The stored verbatim responses remain the record of any finished run.
 
 ### 013a
 
