@@ -207,6 +207,7 @@
     },
     "inputs": {
       "passage_chars_max": 2000,
+      "claim_chars_max": 1000,
       "passages_per_claim_max": 8,
       "rule": "A judge sees the claim text and all its cited passages in one call. The claim is entailed only if the passages together support it. A passage over passage_chars_max is refused with a reason and counted, never truncated."
     },
@@ -222,7 +223,7 @@
     "qualification": {
       "dataset": "medfact_bench",
       "components": ["bioasq-fact", "healthver", "medaesqa", "pubmedqa-fact", "scifact"],
-      "eligible": "Rows whose source is at most passage_chars_max characters. 2,177 of 14,274 rows are longer; they are excluded before the draw and the count is reported (scifact keeps 259 of 340, the fewest).",
+      "eligible": "Rows within 007b's caps: claim at most claim_chars_max characters and source at most passage_chars_max. 2,177 of 14,274 rows have a longer source and none a longer claim (checked 2026-12-09); they are excluded before the draw and the count is reported (scifact keeps 259 of 340, the fewest).",
       "key": "row index in the pinned parquet",
       "order": "Within each component, eligible rows in seeded order.",
       "items_per_component": 200,
