@@ -19,4 +19,5 @@ run BrokenA_IgnoreKey "Invariant OneJob is violated."
 run BrokenB_CurrentEpoch "Invariant OneJob is violated."
 run BrokenC_UnguardedCommit "Invariant OneJob is violated."
 run BrokenD_NoPollDeadline "Temporal property Ends was violated."
+run BrokenE_IgnoreDigest "Invariant OneJob is violated."
 exit $fail

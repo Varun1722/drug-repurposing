@@ -337,11 +337,17 @@ export const STAGE_JOB_REASONS = [
   "bad_response",
   "invalid_request",
   "internal_error",
+  "unauthorized",
+  "key_conflict",
+  "unsupported_version",
+  "limit_exceeded",
+  "artifact_mismatch",
 ] as const
 
 /**
  * One remote stage 1 job per idempotency key (run, step, round), written and read by lib/stage-jobs.ts
- * (slice 008a). Holds the result's hash and byte count, never the result. Every storage rule is a CHECK.
+ * (slice 008a). Holds the request's digest (008s) and the result's hash and byte count, never the result.
+ * Every storage rule is a CHECK.
  */
 export const stageJobs = pgTable(
   "stage_jobs",
@@ -353,6 +359,7 @@ export const stageJobs = pgTable(
     step: text("step").notNull(),
     round: integer("round").notNull(),
     serviceEpoch: text("service_epoch").notNull(),
+    requestSha256: text("request_sha256").notNull(),
     remoteJobId: text("remote_job_id"),
     state: text("state", { enum: STAGE_JOB_STATES }).notNull().default("reserved"),
     reason: text("reason", { enum: STAGE_JOB_REASONS }),
@@ -386,6 +393,7 @@ export const stageJobs = pgTable(
     ),
     check("stage_jobs_remote_error_ck", sql`${t.remoteError} IS NULL OR ${t.reason} = 'job_failed'`),
     check("stage_jobs_finished_ck", sql`(${t.finishedAt} IS NOT NULL) = (${t.state} IN ('done', 'failed'))`),
+    check("stage_jobs_request_ck", sql`${t.requestSha256} ~ '^[0-9a-f]{64}$'`),
     check(
       "stage_jobs_result_ck",
       sql`(${t.resultSha256} IS NULL OR ${t.resultSha256} ~ '^[0-9a-f]{64}$') AND (${t.resultBytes} IS NULL OR ${t.resultBytes} >= 0) AND ${t.submitAttempts} >= 0 AND ${t.polls} >= 0`

@@ -1,191 +1,451 @@
-// Client for the stage 1 candidate service (services/stage1/src/stage1/serve.py): submit a disease,
-// poll the job, get back the table `combine_candidates` makes. Thin on purpose. The Python function
-// stays the scientific reference, so the table comes back exactly as sent (see candidate-types.ts).
+// The one client for the stage 1 worker (services/stage1/src/stage1/serve.py), contract v1 (slice 008s):
+// GET /v1/epoch, POST /v1/jobs, GET /v1/jobs/{id}, GET /v1/artifacts/{id}. Every call carries a
+// run-scoped HMAC token minted here per call and `Stage1-Contract-Version: 1`. The wire types come from
+// the worker's OpenAPI document (lib/stage1-api.d.ts, `pnpm stage1:types`); each zod schema below is
+// checked against its generated type, so `tsc` fails when either side drifts.
 //
-// Two words are kept apart, as on the server. `state` is the job's (queued, running, done, failed,
-// unknown). `result.status` is the science's (ok, choose, unresolved, not_covered). A disease nobody
-// scores is a `done` job; `failed` means the scorer itself raised and there is no table.
+// Two words are kept apart, as on the worker. `state` is the job's (queued, running, done, failed;
+// `unknown` for an id the worker does not know, has evicted, or holds for another run). The result's
+// `status` is the science's (ok, choose, unresolved, not_covered).
 //
-// No retries in here, as in dock-jobs.ts: submit creates a job, so repeating it after a lost
-// response could run it twice, and the caller polls on a timer anyway. A request the service
-// cannot be reached for throws ExternalCallError; an id it does not know is a normal answer
-// (`unknown`), because the service keeps jobs in memory and forgets them on restart.
+// One attempt per call: the workflow (lib/stage1-job-workflow.ts) does the retrying, as whole Inngest
+// steps. Every error message starts with `<reason>: ` (a stage_jobs reason word). `service_unavailable`
+// (a connection failure, a timeout, HTTP 502/503/504) is a plain Error, so it is retried; every other
+// failure is an ExternalCallError with `retryable: false`. Messages never carry the token, the secret
+// or the worker's address (`<stage1>` stands for it).
 //
-// 007d adds a second job kind on the same service, known-treatment overlap: a separate retrieval
-// source with its own result type. Each poller refuses a job of the other kind, and the overlap
-// result is parsed strictly and its arithmetic re-checked here (the Python side checks it too).
+// 007d's second job kind, known-treatment overlap, has a strict parser with its arithmetic re-checked
+// (parseTreatmentOverlapResult); the candidates table is hashed, not parsed (008b parses it).
 
+import { createHash, createHmac } from "node:crypto"
 import { z } from "zod/v4"
+import { assert } from "@/lib/assert"
+import { canonicalJson } from "@/lib/candidate-records"
 import type {
-  CombinedResult,
   DiseaseMatch,
   OverlapControl,
   OverlapDonor,
   OverlapRow,
   TreatmentOverlapResult,
 } from "@/lib/candidate-types"
-import { ExternalCallError, fetchWithRetry, responseJson } from "@/lib/retry"
+import { ExternalCallError, type FailureKind } from "@/lib/retry"
+import { isRunId } from "@/lib/runs"
+import type { components } from "@/lib/stage1-api"
+
+type Schemas = components["schemas"]
 
 const SOURCE = "stage1"
-const SINGLE_ATTEMPT = { maxAttempts: 1 } as const
+export const STAGE1_CONTRACT_VERSION = 1
+export const TOKEN_AUDIENCE = "heisenberg-stage1-jobs"
+/** The worker refuses a token living longer (TOKEN_LIFETIME_S_MAX); one is minted per call. */
+export const TOKEN_LIFETIME_S = 60
+/** A job view is under 1 KB; a reply this big is not one. */
+export const STATUS_BYTES_MAX = 16_384
+/** Candidates at top_k 1,000 are about 4 MB; the worker fails a larger result `artifact_too_large`. */
+export const ARTIFACT_BYTES_MAX = 8 * 1024 * 1024
+export const EPOCH_TIMEOUT_MS = 5_000
+export const SUBMIT_TIMEOUT_MS = 15_000
+export const STATUS_TIMEOUT_MS = 20_000
+/** Reading up to 8 MiB from loopback; the same budget as a status read. */
+export const ARTIFACT_TIMEOUT_MS = 20_000
+/** The artifact's format per kind; a different one is `artifact_mismatch`. */
+export const RESULT_VERSIONS = { candidates: 1, treatment_overlap: 1 } as const
 
-export interface CandidateRequest {
-  /** A disease name, synonym or MONDO id. */
-  query: string
-  variant?: "transformed" | "raw"
-  /** Candidates to return, 0 to 1000 (server default 100). Counts always cover the whole table. */
-  topK?: number
-  /** Skip TxGNN and return MATRIX only. */
-  matrixOnly?: boolean
+export type Stage1JobKind = "candidates" | "treatment_overlap"
+export const STAGE1_STEPS = {
+  candidates: "stage1_candidates",
+  treatment_overlap: "stage1_treatment_overlap",
+} as const
+
+// ---------- wire schemas (each checked against the generated OpenAPI type below) ----------
+
+const HEX32 = /^[0-9a-f]{32}$/
+const SHA256_HEX = /^[0-9a-f]{64}$/
+const Timestamp = z.string()
+
+export const CandidatesRequestSchema = z.strictObject({
+  query: z.string(),
+  variant: z.enum(["transformed", "raw"]),
+  top_k: z.number().int(),
+  matrix_only: z.boolean(),
+})
+export const TreatmentOverlapRequestSchema = z.strictObject({ query: z.string(), top_k: z.number().int() })
+export type CandidatesRequest = z.infer<typeof CandidatesRequestSchema>
+export type TreatmentOverlapRequest = z.infer<typeof TreatmentOverlapRequestSchema>
+export type Stage1Request<K extends Stage1JobKind> = K extends "candidates" ? CandidatesRequest : TreatmentOverlapRequest
+
+const EpochReplySchema = z.strictObject({ contract_version: z.literal(1), epoch: z.string().min(1) })
+const ArtifactRefSchema = z.strictObject({
+  artifact_id: z.string().regex(HEX32),
+  result_version: z.number().int(),
+  sha256: z.string().regex(SHA256_HEX),
+  bytes: z.number().int().nonnegative(),
+})
+const JobErrorSchema = z.strictObject({
+  code: z.enum(["runner_error", "artifact_too_large"]),
+  exception: z.string().regex(/^[A-Za-z0-9_]{1,64}$/),
+})
+const jobViewShape = {
+  contract_version: z.literal(1),
+  job_id: z.string().regex(HEX32),
+  kind: z.enum(["candidates", "treatment_overlap"]),
+  run_id: z.string(),
+  idempotency_key: z.string(),
+  epoch: z.string(),
+  request_sha256: z.string().regex(SHA256_HEX),
+  state: z.enum(["queued", "running", "done", "failed"]),
+  submitted_at: Timestamp,
+  started_at: Timestamp.nullable(),
+  finished_at: Timestamp.nullable(),
+  artifact: ArtifactRefSchema.nullable(),
+  error: JobErrorSchema.nullable(),
+}
+const JobViewSchema = z.strictObject(jobViewShape)
+const SubmittedJobSchema = z.strictObject({ ...jobViewShape, created: z.boolean() })
+const UnknownJobSchema = z.strictObject({ job_id: z.string(), state: z.literal("unknown") })
+const RejectionSchema = z.strictObject({
+  contract_version: z.literal(1),
+  error: z.enum([
+    "credential_missing",
+    "credential_invalid",
+    "credential_expired",
+    "request_too_large",
+    "key_run_mismatch",
+    "epoch_changed",
+    "key_conflict",
+    "run_jobs_max",
+    "queue_full",
+    "unknown_artifact",
+    "artifact_corrupt",
+  ]),
+})
+const UnsupportedVersionSchema = z.strictObject({
+  contract_version: z.literal(1),
+  error: z.literal("unsupported_version"),
+  supported: z.array(z.number().int()),
+})
+const InvalidRequestSchema = z.strictObject({
+  contract_version: z.literal(1),
+  error: z.literal("invalid_request"),
+  fields: z.array(z.string()),
+})
+
+export type Stage1JobView = z.infer<typeof JobViewSchema>
+export type Stage1ArtifactRef = z.infer<typeof ArtifactRefSchema>
+export type Stage1JobError = z.infer<typeof JobErrorSchema>
+
+// Exact type equality, in both directions: a field added, dropped, renamed or retyped on either side fails tsc.
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
+type Assert<T extends true> = T
+export type Stage1WireDriftCheck = [
+  Assert<Equal<CandidatesRequest, Schemas["CandidateRequest"]>>,
+  Assert<Equal<TreatmentOverlapRequest, Schemas["TreatmentOverlapRequest"]>>,
+  Assert<Equal<z.infer<typeof EpochReplySchema>, Schemas["EpochReply"]>>,
+  Assert<Equal<Stage1ArtifactRef, Schemas["ArtifactRef"]>>,
+  Assert<Equal<Stage1JobError, Schemas["JobError"]>>,
+  Assert<Equal<Stage1JobView, Schemas["JobView"]>>,
+  Assert<Equal<z.infer<typeof SubmittedJobSchema>, Schemas["SubmittedJob"]>>,
+  Assert<Equal<z.infer<typeof UnknownJobSchema>, Schemas["UnknownJob"]>>,
+  Assert<Equal<z.infer<typeof RejectionSchema>, Schemas["Rejection"]>>,
+  Assert<Equal<z.infer<typeof UnsupportedVersionSchema>, Schemas["UnsupportedVersion"]>>,
+  Assert<Equal<z.infer<typeof InvalidRequestSchema>, Schemas["InvalidRequest"]>>,
+]
+
+// ---------- the signer and the token ----------
+
+export interface Stage1Signer {
+  kid: string
+  caller: string
+  secret: Buffer
 }
 
-export interface CandidateJobError {
-  /** The Python exception's class name, e.g. "FileNotFoundError". */
-  kind: string
-  message: string
+const NAME = /^[A-Za-z0-9_.-]{1,64}$/
+const B64URL = /^[A-Za-z0-9_-]+$/
+/** HMAC-SHA256 wants a key of at least its output's size (the worker's SECRET_BYTES_MIN). */
+const SECRET_BYTES_MIN = 32
+
+/** `kid:caller:secret_b64url`, the worker's keyring entry form. The message never shows the value. */
+export function parseSigner(value: string): Stage1Signer {
+  const parts = value.split(":")
+  if (parts.length !== 3) throw new Error("stage 1 signing key: not kid:caller:secret")
+  const [kid, caller, secret] = parts
+  if (!NAME.test(kid) || !NAME.test(caller)) throw new Error("stage 1 signing key: invalid kid or caller")
+  // Base64url without padding; a length of 1 mod 4 is no encoding of any bytes.
+  if (!B64URL.test(secret) || secret.length % 4 === 1) throw new Error("stage 1 signing key: secret is not base64url")
+  const bytes = Buffer.from(secret, "base64url")
+  if (bytes.length < SECRET_BYTES_MIN) throw new Error(`stage 1 signing key: secret under ${SECRET_BYTES_MIN} bytes`)
+  return { kid, caller, secret: bytes }
 }
 
-export type FinishedCandidateJob =
-  | { state: "done"; jobId: string; result: CombinedResult }
-  | { state: "failed"; jobId: string; error: CandidateJobError }
-  | { state: "unknown"; jobId: string }
-
-export type CandidateJobStatus =
-  | { state: "queued"; jobId: string }
-  | { state: "running"; jobId: string }
-  | FinishedCandidateJob
-
-function apiBase(): string {
-  const base = process.env.STAGE1_API_URL
-  if (!base) throw new Error("STAGE1_API_URL not set")
-  return base.replace(/\/$/, "")
+export function signerFromEnv(env: Readonly<Record<string, string | undefined>> = process.env): Stage1Signer {
+  const value = env.STAGE1_JOB_SIGNING_KEY
+  if (!value) throw new Error("STAGE1_JOB_SIGNING_KEY is not set: run `pnpm stage1:dev-key`")
+  return parseSigner(value)
 }
 
-/** One call to the service; its address is replaced by `<stage1-api>` in any failure message. */
-async function call(path: string, init: RequestInit, timeoutMs: number, allowStatus: number[] = []) {
-  const base = apiBase()
+/** The run id as the token and the idempotency key carry it: one form, lower case. */
+export function stage1RunId(runId: string): string {
+  assert(isRunId(runId), "stage 1 token: run id is not a uuid")
+  return runId.toLowerCase()
+}
+
+/** `<b64url(claims)>.<b64url(HMAC-SHA256(secret, first part))>`, valid for TOKEN_LIFETIME_S from nowS. */
+export function mintStage1Token(signer: Stage1Signer, runId: string, nowS: number): string {
+  const iat = Math.floor(nowS)
+  const claims = { aud: TOKEN_AUDIENCE, iss: signer.caller, kid: signer.kid, run: stage1RunId(runId), iat, exp: iat + TOKEN_LIFETIME_S }
+  const first = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url")
+  return `${first}.${createHmac("sha256", signer.secret).update(first, "ascii").digest("base64url")}`
+}
+
+/** sha256 of the canonical JSON of `{kind, request}` (the worker's `request_digest`). */
+export function requestDigest(kind: Stage1JobKind, request: CandidatesRequest | TreatmentOverlapRequest): string {
+  return createHash("sha256").update(canonicalJson({ kind, request }), "utf8").digest("hex")
+}
+
+// ---------- HTTP ----------
+
+export interface Stage1Client {
+  baseUrl: string
+  signer: Stage1Signer
+  nowS?: () => number
+}
+
+type Reason =
+  | "bad_response"
+  | "invalid_request"
+  | "unauthorized"
+  | "key_conflict"
+  | "unsupported_version"
+  | "limit_exceeded"
+  | "artifact_mismatch"
+
+const KINDS: Record<Reason, FailureKind> = {
+  bad_response: "bad_response",
+  invalid_request: "client",
+  unauthorized: "auth",
+  key_conflict: "conflict",
+  unsupported_version: "client",
+  limit_exceeded: "client",
+  artifact_mismatch: "bad_response",
+}
+
+/** A failure retrying cannot fix. */
+function fail(reason: Reason, what: string, status?: number): ExternalCallError {
+  return new ExternalCallError(SOURCE, KINDS[reason], `${reason}: ${SOURCE} ${what}`, { status, retryable: false })
+}
+
+/** A failure that may clear: retried by the workflow. */
+const unavailable = (what: string) => new Error(`service_unavailable: ${SOURCE} ${what}`)
+
+const bad = (what: string) => fail("bad_response", what)
+
+/** A 422's field paths: dotted names or `*`, as the worker builds them; at most as many as it sends. */
+const FIELD_PATH = /^[a-z_*]{1,32}(\.[a-z_*]{1,32}){0,3}$/
+const INVALID_FIELDS_MAX = 10
+
+const nowSeconds = () => Date.now() / 1000
+
+async function send(
+  client: Stage1Client,
+  runId: string,
+  request: { method: "GET" | "POST"; path: string; body?: string; timeoutMs: number }
+): Promise<{ res: Response; what: string; signal: AbortSignal }> {
+  const what = `${request.method} <stage1>${request.path}`
+  const token = mintStage1Token(client.signer, runId, (client.nowS ?? nowSeconds)())
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${token}`,
+    "stage1-contract-version": String(STAGE1_CONTRACT_VERSION),
+  }
+  if (request.body !== undefined) headers["content-type"] = "application/json"
+  // The same signal bounds the body read: the timeout covers the whole exchange.
+  const signal = AbortSignal.timeout(request.timeoutMs)
   try {
-    return await fetchWithRetry(`${base}${path}`, init, {
-      source: SOURCE,
-      policy: SINGLE_ATTEMPT,
-      timeoutMs,
-      allowStatus,
+    const res = await fetch(`${client.baseUrl.replace(/\/$/, "")}${request.path}`, {
+      method: request.method,
+      headers,
+      body: request.body,
+      signal,
+      redirect: "error",
     })
+    return { res, what, signal }
   } catch (error) {
-    if (error instanceof ExternalCallError) {
-      error.message = error.message.split(base).join("<stage1-api>")
+    // Only the error's name: undici's message and cause can carry the address.
+    throw unavailable(`${what}: ${error instanceof Error ? error.name : "fetch failed"}`)
+  }
+}
+
+/** The body, counted while read; null past maxBytes (the rest is not read). */
+async function readCapped(res: Response, maxBytes: number, what: string): Promise<Buffer | null> {
+  const declared = Number(res.headers.get("content-length") ?? Number.NaN)
+  const reader = res.body?.getReader()
+  if (reader === undefined) return Buffer.alloc(0)
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    if (declared > maxBytes) {
+      await reader.cancel()
+      return null
     }
-    throw error
+    // Ends at the body's end, at maxBytes, or at the call's timeout (the fetch signal aborts the read).
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return Buffer.concat(chunks)
+      size += value.byteLength
+      if (size > maxBytes) {
+        await reader.cancel()
+        return null
+      }
+      chunks.push(value)
+    }
+  } catch (error) {
+    throw unavailable(`${what}: reading the reply: ${error instanceof Error ? error.name : "failed"}`)
   }
 }
 
-const bad = (what: string) => new ExternalCallError(SOURCE, "bad_response", `${SOURCE}: ${what}`)
+const UTF8 = new TextDecoder("utf-8", { fatal: true })
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-
-async function submitJob(path: string, payload: Record<string, unknown>): Promise<{ jobId: string }> {
-  const res = await call(
-    path,
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
-    15_000
-  )
-  const body = await responseJson<unknown>(res, SOURCE)
-  if (!isObject(body) || typeof body.job_id !== "string" || body.job_id === "") {
-    throw bad("submit reply carried no job_id")
+/** A reply body as JSON, at most STATUS_BYTES_MAX; undefined when it is not JSON. */
+async function readJson(res: Response, what: string): Promise<unknown> {
+  const bytes = await readCapped(res, STATUS_BYTES_MAX, what)
+  if (bytes === null) throw bad(`${what}: reply over ${STATUS_BYTES_MAX} bytes`)
+  try {
+    return JSON.parse(UTF8.decode(bytes)) as unknown
+  } catch {
+    return undefined
   }
-  return { jobId: body.job_id }
 }
 
-export async function submitCandidateJob(request: CandidateRequest): Promise<{ jobId: string }> {
-  return submitJob("/submit", {
-    query: request.query,
-    ...(request.variant !== undefined && { variant: request.variant }),
-    ...(request.topK !== undefined && { top_k: request.topK }),
-    ...(request.matrixOnly !== undefined && { matrix_only: request.matrixOnly }),
-  })
+function parse<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
+  const parsed = schema.safeParse(value)
+  if (!parsed.success) throw bad(`${what}: reply breaks the contract`)
+  return parsed.data
 }
 
-type JobKind = "candidates" | "treatment_overlap"
+/** Any status the call did not expect, as its reason (the contract's table). */
+async function rejected(res: Response, what: string): Promise<never> {
+  const status = res.status
+  const at = `${what}: HTTP ${status}`
+  if (status === 502 || status === 503 || status === 504) {
+    await res.body?.cancel()
+    throw unavailable(at)
+  }
+  const body = await readJson(res, what)
+  const code = RejectionSchema.safeParse(body)
+  const detail = code.success ? `${at} ${code.data.error}` : at
+  if (status === 401 || status === 403) throw fail("unauthorized", detail, status)
+  if (status === 400 && UnsupportedVersionSchema.safeParse(body).success) {
+    throw fail("unsupported_version", `${at} unsupported_version`, status)
+  }
+  if (status === 409 && code.success && code.data.error === "key_conflict") throw fail("key_conflict", detail, status)
+  if (status === 413 || status === 429) throw fail("limit_exceeded", detail, status)
+  if (status === 422) {
+    const fields = InvalidRequestSchema.safeParse(body)
+    // Field paths only, and only path-shaped ones: the message never carries text the worker echoed.
+    const paths = fields.success ? fields.data.fields.filter((f) => FIELD_PATH.test(f)).slice(0, INVALID_FIELDS_MAX) : []
+    throw fail("invalid_request", `${at} ${paths.join(", ")}`.trimEnd(), status)
+  }
+  throw fail("bad_response", detail, status)
+}
 
-type RawJobStatus =
-  | { state: "queued" | "running" | "unknown"; jobId: string }
-  | { state: "done"; jobId: string; result: Record<string, unknown> }
-  | { state: "failed"; jobId: string; error: CandidateJobError }
+/** A view whose state, artifact and error disagree breaks the contract. */
+function checkView<T extends Stage1JobView>(view: T, what: string): T {
+  if ((view.state === "done") !== (view.artifact !== null)) throw bad(`${what}: artifact iff done`)
+  if ((view.state === "failed") !== (view.error !== null)) throw bad(`${what}: error iff failed`)
+  return view
+}
 
-/** `kindRequired`: refuse a reply without `kind` too (older services sent none for candidates). */
-async function pollJob(jobId: string, kind: JobKind, kindRequired: boolean): Promise<RawJobStatus> {
-  const res = await call(`/status/${encodeURIComponent(jobId)}`, {}, 20_000, [404])
+// ---------- the four calls ----------
 
+export async function getEpoch(client: Stage1Client, runId: string): Promise<string> {
+  const { res, what } = await send(client, runId, { method: "GET", path: "/v1/epoch", timeoutMs: EPOCH_TIMEOUT_MS })
+  if (res.status !== 200) return rejected(res, what)
+  return parse(EpochReplySchema, await readJson(res, what), what).epoch
+}
+
+/** One submit; `kind` and `request` agree (a union per kind), so the body is checked against the generated type. */
+export type SubmitInput = {
+  [K in Stage1JobKind]: { runId: string; kind: K; idempotencyKey: string; epoch: string; request: Stage1Request<K> }
+}[Stage1JobKind]
+export type SubmitResult = { kind: "job"; view: Stage1JobView; created: boolean } | { kind: "epoch_changed" }
+
+/** The POST /v1/jobs body, checked field by field against the worker's schema (tsc fails on drift either way). */
+function submitBody(input: SubmitInput): Schemas["SubmitBody"] {
+  const common = { idempotency_key: input.idempotencyKey, epoch: input.epoch }
+  switch (input.kind) {
+    case "candidates":
+      return { ...common, kind: input.kind, request: input.request } satisfies Schemas["CandidatesSubmit"]
+    case "treatment_overlap":
+      return { ...common, kind: input.kind, request: input.request } satisfies Schemas["TreatmentOverlapSubmit"]
+  }
+}
+
+/** POST /v1/jobs: 202 a new job, 200 the key's own job (a replay), 409 epoch_changed; else it throws. */
+export async function submitStage1Job(client: Stage1Client, input: SubmitInput): Promise<SubmitResult> {
+  const body = JSON.stringify(submitBody(input))
+  const { res, what } = await send(client, input.runId, { method: "POST", path: "/v1/jobs", body, timeoutMs: SUBMIT_TIMEOUT_MS })
+  if (res.status === 200 || res.status === 202) {
+    const { created, ...view } = parse(SubmittedJobSchema, await readJson(res, what), what)
+    if (created !== (res.status === 202)) throw bad(`${what}: created disagrees with HTTP ${res.status}`)
+    if (view.kind !== input.kind) throw bad(`${what}: a ${view.kind} job for a ${input.kind} submit`)
+    return { kind: "job", view: checkView(view, what), created }
+  }
+  if (res.status === 409) {
+    const reply = await readJson(res, what)
+    const code = RejectionSchema.safeParse(reply)
+    if (code.success && code.data.error === "epoch_changed") return { kind: "epoch_changed" }
+    if (code.success && code.data.error === "key_conflict") throw fail("key_conflict", `${what}: HTTP 409 key_conflict`, 409)
+    throw bad(`${what}: HTTP 409 breaks the contract`)
+  }
+  return rejected(res, what)
+}
+
+/** GET /v1/jobs/{id}: the view, or `unknown` (never issued, evicted, or another run's: the worker cannot say which). */
+export async function readStage1Job(
+  client: Stage1Client,
+  runId: string,
+  jobId: string
+): Promise<Stage1JobView | { state: "unknown"; jobId: string }> {
+  const path = `/v1/jobs/${encodeURIComponent(jobId)}`
+  const { res, what } = await send(client, runId, { method: "GET", path, timeoutMs: STATUS_TIMEOUT_MS })
+  if (res.status === 200) return checkView(parse(JobViewSchema, await readJson(res, what), what), what)
   if (res.status === 404) {
-    // Only the service's own "unknown" answer counts. Any other 404, even one with an HTML or
-    // empty body (a proxy, a wrong address), is `not_found`.
-    const reply: unknown = await res.json().catch(() => undefined)
-    if (!isObject(reply) || reply.state !== "unknown") {
-      throw new ExternalCallError(SOURCE, "not_found", `${SOURCE}: status route not found`, {
-        status: 404,
-      })
-    }
+    // Only the worker's own answer for this id counts; any other 404 (a wrong address, a proxy) is not one.
+    const gone = parse(UnknownJobSchema, await readJson(res, what), what)
+    if (gone.job_id !== jobId) throw bad(`${what}: 404 for another job id`)
     return { state: "unknown", jobId }
   }
-  const body = await responseJson<unknown>(res, SOURCE)
-  if (!isObject(body)) throw bad("status reply was not an object")
-  if (body.kind !== kind && (kindRequired || body.kind !== undefined)) {
-    throw bad(`expected a ${kind} job, got kind ${JSON.stringify(body.kind)}`)
-  }
-  switch (body.state) {
-    case "queued":
-    case "running":
-      return { state: body.state, jobId }
-    case "done":
-      if (!isObject(body.result) || typeof body.result.status !== "string") {
-        throw bad("a done job carried no result")
-      }
-      return { state: "done", jobId, result: body.result }
-    case "failed":
-      if (!isObject(body.error) || typeof body.error.message !== "string") {
-        throw bad("a failed job carried no error")
-      }
-      return {
-        state: "failed",
-        jobId,
-        error: { kind: String(body.error.kind ?? "Error"), message: body.error.message },
-      }
-    default:
-      throw bad(`unknown job state ${JSON.stringify(body.state)}`)
-  }
+  return rejected(res, what)
 }
 
-export async function pollCandidateJob(jobId: string): Promise<CandidateJobStatus> {
-  const status = await pollJob(jobId, "candidates", false)
-  if (status.state !== "done") return status
-  return { ...status, result: status.result as unknown as CombinedResult }
+/**
+ * GET /v1/artifacts/{id}: the exact bytes, checked (count, sha256, header) before they are parsed. An
+ * artifact the worker does not hold throws ExternalCallError with `status` 404 (kind `not_found`).
+ */
+export async function readStage1Artifact(client: Stage1Client, runId: string, artifact: Stage1ArtifactRef): Promise<unknown> {
+  const path = `/v1/artifacts/${encodeURIComponent(artifact.artifact_id)}`
+  const { res, what } = await send(client, runId, { method: "GET", path, timeoutMs: ARTIFACT_TIMEOUT_MS })
+  if (res.status === 404) {
+    // The worker no longer holds it (evicted or restarted), or never did: status 404 lets a caller tell.
+    const gone = RejectionSchema.safeParse(await readJson(res, what))
+    if (!gone.success || gone.data.error !== "unknown_artifact") throw bad(`${what}: HTTP 404 breaks the contract`)
+    throw new ExternalCallError(SOURCE, "not_found", `bad_response: ${SOURCE} ${what}: HTTP 404 unknown_artifact`, { status: 404 })
+  }
+  if (res.status !== 200) return rejected(res, what)
+  const header = res.headers.get("stage1-artifact-sha256")
+  const bytes = await readCapped(res, ARTIFACT_BYTES_MAX, what)
+  if (bytes === null) throw fail("artifact_mismatch", `${what}: over ${ARTIFACT_BYTES_MAX} bytes`)
+  if (bytes.length !== artifact.bytes) throw fail("artifact_mismatch", `${what}: ${bytes.length} bytes, view says ${artifact.bytes}`)
+  const sha256 = createHash("sha256").update(bytes).digest("hex")
+  if (sha256 !== artifact.sha256) throw fail("artifact_mismatch", `${what}: sha256 differs from the view's`)
+  if (header !== artifact.sha256) throw fail("artifact_mismatch", `${what}: sha256 header differs from the view's`)
+  try {
+    return JSON.parse(UTF8.decode(bytes)) as unknown
+  } catch {
+    throw bad(`${what}: artifact is not UTF-8 JSON`)
+  }
 }
 
 // ---------- 007d: known-treatment overlap ----------
-
-export interface TreatmentOverlapRequest {
-  /** A disease name, synonym or MONDO id. */
-  query: string
-  /** Rows to return, 0 to 100. Required: it changes the result. */
-  topK: number
-}
-
-export type TreatmentOverlapJobStatus =
-  | { state: "queued" | "running"; jobId: string }
-  | { state: "done"; jobId: string; result: TreatmentOverlapResult }
-  | { state: "failed"; jobId: string; error: CandidateJobError }
-  | { state: "unknown"; jobId: string }
-
-export async function submitTreatmentOverlapJob(request: TreatmentOverlapRequest): Promise<{ jobId: string }> {
-  return submitJob("/submit/treatment-overlap", { query: request.query, top_k: request.topK })
-}
-
-export async function pollTreatmentOverlapJob(jobId: string): Promise<TreatmentOverlapJobStatus> {
-  const status = await pollJob(jobId, "treatment_overlap", true)
-  if (status.state !== "done") return status
-  return { ...status, result: parseTreatmentOverlapResult(status.result) }
-}
 
 /** Rows a treatment-overlap job may return (the service's TOP_K_MAX). */
 export const OVERLAP_TOP_K_MAX = 100
@@ -486,35 +746,4 @@ export function parseTreatmentOverlapResult(value: unknown): TreatmentOverlapRes
     checkRows(answered)
   }
   return parsed.data
-}
-
-export interface WaitOptions {
-  intervalMs?: number
-  /** Give up waiting (the job keeps running on the service) after this long. */
-  timeoutMs?: number
-  sleep?: (ms: number) => Promise<void>
-  now?: () => number
-}
-
-/**
- * Poll until the job is done, failed or unknown. A failed poll is not retried here: it throws.
- * Meant for scripts and tests; a request handler should poll on the client's clock instead.
- */
-export async function waitForCandidateJob(
-  jobId: string,
-  options: WaitOptions = {}
-): Promise<FinishedCandidateJob> {
-  const intervalMs = options.intervalMs ?? 1000
-  const timeoutMs = options.timeoutMs ?? 120_000
-  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
-  const now = options.now ?? Date.now
-  const deadline = now() + timeoutMs
-  for (;;) {
-    const status = await pollCandidateJob(jobId)
-    if (status.state !== "queued" && status.state !== "running") return status
-    if (now() >= deadline) {
-      throw new ExternalCallError(SOURCE, "timeout", `${SOURCE}: job still ${status.state} after ${timeoutMs} ms`)
-    }
-    await sleep(intervalMs)
-  }
 }

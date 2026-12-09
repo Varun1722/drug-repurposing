@@ -1,4 +1,4 @@
-// The 008a recovery exercise on the local Inngest Dev Server (no account, no cloud, no network
+// The 008a recovery exercise on the local Inngest Dev Server, speaking contract v1 since 008s (no account, no cloud, no network
 // beyond 127.0.0.1 and the one-time `npx` download of inngest-cli).
 //
 //   cd heisenberg && node --import tsx scripts/recover-008a.ts            # the protocol as built
@@ -29,6 +29,7 @@ import { z } from "zod"
 import { canonicalJson, sha256 } from "../lib/candidate-records"
 import type { Db } from "../lib/db"
 import * as schema from "../lib/db-schema"
+import { signerFromEnv, type Stage1Signer } from "../lib/candidate-service"
 import { createRun } from "../lib/runs"
 import { getStageJob, STAGE1_CANDIDATES_STEP, type StageJob } from "../lib/stage-jobs"
 import {
@@ -63,11 +64,11 @@ async function openDb(dir: string): Promise<{ db: Db; client: PGlite }> {
 /** The child process: serve the function until killed. */
 async function worker(): Promise<void> {
   const { db } = await openDb(String(process.env.RECOVER_DB_DIR))
-  const baseUrl = String(process.env.STAGE1_DOUBLE_URL)
+  const client = { baseUrl: String(process.env.STAGE1_DOUBLE_URL), signer: signerFromEnv() }
   const inngest = createInngestClient()
   const fn = createStage1JobFunction(inngest, () => ({
     db,
-    baseUrl,
+    client,
     limits: { pollsMax: POLLS_MAX, pollDeadlineMs: POLL_DEADLINE_MS },
   }))
   createServer(serve({ client: inngest, functions: [fn], serveOrigin: `http://127.0.0.1:${WORKER_PORT}` })).listen(WORKER_PORT, "127.0.0.1")
@@ -153,8 +154,8 @@ function printEvidence(double: Stage1Double, row: StageJob | null, devLogPath: s
 }
 
 function verdict(variant: Variant, double: Stage1Double, row: StageJob | null, runStatus: string): boolean {
-  const submits = double.calls().filter((c) => c.method === "POST" && c.path === "/submit").length
-  const epochs = double.calls().filter((c) => c.path === "/epoch").length
+  const submits = double.calls().filter((c) => c.method === "POST" && c.path === "/v1/jobs").length
+  const epochs = double.calls().filter((c) => c.path === "/v1/epoch").length
   const jobs = double.ledger().length
   const result = canonicalJson(fixture.result)
   const checks: [string, boolean][] = []
@@ -162,8 +163,8 @@ function verdict(variant: Variant, double: Stage1Double, row: StageJob | null, r
     case "replay":
       checks.push(
         [`run Completed (${runStatus})`, runStatus === "Completed"],
-        [`submit replayed (${submits} POST /submit)`, submits >= 2],
-        [`recorded step not re-run (${epochs} GET /epoch)`, epochs === 1],
+        [`submit replayed (${submits} POST /v1/jobs)`, submits >= 2],
+        [`recorded step not re-run (${epochs} GET /v1/epoch)`, epochs === 1],
         [`one remote job (${jobs})`, jobs === 1],
         [`row done (${row?.state})`, row?.state === "done"],
         [`one charge (${row?.chargeUnits})`, row?.chargeUnits === 1],
@@ -191,8 +192,8 @@ function verdict(variant: Variant, double: Stage1Double, row: StageJob | null, r
   return checks.every(([, ok]) => ok)
 }
 
-/** The Dev Server and the first worker; only what they need from the environment, no secrets. */
-function startServices(dir: string, doubleUrl: string): { env: NodeJS.ProcessEnv; dev: ChildProcess } {
+/** The Dev Server and the first worker; only what they need from the environment (the double's own test key). */
+function startServices(dir: string, doubleUrl: string, signer: Stage1Signer): { env: NodeJS.ProcessEnv; dev: ChildProcess } {
   const env: NodeJS.ProcessEnv = {
     NODE_ENV: "development",
     PATH: process.env.PATH,
@@ -202,6 +203,7 @@ function startServices(dir: string, doubleUrl: string): { env: NodeJS.ProcessEnv
     INNGEST_BASE_URL: DEV_URL,
     RECOVER_DB_DIR: join(dir, "pg"),
     STAGE1_DOUBLE_URL: doubleUrl,
+    STAGE1_JOB_SIGNING_KEY: `${signer.kid}:${signer.caller}:${signer.secret.toString("base64url")}`,
   }
   // Explicit: linear 1 s retry backoff for failed steps; the app is synced by a PUT to the worker.
   const devLog = createWriteStream(join(dir, "dev-server.log"))
@@ -222,7 +224,7 @@ async function harness(variant: Variant): Promise<boolean> {
   const double = await startStage1Double({ finishAfterMs: JOB_FINISH_MS })
   double.ignoreKey = variant === "A"
   double.queueFull = variant === "unavailable"
-  const { env, dev } = startServices(dir, double.url)
+  const { env, dev } = startServices(dir, double.url, double.signer)
   let current = startWorker(env)
   let runStatus = "not sent"
   try {
@@ -243,7 +245,7 @@ async function harness(variant: Variant): Promise<boolean> {
     Object.assign(process.env, { INNGEST_DEV: "1", INNGEST_BASE_URL: DEV_URL })
     const { ids } = await createInngestClient().send({
       name: STAGE1_JOB_EVENT,
-      data: { runId, round: 1, request: fixture.request },
+      data: { runId, round: 1, kind: "candidates", request: fixture.request },
     })
     log(`event sent (${ids[0]})`)
     runStatus = await waitForRun(ids[0])

@@ -1,18 +1,22 @@
-"""003c on the real pinned data, over a live HTTP port. Skipped when the data is not on this machine.
+"""003c, 008s on the real pinned data, over a live HTTP port and contract v1. Skipped when the data is not on
+this machine.
 
-For each development case the table the service returns is compared, whole, with the one
-`combine_candidates` returns in this process on the same data. That is the slice's contract: the
-service adds a queue, not a number.
+For each development case the artifact the service returns is compared, whole, with the table
+`combine_candidates` returns in this process on the same data. That is the slice's contract: the service adds a
+queue, not a number. Tokens are minted with test_serve.py's contract-side `mint` against the real clock.
 """
 
+import hashlib
 import json
 import socket
 import threading
 import time
+import uuid
 
 import pytest
 import requests
 import uvicorn
+from test_serve import KEY, mint
 
 from stage1.candidates import DRUG_PARQUET, LocalSources
 from stage1.combine import combine_candidates, to_json
@@ -43,7 +47,8 @@ def base():
     jobs = CandidateJobs()
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(create_app(jobs), log_level="warning"))
+    config = uvicorn.Config(create_app(jobs, keyring=(KEY,)), log_level="warning", access_log=False)
+    server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     while not server.started:
@@ -51,7 +56,8 @@ def base():
     yield f"http://127.0.0.1:{sock.getsockname()[1]}"
     server.should_exit = True
     thread.join(5)
-    jobs.shutdown()
+    if hasattr(jobs, "shutdown"):
+        jobs.shutdown()
 
 
 @pytest.fixture(scope="module")
@@ -64,14 +70,32 @@ def scores():
     return load_frozen_scores()
 
 
-def served(base: str, **body) -> dict:
-    job_id = requests.post(f"{base}/submit", json=body, timeout=10).json()["job_id"]
+def call(base: str, run: str, method: str, path: str, **kwargs):
+    headers = {
+        "Authorization": f"Bearer {mint(KEY, run, int(time.time()))}",
+        "Stage1-Contract-Version": "1",
+    }
+    return requests.request(method, base + path, headers=headers, timeout=10, **kwargs)
+
+
+def served(base: str, query, variant="transformed", top_k=100, matrix_only=False) -> dict:
+    run = str(uuid.uuid4())
+    epoch = call(base, run, "GET", "/v1/epoch").json()["epoch"]
+    body = {
+        "idempotency_key": f"{run}:stage1_candidates:1",
+        "epoch": epoch,
+        "kind": "candidates",
+        "request": {"query": query, "variant": variant, "top_k": top_k, "matrix_only": matrix_only},
+    }
+    job_id = call(base, run, "POST", "/v1/jobs", json=body).json()["job_id"]
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
-        status = requests.get(f"{base}/status/{job_id}", timeout=10).json()
-        if status["state"] in ("done", "failed"):
-            assert status["state"] == "done", status
-            return status["result"]
+        view = call(base, run, "GET", f"/v1/jobs/{job_id}").json()
+        if view["state"] in ("done", "failed"):
+            assert view["state"] == "done", view
+            reply = call(base, run, "GET", f"/v1/artifacts/{view['artifact']['artifact_id']}")
+            assert hashlib.sha256(reply.content).hexdigest() == view["artifact"]["sha256"]
+            return json.loads(reply.content)
         time.sleep(0.2)
     raise AssertionError("the job never finished")
 
@@ -87,12 +111,14 @@ def served(base: str, **body) -> dict:
     ],
 )
 def test_the_served_table_is_the_local_table(base, sources, scores, query):
-    local = json.loads(to_json(combine_candidates(sources, scores, query)))
-    assert served(base, query=query) == local
+    local = json.loads(
+        to_json(combine_candidates(sources, scores, query, top_k=100, variant="transformed"))
+    )
+    assert served(base, query) == local
 
 
 def test_the_walkthrough_table_has_the_numbers_003b_recorded(base):
-    result = served(base, query="rheumatoid arthritis")
+    result = served(base, "rheumatoid arthritis")
     assert result["status"] == "ok" and result["disease"]["mondo_id"] == "MONDO:0008383"
     assert result["coverage"]["candidates"]["total"] == 1774
     assert result["coverage"]["known_controls"]["total"] == 62
@@ -106,6 +132,6 @@ def test_matrix_only_and_top_k_reach_the_reference_function(base, sources):
     local = json.loads(
         to_json(combine_candidates(sources, None, "rheumatoid arthritis", top_k=7, variant="raw"))
     )
-    result = served(base, query="rheumatoid arthritis", top_k=7, variant="raw", matrix_only=True)
+    result = served(base, "rheumatoid arthritis", top_k=7, variant="raw", matrix_only=True)
     assert result == local
     assert result["txgnn"]["status"] == "not_run" and len(result["candidates"]) == 7

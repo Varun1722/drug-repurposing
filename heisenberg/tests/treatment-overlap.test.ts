@@ -1,6 +1,8 @@
-// 007d: the adapter for the stage 1 known-treatment overlap job (lib/candidate-service.ts), against a
-// scripted service. Written from the slice contract (docs/rolling-wave/heisenberg/slices/
-// 007-evidence-records.md, 007d) by an independent author, without reading the code under test.
+// 007d, 008s: the stage 1 known-treatment overlap job through the one stage 1 client (lib/candidate-service.ts):
+// 007d's strict result parser, and (008s) the overlap kind over contract v1 against the service double
+// (tests/_stage1-double.ts). Written from the slice contracts (docs/rolling-wave/heisenberg/slices/
+// 007-evidence-records.md, 007d; 008-durable-workflow.md, 008s) by independent authors, without reading the code
+// under test.
 //
 // The wire results come from two places: the hand-built world (services/stage1/tests/fixtures/
 // treatment_overlap_tiny.json, its hand-computed numbers laid out as wire v1 here) and the recorded
@@ -9,26 +11,28 @@
 
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { afterEach, beforeEach, describe, it } from "node:test"
+import { randomUUID } from "node:crypto"
+import { after, before, describe, it } from "node:test"
 import { count } from "drizzle-orm"
 
 import { CandidateRecordError, saveRecordedCandidate } from "../lib/candidate-records"
 import {
+  OVERLAP_TOP_K_MAX,
+  type Stage1Client,
+  getEpoch,
   parseTreatmentOverlapResult,
-  pollCandidateJob,
-  pollTreatmentOverlapJob,
-  submitTreatmentOverlapJob,
+  readStage1Artifact,
+  readStage1Job,
+  submitStage1Job,
 } from "../lib/candidate-service"
 import { candidateHypotheses, runManifests } from "../lib/db-schema"
 import { ExternalCallError } from "../lib/retry"
 import { createRun } from "../lib/runs"
 import { newTestDb } from "./_db"
-import { mockFetch, res } from "./_fetch"
+import { type JobView, type Stage1Double, startStage1Double } from "./_stage1-double"
 
 type Obj = Record<string, any>
 
-const BASE = "http://stage1.internal:8001"
-const ROUTE = "/submit/treatment-overlap"
 const TINY = JSON.parse(
   readFileSync(new URL("../../services/stage1/tests/fixtures/treatment_overlap_tiny.json", import.meta.url), "utf8")
 ) as Obj
@@ -208,27 +212,6 @@ function refused(value: unknown, what: string) {
   assert.ok(error instanceof ExternalCallError, `${what}: expected ExternalCallError, got ${String(error)}`)
   assert.equal(error.kind, "bad_response", what)
 }
-
-async function failure(promise: Promise<unknown>): Promise<ExternalCallError> {
-  const error = await promise.then(
-    () => undefined,
-    (e: unknown) => e
-  )
-  assert.ok(error instanceof ExternalCallError, `expected ExternalCallError, got ${String(error)}`)
-  return error
-}
-
-let mock: ReturnType<typeof mockFetch> | undefined
-beforeEach(() => {
-  process.env.STAGE1_API_URL = `${BASE}/`
-})
-afterEach(() => {
-  mock?.restore()
-  mock = undefined
-  delete process.env.STAGE1_API_URL
-})
-
-const job = (state: string, extra: object = {}) => res(200, { job_id: "abc", state, ...extra })
 
 // ---------- the result: accepted as sent ----------
 
@@ -423,101 +406,63 @@ describe("parseTreatmentOverlapResult refuses a result that breaks one field", (
   })
 })
 
-// ---------- submit and poll ----------
+// ---------- 008s: the overlap kind over contract v1 ----------
 
-describe("submitTreatmentOverlapJob", () => {
-  it("posts {query, top_k} to the overlap route and returns the job id", async () => {
-    mock = mockFetch({ [ROUTE]: res(202, { job_id: "abc", state: "queued" }) })
-    assert.deepEqual(await submitTreatmentOverlapJob({ query: "rheumatoid arthritis", topK: 10 }), { jobId: "abc" })
-    const [call] = mock.calls
-    assert.equal(call.url, `${BASE}${ROUTE}`)
-    assert.equal(call.init.method, "POST")
-    assert.deepEqual(JSON.parse(String(call.init.body)), { query: "rheumatoid arthritis", top_k: 10 })
+describe("the overlap kind over contract v1", () => {
+  let double: Stage1Double
+  before(async () => {
+    double = await startStage1Double()
+  })
+  after(() => double.close())
+  const client = (): Stage1Client => ({ baseUrl: double.url, signer: double.signer })
+
+  async function submitOverlap(runId: string, request: { query: string; top_k: number }) {
+    const epoch = await getEpoch(client(), runId)
+    return submitStage1Job(client(), { runId, kind: "treatment_overlap", idempotencyKey: `${runId}:stage1_treatment_overlap:1`, epoch, request })
+  }
+
+  it("OVERLAP_TOP_K_MAX is the worker's cap", () => {
+    assert.equal(OVERLAP_TOP_K_MAX, 100)
   })
 
-  it("sends top_k 0 as asked", async () => {
-    mock = mockFetch({ [ROUTE]: res(202, { job_id: "abc", state: "queued" }) })
-    await submitTreatmentOverlapJob({ query: "ra", topK: 0 })
-    assert.deepEqual(JSON.parse(String(mock.calls[0].init.body)), { query: "ra", top_k: 0 })
+  it("(16) submits {query, top_k} as kind treatment_overlap and reads back the recorded result, which the parser accepts", async () => {
+    const runId = randomUUID()
+    const out = await submitOverlap(runId, { query: "rheumatoid arthritis", top_k: 10 })
+    assert.equal(out.kind, "job")
+    const view = (out as { view: JobView }).view
+    assert.equal(view.kind, "treatment_overlap")
+    assert.equal(view.idempotency_key, `${runId}:stage1_treatment_overlap:1`)
+    double.finish(view.job_id, { state: "done" })
+    const done = (await readStage1Job(client(), runId, view.job_id)) as JobView
+    const result = await readStage1Artifact(client(), runId, done.artifact!)
+    assert.deepEqual(result, recordedRa().result)
+    assert.deepEqual(parseTreatmentOverlapResult(structuredClone(result)), recordedRa().result)
   })
 
-  it("surfaces a rejected request (422) as a client error and does not retry", async () => {
-    mock = mockFetch({ [ROUTE]: res(422, { detail: [{ msg: "Field required" }] }) })
-    const error = await failure(submitTreatmentOverlapJob({ query: "ra", topK: 101 }))
-    assert.equal(error.kind, "client")
-    assert.equal(mock.count(ROUTE), 1)
-  })
-
-  it("refuses a reply with no job id", async () => {
-    mock = mockFetch({ [ROUTE]: res(202, { state: "queued" }) })
-    assert.equal((await failure(submitTreatmentOverlapJob({ query: "ra", topK: 5 }))).kind, "bad_response")
-  })
-})
-
-describe("pollTreatmentOverlapJob", () => {
-  const kind = { kind: "treatment_overlap" }
-
-  it("reports a waiting or running overlap job", async () => {
-    mock = mockFetch({ "/status/abc": [job("queued", kind), job("running", kind)] })
-    assert.deepEqual(await pollTreatmentOverlapJob("abc"), { state: "queued", jobId: "abc" })
-    assert.deepEqual(await pollTreatmentOverlapJob("abc"), { state: "running", jobId: "abc" })
-  })
-
-  it("returns a finished overlap result exactly as sent", async () => {
-    const wire = tinyWire()
-    mock = mockFetch({ "/status/abc": job("done", { ...kind, result: wire }) })
-    assert.deepEqual(await pollTreatmentOverlapJob("abc"), { state: "done", jobId: "abc", result: wire })
-  })
-
-  it("returns a failed job with what raised", async () => {
-    const error = { kind: "OverCapError", message: "result is 600000 bytes, over 524288" }
-    mock = mockFetch({ "/status/abc": job("failed", { ...kind, error }) })
-    assert.deepEqual(await pollTreatmentOverlapJob("abc"), { state: "failed", jobId: "abc", error })
-  })
-
-  it("returns an id the service does not know as unknown", async () => {
-    mock = mockFetch({ "/status/gone": res(404, { job_id: "gone", state: "unknown" }) })
-    assert.deepEqual(await pollTreatmentOverlapJob("gone"), { state: "unknown", jobId: "gone" })
-  })
-
-  it("refuses a done job whose result breaks the re-check", async () => {
-    const wire = tinyWire()
-    wire.rows[0].score = 0.700001
-    mock = mockFetch({ "/status/abc": job("done", { ...kind, result: wire }) })
-    assert.equal((await failure(pollTreatmentOverlapJob("abc"))).kind, "bad_response")
-  })
-
-  it("refuses a candidate job, and a reply that does not say its kind", async () => {
-    for (const reply of [
-      job("queued", { kind: "candidates" }),
-      job("done", { kind: "candidates", result: { query: "ra", status: "ok" } }),
-      job("done", { result: tinyWire() }), // no kind
-      job("running"), // no kind
-    ]) {
-      mock = mockFetch({ "/status/abc": reply })
-      assert.equal((await failure(pollTreatmentOverlapJob("abc"))).kind, "bad_response")
-      mock.restore()
-    }
-  })
-})
-
-describe("pollCandidateJob and the job kind", () => {
-  const table = { query: "ra", status: "ok", candidates: [] }
-
-  it("refuses an overlap job", async () => {
-    for (const reply of [job("queued", { kind: "treatment_overlap" }), job("done", { kind: "treatment_overlap", result: tinyWire() })]) {
-      mock = mockFetch({ "/status/abc": reply })
-      assert.equal((await failure(pollCandidateJob("abc"))).kind, "bad_response")
-      mock.restore()
+  it("(16) a submit reply of the other kind is bad_response", async () => {
+    double.onView = (v) => ({ ...v, kind: "candidates" })
+    try {
+      const err = await submitOverlap(randomUUID(), { query: "ra", top_k: 5 }).then(
+        () => assert.fail("accepted a candidates view for an overlap submit"),
+        (e: unknown) => e
+      )
+      assert.ok(err instanceof ExternalCallError, String(err))
+      assert.ok(err.message.startsWith("bad_response: "), err.message)
+      assert.equal(err.retryable, false)
+    } finally {
+      double.onView = null
     }
   })
 
-  it("accepts a candidate job with kind candidates, and still one without a kind", async () => {
-    for (const extra of [{ kind: "candidates" }, {}]) {
-      mock = mockFetch({ "/status/abc": job("done", { ...extra, result: table }) })
-      assert.deepEqual(await pollCandidateJob("abc"), { state: "done", jobId: "abc", result: table })
-      mock.restore()
-    }
+  it("a top_k over the cap is refused as invalid_request, and no job starts", async () => {
+    const runId = randomUUID()
+    const err = await submitOverlap(runId, { query: "ra", top_k: OVERLAP_TOP_K_MAX + 1 }).then(
+      () => assert.fail("accepted top_k 101"),
+      (e: unknown) => e
+    )
+    assert.ok(err instanceof ExternalCallError, String(err))
+    assert.ok(err.message.startsWith("invalid_request: "), err.message)
+    assert.equal(double.ledger().filter((e) => e.runId === runId).length, 0)
   })
 })
 

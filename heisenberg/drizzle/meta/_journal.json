@@ -71,6 +71,13 @@
       "when": 1796788560823,
       "tag": "0009_stage_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796819238561,
+      "tag": "0010_stage_jobs_request_sha256",
+      "breakpoints": true
     }
   ]
 }

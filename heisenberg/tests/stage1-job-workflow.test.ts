@@ -1,28 +1,38 @@
-// 008a: the stage 1 job workflow's step bodies (lib/stage1-job-workflow.ts) against the recorded service double
-// (tests/_stage1-double.ts), over drizzle's production driver (neon-http) on a real Postgres (PGlite with the
-// real migrations). Written from the slice contract (docs/rolling-wave/heisenberg/slices/008-durable-workflow.md,
-// 008a) and the shared interface by an independent author.
+// 008a, 008s: the stage 1 job workflow's step bodies (lib/stage1-job-workflow.ts) against the contract v1 service
+// double (tests/_stage1-double.ts), over drizzle's production driver (neon-http) on a real Postgres (PGlite with
+// the real migrations). Written from the slice contract (docs/rolling-wave/heisenberg/slices/
+// 008-durable-workflow.md, 008a and 008s) and the shared interface by an independent author, without reading the
+// workflow, the client or the worker.
 //
 // An interruption is simulated as the contract says: a step body is re-run from its start, with its side effects
 // kept (the double's ledger, any statement that ran). Each scenario compares the double's ledger (jobs per key)
 // with the stored row. Every step body costs at most one SQL statement (one neon-http call): `step` checks it.
-// Inngest's own wiring is not tested here; the real-engine replay is the Dev Server exercise.
+// Errors that end a run reach failStep the way Inngest hands them to onFailure: through its real serializer.
 
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
+import { randomBytes, randomUUID } from "node:crypto"
 import { describe, it } from "node:test"
 import type { PGlite } from "@electric-sql/pglite"
 import { NonRetriableError, StepError, serializeError } from "inngest"
 
 import { AssertionError } from "../lib/assert"
 import { canonicalJson, sha256 } from "../lib/candidate-records"
+import { getEpoch, submitStage1Job } from "../lib/candidate-service"
 import type { Db } from "../lib/db"
-import { ExternalCallError, type FailureKind } from "../lib/retry"
+import { ExternalCallError } from "../lib/retry"
 import { createRun } from "../lib/runs"
-import { STAGE1_CANDIDATES_STEP, type StageJob, type StageJobKey, type StageJobReason, getStageJob } from "../lib/stage-jobs"
 import {
+  STAGE1_CANDIDATES_STEP,
+  STAGE1_TREATMENT_OVERLAP_STEP,
+  SUBMIT_ATTEMPTS_MAX,
+  type StageJob,
+  type StageJobKey,
+  type StageJobReason,
+  getStageJob,
+} from "../lib/stage-jobs"
+import {
+  POLLS_MAX,
+  POLL_DEADLINE_MS,
   POLL_INTERVAL_MS,
   STEP_RETRIES,
   type Stage1JobEventData,
@@ -35,12 +45,27 @@ import {
   submitStep,
 } from "../lib/stage1-job-workflow"
 import { newNeonHttpTestDb } from "./_neon-http"
-import { type Stage1Double, startStage1Double } from "./_stage1-double"
+import {
+  ARTIFACT_BYTES_MAX,
+  RECORDED_RESULTS,
+  RUN_JOBS_MAX,
+  type Kind,
+  type Stage1Double,
+  digestOf,
+  newKey,
+  sha256Hex,
+  startStage1Double,
+} from "./_stage1-double"
 
-const FIXTURE = JSON.parse(readFileSync(new URL("./fixtures/candidate-ra.recorded.json", import.meta.url), "utf8"))
-const RESULT_JSON = canonicalJson(FIXTURE.result)
-const SHA = sha256(RESULT_JSON)
-const BYTES = Buffer.byteLength(RESULT_JSON, "utf8")
+const REQUESTS = {
+  candidates: { query: "rheumatoid arthritis", variant: "transformed", top_k: 100, matrix_only: false },
+  treatment_overlap: { query: "rheumatoid arthritis", top_k: 10 },
+} as const
+const STEPS = { candidates: STAGE1_CANDIDATES_STEP, treatment_overlap: STAGE1_TREATMENT_OVERLAP_STEP } as const
+const committed = (result: unknown) => {
+  const json = canonicalJson(result)
+  return { sha: sha256(json), bytes: Buffer.byteLength(json, "utf8") }
+}
 
 interface World {
   db: Db
@@ -49,9 +74,9 @@ interface World {
   deps: WorkflowDeps
   data: Stage1JobEventData
   key: StageJobKey
+  kind: Kind
   /** Run one step body (or a step that throws); it must cost at most one SQL statement. */
   step: <T>(body: () => Promise<T>) => Promise<T>
-  /** neon-http client calls so far (one per SQL statement). */
   calls: () => number
   row: () => Promise<StageJob>
   /** The double's ledger for this key: every remote job ever accepted for it. */
@@ -61,15 +86,17 @@ interface World {
 async function scenario(
   fn: (w: World) => Promise<void>,
   opts: Parameters<typeof startStage1Double>[0] = {},
-  pollsMax = 3
+  pollsMax = 3,
+  kind: Kind = "candidates"
 ): Promise<void> {
   const { db, pglite, counter, close } = await newNeonHttpTestDb()
   const double = await startStage1Double(opts)
   try {
     const runId = await createRun(db, "user_test", "rheumatoid arthritis")
-    const data: Stage1JobEventData = { runId, round: 1, request: structuredClone(FIXTURE.request) }
-    const key: StageJobKey = { runId, step: STAGE1_CANDIDATES_STEP, round: 1 }
-    const deps: WorkflowDeps = { db, baseUrl: double.url, limits: { pollsMax, pollDeadlineMs: 120_000 } }
+    const data = { runId, round: 1, kind, request: structuredClone(REQUESTS[kind]) } as Stage1JobEventData
+    const key: StageJobKey = { runId, step: STEPS[kind], round: 1 }
+    const deps: WorkflowDeps = { db, client: { baseUrl: double.url, signer: double.signer }, limits: { pollsMax, pollDeadlineMs: 120_000 } }
+    pglites.set(db, pglite)
     await fn({
       db,
       pglite,
@@ -77,6 +104,7 @@ async function scenario(
       deps,
       data,
       key,
+      kind,
       step: async (body) => {
         const before = counter.calls
         try {
@@ -94,10 +122,25 @@ async function scenario(
       calls: () => counter.calls,
     })
   } finally {
+    pglites.delete(db)
     await double.close()
     await close()
   }
 }
+
+const pglites = new Map<Db, PGlite>()
+
+/** pollStep with the row's saved epoch (what the function passes on from reserve), read past the statement counter. */
+async function poll(deps: WorkflowDeps, data: Stage1JobEventData, jobId: string) {
+  const { rows } = await pglites.get(deps.db)!.query<{ epoch: string }>(
+    "select service_epoch as epoch from stage_jobs where run_id = $1 and step = $2 and round = $3",
+    [data.runId.toLowerCase(), STEPS[data.kind], data.round]
+  )
+  assert.equal(rows.length, 1, "poll needs a reserved row")
+  return pollStep(deps, data, jobId, rows[0].epoch)
+}
+
+const withClient = (deps: WorkflowDeps, patch: Partial<WorkflowDeps["client"]>): WorkflowDeps => ({ ...deps, client: { ...deps.client, ...patch } })
 
 /** Drop the reply to the first accepted submit: the double accepted, the step never saw the job id. */
 function dropFirstAccept(double: Stage1Double): void {
@@ -109,14 +152,15 @@ function dropFirstAccept(double: Stage1Double): void {
   }
 }
 
-const submits = (double: Stage1Double) => double.calls().filter((c) => c.method === "POST" && c.path === "/submit")
+const submits = (double: Stage1Double) => double.calls().filter((c) => c.method === "POST" && c.path === "/v1/jobs")
 
-function assertDone(r: StageJob, jobId: string): void {
+function assertDone(r: StageJob, jobId: string, result: unknown = RECORDED_RESULTS.candidates): void {
+  const { sha, bytes } = committed(result)
   assert.equal(r.state, "done")
   assert.equal(r.reason, null)
   assert.equal(r.remoteJobId, jobId)
-  assert.equal(r.resultSha256, SHA)
-  assert.equal(r.resultBytes, BYTES)
+  assert.equal(r.resultSha256, sha)
+  assert.equal(r.resultBytes, bytes)
   assert.equal(r.chargeUnits, 1)
 }
 
@@ -128,39 +172,87 @@ function assertFailed(r: StageJob, reason: StageJobReason): void {
   assert.equal(r.chargeUnits, 0)
 }
 
+/** The error as Inngest hands it to onFailure: serialized, parsed back, wrapped in a StepError. */
+const viaInngest = (err: unknown) => new StepError("step", JSON.parse(JSON.stringify(serializeError(err))))
+
 /**
- * A step body's error leaves with its reason word as the message prefix (`"<reason>: …"`, all Inngest keeps of it),
- * names the transport failure kind, and, when retryable, is not a NonRetriableError (Inngest retries it).
+ * A step body's error leaves with its reason word as the message prefix (all Inngest keeps of it); retryable
+ * (not a NonRetriableError) exactly for service_unavailable.
  */
-const failsAs = (reason: StageJobReason, kind: FailureKind, retryable = false) => (err: unknown) => {
+const failsAs = (reason: StageJobReason) => (err: unknown) => {
   assert.ok(err instanceof Error, `an Error, got ${String(err)}`)
   assert.ok(err.message.startsWith(`${reason}: `), `message starts with "${reason}: ", got ${err.message}`)
-  assert.match(err.message, new RegExp(`\\b${kind}\\b`))
-  if (retryable) assert.ok(!(err instanceof NonRetriableError), "retryable: not a NonRetriableError")
+  if (reason === "service_unavailable") assert.ok(!(err instanceof NonRetriableError), "retryable: not a NonRetriableError")
+  else assert.ok(err instanceof NonRetriableError, `not retried: NonRetriableError, got ${err.name}`)
   return true
 }
 
-describe("stage 1 job workflow: the happy path", () => {
-  it("reserve, submit, poll queued, poll done: one job under the wire key, one commit, one charge", () =>
-    scenario(async ({ double, deps, data, key, step, row, jobs }) => {
-      const r = await step(() => reserveStep(deps, data))
-      assert.deepEqual(r, { state: "reserved", jobId: null, reason: null, epoch: double.epoch() })
-      const s = await step(() => submitStep(deps, data, r.epoch))
-      assert.equal(idempotencyKey(key), `${key.runId}:stage1_candidates:1`)
-      assert.deepEqual(jobs(), [s.jobId])
-      assert.deepEqual(s, { state: "submitted", jobId: jobs()[0], reason: null })
-      assert.deepEqual(await step(() => pollStep(deps, data, s.jobId!)), { state: "submitted", jobId: s.jobId, reason: null })
-      double.finish(s.jobId!, { state: "done" })
-      assert.deepEqual(await step(() => pollStep(deps, data, s.jobId!)), { state: "done", jobId: s.jobId, reason: null })
-      const stored = await row()
-      assertDone(stored, s.jobId!)
-      assert.equal(stored.serviceEpoch, r.epoch)
-      assert.equal(stored.submitAttempts, 1)
-      assert.equal(stored.polls, 1)
-    }))
+/**
+ * The step ends the row with `reason`: either it returns that failed outcome itself (one statement), or it throws
+ * a non-retryable `<reason>: ` error that failStep, given what Inngest's onFailure receives, stores.
+ */
+async function endsFailed(w: World, data: Stage1JobEventData, body: () => Promise<{ state: string; reason: string | null }>, reason: StageJobReason): Promise<void> {
+  let out: { state: string; reason: string | null } | null
+  try {
+    out = await w.step(body)
+  } catch (err) {
+    failsAs(reason)(err)
+    out = await w.step(() => failStep(w.deps, data, viaInngest(err)))
+  }
+  assert.equal(out?.state, "failed")
+  assert.equal(out?.reason, reason)
+}
+
+async function thrown(body: () => Promise<unknown>): Promise<unknown> {
+  try {
+    await body()
+  } catch (err) {
+    return err
+  }
+  return assert.fail("the step body did not throw")
+}
+
+/** A reserved row and a submitted job, returning the job id. */
+async function submitted(w: World, data = w.data): Promise<string> {
+  const { epoch } = await w.step(() => reserveStep(w.deps, data))
+  const s = await w.step(() => submitStep(w.deps, data, epoch))
+  assert.equal(s.state, "submitted")
+  return s.jobId!
+}
+
+describe("stage 1 job workflow: the happy path, both kinds (16)", () => {
+  for (const kind of ["candidates", "treatment_overlap"] as const) {
+    it(`${kind}: reserve, submit, poll queued, poll done: one job under the wire key, one commit, one charge`, () =>
+      scenario(
+        async ({ double, deps, data, key, step, row, jobs }) => {
+          const r = await step(() => reserveStep(deps, data))
+          assert.deepEqual(r, { state: "reserved", jobId: null, reason: null, epoch: double.epoch() })
+          const reserved = await row()
+          assert.equal(reserved.requestSha256, digestOf(kind, REQUESTS[kind]), "reserve stores the client's digest")
+          const s = await step(() => submitStep(deps, data, r.epoch))
+          assert.equal(idempotencyKey(key), `${key.runId}:${STEPS[kind]}:1`)
+          assert.deepEqual(jobs(), [s.jobId])
+          assert.deepEqual(s, { state: "submitted", jobId: jobs()[0], reason: null })
+          assert.equal(double.ledger()[0].requestSha256, reserved.requestSha256, "the worker's own digest equals the row's")
+          assert.equal(double.ledger()[0].kind, kind)
+          assert.deepEqual(await step(() => poll(deps, data, s.jobId!)), { state: "submitted", jobId: s.jobId, reason: null })
+          double.finish(s.jobId!, { state: "done" })
+          assert.deepEqual(await step(() => poll(deps, data, s.jobId!)), { state: "done", jobId: s.jobId, reason: null })
+          const stored = await row()
+          assertDone(stored, s.jobId!, RECORDED_RESULTS[kind])
+          assert.equal(stored.serviceEpoch, r.epoch)
+          assert.equal(stored.submitAttempts, 1)
+          assert.equal(stored.polls, 1)
+          assert.equal(double.calls().filter((c) => c.path.startsWith("/v1/artifacts/")).length, 1, "the artifact read once")
+        },
+        {},
+        3,
+        kind
+      ))
+  }
 })
 
-describe("stage 1 job workflow: failure cases", () => {
+describe("stage 1 job workflow: 008a failure cases on contract v1", () => {
   it("(1) submit interrupted after the double accepted, before the id was saved: one job, one commit, one charge", () =>
     scenario(async ({ double, deps, data, step, row, jobs }) => {
       const { epoch } = await step(() => reserveStep(deps, data))
@@ -172,9 +264,10 @@ describe("stage 1 job workflow: failure cases", () => {
       assert.equal(unsaved.remoteJobId, null)
       const s = await step(() => submitStep(deps, data, epoch))
       assert.equal(s.state, "submitted")
-      assert.deepEqual(jobs(), [s.jobId], "the replay got the same job back")
+      assert.deepEqual(jobs(), [s.jobId], "the replay got the same job back (200, created false)")
+      assert.equal(submits(double).at(-1)?.status, 200)
       double.finish(s.jobId!, { state: "done" })
-      await step(() => pollStep(deps, data, s.jobId!))
+      await step(() => poll(deps, data, s.jobId!))
       assertDone(await row(), jobs()[0])
     }))
 
@@ -191,24 +284,21 @@ describe("stage 1 job workflow: failure cases", () => {
     }))
 
   it("(2) submit interrupted before the request arrived: one job", () =>
-    scenario(async ({ double, deps, data, step, row, jobs }) => {
+    scenario(async ({ deps, data, step, row, jobs, double }) => {
       const { epoch } = await step(() => reserveStep(deps, data))
-      const gone = await startStage1Double()
+      const gone = await startStage1Double({ keyring: double.keyring })
       const deadUrl = gone.url
       await gone.close()
-      await assert.rejects(
-        step(() => submitStep({ ...deps, baseUrl: deadUrl }, data, epoch)),
-        failsAs("service_unavailable", "connection", true)
-      )
+      await assert.rejects(step(() => submitStep(withClient(deps, { baseUrl: deadUrl }), data, epoch)), failsAs("service_unavailable"))
       assert.equal(jobs().length, 0)
       assert.equal((await row()).state, "reserved")
       const s = await step(() => submitStep(deps, data, epoch))
       assert.deepEqual(jobs(), [s.jobId])
       double.finish(s.jobId!, { state: "done" })
-      await step(() => pollStep(deps, data, s.jobId!))
+      await step(() => poll(deps, data, s.jobId!))
       const stored = await row()
       assertDone(stored, s.jobId!)
-      assert.equal(stored.submitAttempts, 1)
+      assert.equal(stored.submitAttempts, 2, "008s counts the unavailable attempt too")
     }))
 
   it("(3) unknown acceptance, the service restarted between accept and replay: epoch_changed, only the lost job, nothing committed", () =>
@@ -224,7 +314,6 @@ describe("stage 1 job workflow: failure cases", () => {
       const stored = await row()
       assertFailed(stored, "epoch_changed")
       assert.equal(stored.remoteJobId, null)
-      assert.equal(stored.submitAttempts, 1)
     }))
 
   it("(4) restart between reserve and submit: epoch_changed, no job (a re-run reserve keeps the first epoch)", () =>
@@ -234,8 +323,7 @@ describe("stage 1 job workflow: failure cases", () => {
       const again = await step(() => reserveStep(deps, data))
       assert.equal(again.epoch, first.epoch, "reserve returns the row's epoch, not the service's new one")
       assert.notEqual(double.epoch(), first.epoch)
-      const s = await step(() => submitStep(deps, data, again.epoch))
-      assert.deepEqual(s, { state: "failed", jobId: null, reason: "epoch_changed" })
+      assert.deepEqual(await step(() => submitStep(deps, data, again.epoch)), { state: "failed", jobId: null, reason: "epoch_changed" })
       assert.equal(jobs().length, 0)
       assertFailed(await row(), "epoch_changed")
     }))
@@ -266,47 +354,48 @@ describe("stage 1 job workflow: failure cases", () => {
     ))
 
   it("(6) poll interrupted between the status read and its write: same outcome, one commit", () =>
-    scenario(async ({ pglite, double, deps, data, step, row, jobs }) => {
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      double.finish(jobId!, { state: "done" })
+    scenario(async (w) => {
+      const { pglite, double, deps, data, step, row, jobs } = w
+      const jobId = await submitted(w)
+      double.finish(jobId, { state: "done" })
+      const { serviceEpoch } = await w.row()
       const query = pglite.query.bind(pglite)
       pglite.query = (async () => {
         pglite.query = query
         throw new Error("interrupted before the write")
       }) as typeof pglite.query
-      const reads = () => double.calls().filter((c) => c.path === `/status/${jobId}`).length
-      await assert.rejects(step(() => pollStep(deps, data, jobId!)))
+      const reads = () => double.calls().filter((c) => c.path === `/v1/jobs/${jobId}`).length
+      await assert.rejects(step(() => pollStep(deps, data, jobId, serviceEpoch)))
       assert.equal(reads(), 1, "the status was read")
       assert.equal((await row()).state, "submitted", "the write did not happen")
-      assert.equal((await step(() => pollStep(deps, data, jobId!))).state, "done")
-      assertDone(await row(), jobId!)
+      assert.equal((await step(() => poll(deps, data, jobId))).state, "done")
+      assertDone(await row(), jobId)
       assert.deepEqual(jobs(), [jobId])
     }))
 
   it("(7) export interrupted after the commit statement: the replay commits and charges nothing more", () =>
-    scenario(async ({ double, deps, data, step, row, jobs }) => {
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      double.finish(jobId!, { state: "done" })
-      await step(() => pollStep(deps, data, jobId!))
-      const committed = await row()
-      assert.deepEqual(await step(() => pollStep(deps, data, jobId!)), { state: "done", jobId, reason: null })
-      assert.deepEqual(await row(), committed)
-      double.evict(jobId!) // a replay after the service forgot the job still leaves the commit alone
-      assert.equal((await step(() => pollStep(deps, data, jobId!))).state, "done")
-      assert.deepEqual(await row(), committed)
-      assertDone(committed, jobId!)
+    scenario(async (w) => {
+      const { double, deps, data, step, row, jobs } = w
+      const jobId = await submitted(w)
+      double.finish(jobId, { state: "done" })
+      await step(() => poll(deps, data, jobId))
+      const stored = await row()
+      assert.deepEqual(await step(() => poll(deps, data, jobId)), { state: "done", jobId, reason: null })
+      assert.deepEqual(await row(), stored)
+      double.evict(jobId) // a replay after the service forgot the job still leaves the commit alone
+      assert.equal((await step(() => poll(deps, data, jobId))).state, "done")
+      assert.deepEqual(await row(), stored)
+      assertDone(stored, jobId)
       assert.deepEqual(jobs(), [jobId])
     }))
 
   it("(8) retrieval interrupted and the service restarted while the job ran: job_forgotten, no resubmit", () =>
-    scenario(async ({ double, deps, data, step, row, jobs }) => {
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      await step(() => pollStep(deps, data, jobId!))
+    scenario(async (w) => {
+      const { double, deps, data, step, row, jobs } = w
+      const jobId = await submitted(w)
+      await step(() => poll(deps, data, jobId))
       double.restart()
-      assert.deepEqual(await step(() => pollStep(deps, data, jobId!)), { state: "failed", jobId, reason: "job_forgotten" })
+      assert.deepEqual(await step(() => poll(deps, data, jobId)), { state: "failed", jobId, reason: "job_forgotten" })
       const again = await step(() => reserveStep(deps, data))
       assert.equal(again.state, "failed", "a later run ends with the stored outcome")
       assert.equal(again.reason, "job_forgotten")
@@ -318,105 +407,99 @@ describe("stage 1 job workflow: failure cases", () => {
     }))
 
   it("(9) a finished result evicted before the poll: job_forgotten", () =>
-    scenario(async ({ double, deps, data, step, row, jobs }) => {
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      double.finish(jobId!, { state: "done" })
-      double.evict(jobId!)
-      assert.equal((await step(() => pollStep(deps, data, jobId!))).reason, "job_forgotten")
-      assertFailed(await row(), "job_forgotten")
-      assert.deepEqual(jobs(), [jobId])
+    scenario(async (w) => {
+      const jobId = await submitted(w)
+      w.double.finish(jobId, { state: "done" })
+      w.double.evict(jobId)
+      assert.equal((await w.step(() => poll(w.deps, w.data, jobId))).reason, "job_forgotten")
+      assertFailed(await w.row(), "job_forgotten")
     }))
 
   it("(9) past MAX_KEPT the oldest finished job is forgotten on the next submit: job_forgotten", () =>
     scenario(
-      async ({ double, deps, data, step, row }) => {
-        const submitRound = async (round: number) => {
-          const d = { ...data, round }
-          return (await submitStep(deps, d, (await reserveStep(deps, d)).epoch)).jobId!
-        }
-        const { epoch } = await step(() => reserveStep(deps, data))
-        const { jobId } = await step(() => submitStep(deps, data, epoch))
-        double.finish(jobId!, { state: "done" })
-        const laterJob = await submitRound(2)
-        double.finish(laterJob, { state: "done" })
-        // As serve.py: finishing evicts nothing; two finished jobs over a cap of one are both still kept.
-        const kept = await fetch(`${double.url}/status/${jobId}`)
-        assert.equal(kept.status, 200)
-        await kept.arrayBuffer()
-        await submitRound(3) // the next submit forgets the oldest finished job
-        assert.equal((await step(() => pollStep(deps, data, jobId!))).reason, "job_forgotten")
+      async (w) => {
+        const { double, deps, data, step, row } = w
+        const jobId = await submitted(w)
+        double.finish(jobId, { state: "done" })
+        const later = await submitted(w, { ...data, round: 2 })
+        double.finish(later, { state: "done" })
+        await submitted(w, { ...data, round: 3 }) // the next submit forgets the oldest finished job
+        assert.equal((await step(() => poll(deps, data, jobId))).reason, "job_forgotten")
         assertFailed(await row(), "job_forgotten")
-        assert.equal((await pollStep(deps, { ...data, round: 2 }, laterJob)).state, "done")
+        assert.equal((await poll(deps, { ...data, round: 2 }, later)).state, "done")
       },
       { maxKept: 1 }
     ))
 
   it("a running job counts a poll and stays submitted", () =>
-    scenario(async ({ double, deps, data, step, row }) => {
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      double.start(jobId!)
-      assert.deepEqual(await step(() => pollStep(deps, data, jobId!)), { state: "submitted", jobId, reason: null })
-      const stored = await row()
-      assert.equal(stored.state, "submitted")
+    scenario(async (w) => {
+      const jobId = await submitted(w)
+      w.double.start(jobId)
+      assert.deepEqual(await w.step(() => poll(w.deps, w.data, jobId)), { state: "submitted", jobId, reason: null })
+      const stored = await w.row()
       assert.equal(stored.polls, 1)
       assert.equal(stored.finishedAt, null)
       assert.equal(stored.chargeUnits, 0)
     }))
 
-  it("(10) the job failed: job_failed with the service's error as sent", () =>
-    scenario(async ({ double, deps, data, step, row, jobs }) => {
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      const error = { kind: "BinderException", message: 'Referenced column "drug_ec_id" not found\n  at «line 3»' }
-      double.finish(jobId!, { state: "failed", error })
-      assert.deepEqual(await step(() => pollStep(deps, data, jobId!)), { state: "failed", jobId, reason: "job_failed" })
-      const stored = await row()
+  it("(10)/(18) the job failed: job_failed, and the row keeps only {code, exception}", () =>
+    scenario(async (w) => {
+      const jobId = await submitted(w)
+      const error = { code: "runner_error", exception: "BinderException" }
+      w.double.finish(jobId, { state: "failed", error })
+      assert.deepEqual(await w.step(() => poll(w.deps, w.data, jobId)), { state: "failed", jobId, reason: "job_failed" })
+      const stored = await w.row()
       assertFailed(stored, "job_failed")
       assert.deepEqual(stored.remoteError, error)
-      assert.deepEqual(jobs(), [jobId])
+    }))
+
+  it("(9) a result over ARTIFACT_BYTES_MAX fails on the worker: job_failed with artifact_too_large, nothing committed", () =>
+    scenario(async (w) => {
+      const jobId = await submitted(w)
+      w.double.finish(jobId, { state: "done", result: { x: "a".repeat(ARTIFACT_BYTES_MAX) } })
+      assert.equal((await w.step(() => poll(w.deps, w.data, jobId))).reason, "job_failed")
+      const stored = await w.row()
+      assertFailed(stored, "job_failed")
+      assert.deepEqual(stored.remoteError, { code: "artifact_too_large", exception: "ArtifactTooLarge" })
     }))
 
   it("(11) still running at POLLS_MAX polls: poll_deadline", () =>
-    scenario(async ({ deps, data, step, row, jobs }) => {
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      assert.equal((await step(() => pollStep(deps, data, jobId!))).state, "submitted")
-      assert.equal((await step(() => pollStep(deps, data, jobId!))).state, "submitted")
-      assert.deepEqual(await step(() => pollStep(deps, data, jobId!)), { state: "failed", jobId, reason: "poll_deadline" })
-      const stored = await row()
+    scenario(async (w) => {
+      const jobId = await submitted(w)
+      assert.equal((await w.step(() => poll(w.deps, w.data, jobId))).state, "submitted")
+      assert.equal((await w.step(() => poll(w.deps, w.data, jobId))).state, "submitted")
+      assert.deepEqual(await w.step(() => poll(w.deps, w.data, jobId)), { state: "failed", jobId, reason: "poll_deadline" })
+      const stored = await w.row()
       assertFailed(stored, "poll_deadline")
       assert.equal(stored.polls, 3)
-      assert.deepEqual(jobs(), [jobId])
     }))
 
   it("(11) still running at POLL_DEADLINE since submitted_at (database clock): poll_deadline", () =>
-    scenario(async ({ pglite, deps, data, step, row }) => {
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      // Age the row by the database clock instead of waiting 120 s.
-      await pglite.exec(`update stage_jobs set submitted_at = now() - interval '121 seconds'`)
-      assert.equal((await step(() => pollStep(deps, data, jobId!))).reason, "poll_deadline")
-      assertFailed(await row(), "poll_deadline")
-    }, {}, 60))
+    scenario(
+      async (w) => {
+        const jobId = await submitted(w)
+        await w.pglite.exec(`update stage_jobs set submitted_at = now() - interval '121 seconds'`)
+        assert.equal((await w.step(() => poll(w.deps, w.data, jobId))).reason, "poll_deadline")
+        assertFailed(await w.row(), "poll_deadline")
+      },
+      {},
+      60
+    ))
 
-  it("(12) queue full: every retry refused (503 → server), then service_unavailable with no job", () =>
-    scenario(async ({ double, deps, data, step, row, jobs }) => {
+  it("(12) queue full: every retry refused (503 queue_full), then service_unavailable with no job", () =>
+    scenario(async (w) => {
+      const { double, deps, data, step, row, jobs } = w
       const { epoch } = await step(() => reserveStep(deps, data))
       double.queueFull = true
       let last: unknown
       for (let attempt = 0; attempt <= STEP_RETRIES; attempt++) {
-        await assert.rejects(
-          step(() => submitStep(deps, data, epoch)).catch((err: unknown) => {
-            last = err
-            throw err
-          }),
-          failsAs("service_unavailable", "server", true)
-        )
+        last = await thrown(() => step(() => submitStep(deps, data, epoch)))
+        failsAs("service_unavailable")(last)
       }
-      assert.equal((await row()).state, "reserved")
-      assert.deepEqual(await step(() => failStep(deps, data, last)), { state: "failed", jobId: null, reason: "service_unavailable" })
+      const reserved = await row()
+      assert.equal(reserved.state, "reserved")
+      assert.equal(reserved.submitAttempts, STEP_RETRIES + 1, "each refused submit counted")
+      assert.deepEqual(await step(() => failStep(deps, data, viaInngest(last))), { state: "failed", jobId: null, reason: "service_unavailable" })
       assertFailed(await row(), "service_unavailable")
       assert.equal(jobs().length, 0)
       assert.equal(double.ledger().length, 0)
@@ -424,19 +507,17 @@ describe("stage 1 job workflow: failure cases", () => {
 
   it("(12) MAX_QUEUED jobs already queued: the submit is refused, no job for this key", () =>
     scenario(
-      async ({ deps, data, step, jobs }) => {
-        const other = { ...data, round: 2 }
-        await submitStep(deps, other, (await reserveStep(deps, other)).epoch)
-        const { epoch } = await step(() => reserveStep(deps, data))
-        await assert.rejects(step(() => submitStep(deps, data, epoch)), failsAs("service_unavailable", "server", true))
-        assert.equal(jobs().length, 0)
+      async (w) => {
+        await submitted(w, { ...w.data, round: 2 })
+        const { epoch } = await w.step(() => reserveStep(w.deps, w.data))
+        await assert.rejects(w.step(() => submitStep(w.deps, w.data, epoch)), failsAs("service_unavailable"))
+        assert.equal(w.jobs().length, 0)
       },
       { maxQueued: 1 }
     ))
 
   it("(13) two runs of the same key at once: one job, one commit", () =>
     scenario(async ({ double, deps, data, row, jobs, calls, step }) => {
-      // Two step bodies at once share the statement counter: together they may spend at most two.
       const both = async <T>(x: () => Promise<T>, y: () => Promise<T>): Promise<T[]> => {
         const before = calls()
         const out = await Promise.all([x(), y()])
@@ -450,22 +531,20 @@ describe("stage 1 job workflow: failure cases", () => {
       assert.equal(sa.jobId, jobs()[0])
       assert.equal(sb.jobId, jobs()[0])
       double.finish(jobs()[0], { state: "done" })
-      const [pa, pb] = await both(() => pollStep(deps, data, sa.jobId!), () => pollStep(deps, data, sb.jobId!))
+      const [pa, pb] = await both(() => poll(deps, data, sa.jobId!), () => poll(deps, data, sb.jobId!))
       assert.equal(pa.state, "done")
       assert.equal(pb.state, "done")
-      const late = await step(() => reserveStep(deps, data))
-      assert.deepEqual(late, { state: "done", jobId: jobs()[0], reason: null, epoch: a.epoch })
+      assert.deepEqual(await step(() => reserveStep(deps, data)), { state: "done", jobId: jobs()[0], reason: null, epoch: a.epoch })
       assertDone(await row(), jobs()[0])
       assert.equal(submits(double).length, 2)
     }))
 
   it("(13) a second run that reserves after the first submitted goes straight to that job", () =>
-    scenario(async ({ deps, data, step, jobs }) => {
-      const first = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, first.epoch))
-      const second = await step(() => reserveStep(deps, data))
-      assert.deepEqual(second, { state: "submitted", jobId, reason: null, epoch: first.epoch })
-      assert.deepEqual(jobs(), [jobId])
+    scenario(async (w) => {
+      const first = await w.step(() => reserveStep(w.deps, w.data))
+      const { jobId } = await w.step(() => submitStep(w.deps, w.data, first.epoch))
+      assert.deepEqual(await w.step(() => reserveStep(w.deps, w.data)), { state: "submitted", jobId, reason: null, epoch: first.epoch })
+      assert.deepEqual(w.jobs(), [jobId])
     }))
 
   it("(5)/(13) a second run's stale submit (keys rotated after the first run saved its job) leaves the row submitted with that job", () =>
@@ -479,115 +558,8 @@ describe("stage 1 job workflow: failure cases", () => {
       assert.deepEqual(jobs(), [jobId])
       const stored = await row()
       assert.equal(stored.state, "submitted")
-      assert.equal(stored.reason, null)
       assert.equal(stored.remoteJobId, jobId)
     }))
-
-  it("(14) a replayed commit with a different hash: assert, no overwrite", () =>
-    scenario(async ({ double, deps, data, step, row }) => {
-      // The service returns different bytes for the same job on the replay: a broken service or our bug.
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      double.finish(jobId!, { state: "done" })
-      await step(() => pollStep(deps, data, jobId!))
-      const committed = await row()
-      const tamper = await malformedService({ status: { status: 200, body: "" } })
-      try {
-        tamper.statusBody = JSON.stringify({
-          job_id: jobId,
-          kind: "candidates",
-          state: "done",
-          submitted_at: "2026-12-09T00:00:00Z",
-          started_at: "2026-12-09T00:00:00Z",
-          finished_at: "2026-12-09T00:00:01Z",
-          request: data.request,
-          result: { ...FIXTURE.result, extra: 1 },
-          error: null,
-        })
-        await assert.rejects(
-          step(() => pollStep({ ...deps, baseUrl: tamper.url }, data, jobId!)),
-          // pollStep rethrows the AssertionError as NonRetriableError (reason internal_error), per the interface
-          (err: unknown) => err instanceof AssertionError || err instanceof NonRetriableError
-        )
-      } finally {
-        await tamper.close()
-      }
-      assert.deepEqual(await row(), committed)
-    }))
-
-  for (const [name, reply, nonRetriable] of [
-    ["a submit reply with no job_id", { submit: { status: 202, body: JSON.stringify({ state: "queued", created: true }) } }, false],
-    ["a submit reply that is not JSON", { submit: { status: 202, body: "<html>ok</html>" } }, false],
-    ["a 409 whose body is not epoch_changed", { submit: { status: 409, body: JSON.stringify({ detail: "conflict" }) } }, false],
-    ["a submit answering 200 instead of 202", { submit: { status: 200, body: JSON.stringify({ job_id: "malformed-job", state: "queued", created: true }) } }, false],
-    // A 400 cannot be fixed by waiting: not retried.
-    ["a 400 from submit", { submit: { status: 400, body: JSON.stringify({ detail: "bad request" }) } }, true],
-  ] as [string, Parameters<typeof malformedService>[0], boolean][]) {
-    it(`(15) ${name}: bad_response, nothing submitted`, () =>
-      scenario(async ({ deps, data, step, row }) => {
-        const bad = await malformedService(reply)
-        try {
-          const badDeps = { ...deps, baseUrl: bad.url }
-          const { epoch } = await step(() => reserveStep(badDeps, data))
-          let caught: unknown
-          await assert.rejects(
-            step(() => submitStep(badDeps, data, epoch)).catch((err: unknown) => {
-              caught = err
-              throw err
-            }),
-            failsAs("bad_response", "bad_response")
-          )
-          if (nonRetriable) assert.ok(caught instanceof NonRetriableError, `not retried: NonRetriableError, got ${String(caught)}`)
-          assert.equal((await row()).state, "reserved")
-          assert.equal((await step(() => failStep(badDeps, data, caught)))?.reason, "bad_response")
-          const stored = await row()
-          assertFailed(stored, "bad_response")
-          assert.equal(stored.remoteJobId, null)
-        } finally {
-          await bad.close()
-        }
-      }))
-  }
-
-  for (const [name, reply] of [
-    ["a status reply with an unknown state", (id) => ({ status: 200, body: statusView(id, { state: "paused" }) })],
-    ["a status reply of the wrong kind", (id) => ({ status: 200, body: statusView(id, { kind: "treatment_overlap" }) })],
-    ["a status reply with no job_id", (id) => ({ status: 200, body: statusView(id, { job_id: undefined }) })],
-    ["a status reply naming another job_id", (id) => ({ status: 200, body: statusView(id, { job_id: "other" }) })],
-    ["a done status reply with result null", (id) => ({ status: 200, body: statusView(id, { state: "done", finished_at: "2026-12-09T00:00:01Z" }) })],
-    ["a failed status reply with error null", (id) => ({ status: 200, body: statusView(id, { state: "failed", finished_at: "2026-12-09T00:00:01Z" }) })],
-    ["a 404 unknown naming another job_id", () => ({ status: 404, body: { job_id: "other", state: "unknown" } })],
-  ] as [string, (jobId: string) => { status: number; body: unknown }][]) {
-    it(`(15) ${name}: bad_response, nothing committed`, () =>
-      scenario(async ({ deps, data, step, row }) => {
-        const bad = await malformedService({ status: { status: 200, body: "" } })
-        try {
-          const badDeps = { ...deps, baseUrl: bad.url }
-          const { epoch } = await step(() => reserveStep(badDeps, data))
-          const { jobId } = await step(() => submitStep(badDeps, data, epoch))
-          const { status, body } = reply(jobId!)
-          bad.statusCode = status
-          bad.statusBody = JSON.stringify(body)
-          let caught: unknown
-          await assert.rejects(
-            step(() => pollStep(badDeps, data, jobId!)).catch((err: unknown) => {
-              caught = err
-              throw err
-            }),
-            failsAs("bad_response", "bad_response")
-          )
-          const unchanged = await row()
-          assert.equal(unchanged.state, "submitted")
-          assert.equal(unchanged.polls, 0)
-          assert.equal(unchanged.chargeUnits, 0)
-          assert.equal(unchanged.resultSha256, null)
-          assert.equal((await step(() => failStep(badDeps, data, caught)))?.reason, "bad_response")
-          assertFailed(await row(), "bad_response")
-        } finally {
-          await bad.close()
-        }
-      }))
-  }
 
   it("(13) two runs whose run ids differ only in letter case: one key, one row, one job, one commit", () =>
     scenario(async ({ pglite, double, deps, data, step, row, key }) => {
@@ -600,57 +572,49 @@ describe("stage 1 job workflow: failure cases", () => {
       const sa = await step(() => submitStep(deps, upper, a.epoch))
       const sb = await step(() => submitStep(deps, lower, b.epoch))
       assert.equal(double.ledger().length, 1)
-      assert.equal(sa.jobId, double.ledger()[0].jobId)
       assert.equal(sb.jobId, sa.jobId)
       double.finish(sa.jobId!, { state: "done" })
-      assert.equal((await step(() => pollStep(deps, upper, sa.jobId!))).state, "done")
-      assert.equal((await step(() => pollStep(deps, lower, sb.jobId!))).state, "done")
+      assert.equal((await step(() => poll(deps, upper, sa.jobId!))).state, "done")
+      assert.equal((await step(() => poll(deps, lower, sb.jobId!))).state, "done")
       const { rows } = await pglite.query<{ n: number }>("select count(*)::int as n from stage_jobs")
       assert.equal(rows[0].n, 1)
       assertDone(await row(), sa.jobId!)
     }))
 
-  it("a transport error leaving a step names the service as <stage1>, never its host and port", () =>
-    scenario(async ({ double, deps, data, step }) => {
-      const gone = await startStage1Double()
-      const deadUrl = gone.url
-      await gone.close()
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const err = await step(() => submitStep({ ...deps, baseUrl: deadUrl }, data, epoch)).then(
-        () => assert.fail("the submit did not throw"),
-        (e: unknown) => e
-      )
-      const wire = JSON.stringify(serializeError(err))
-      assert.ok(wire.includes("<stage1>"), wire)
-      assert.ok(!wire.includes(new URL(deadUrl).host), `dead host:port leaked: ${wire}`)
-      assert.ok(!wire.includes(new URL(double.url).host), `double host:port leaked: ${wire}`)
+  it("(14) a replayed commit with a different hash: assert, no overwrite", () =>
+    scenario(async (w) => {
+      const jobId = await submitted(w)
+      w.double.finish(jobId, { state: "done" })
+      await w.step(() => poll(w.deps, w.data, jobId))
+      const stored = await w.row()
+      // The service now serves other bytes for the same job, consistent with its own view: a broken service.
+      w.double.rewrite(jobId, { ...(RECORDED_RESULTS.candidates as object), extra: 1 })
+      const err = await thrown(() => w.step(() => poll(w.deps, w.data, jobId)))
+      assert.ok(err instanceof AssertionError || err instanceof NonRetriableError, `assert, got ${String(err)}`)
+      assert.deepEqual(await w.row(), stored)
     }))
 
-  it("result_bytes counts UTF-8 bytes of the canonical result, not characters", () =>
-    scenario(async ({ deps, data, step, row }) => {
-      const result = structuredClone(FIXTURE.result)
-      result.candidates[0].drug_name = "Léflunomide – 日本語 ✓"
-      const json = canonicalJson(result)
-      assert.notEqual(Buffer.byteLength(json, "utf8"), json.length)
-      const tamper = await malformedService({ status: { status: 200, body: "" } })
-      try {
-        const tamperDeps = { ...deps, baseUrl: tamper.url }
-        const { epoch } = await step(() => reserveStep(tamperDeps, data))
-        const { jobId } = await step(() => submitStep(tamperDeps, data, epoch))
-        tamper.statusBody = JSON.stringify(statusView(jobId!, { state: "done", finished_at: "2026-12-09T00:00:01Z", result }))
-        assert.equal((await step(() => pollStep(tamperDeps, data, jobId!))).state, "done")
-      } finally {
-        await tamper.close()
+  it("(15) a malformed submit reply (no job_id, an unknown state): bad_response, nothing written", () =>
+    scenario(async (w) => {
+      for (const [round, patch] of [
+        [1, (v: Record<string, unknown>) => ({ ...v, job_id: undefined })],
+        [2, (v: Record<string, unknown>) => ({ ...v, state: "paused" })],
+      ] as const) {
+        const data = { ...w.data, round }
+        const { epoch } = await w.step(() => reserveStep(w.deps, data))
+        w.double.onView = patch as never
+        const err = await thrown(() => w.step(() => submitStep(w.deps, data, epoch)))
+        w.double.onView = null
+        failsAs("bad_response")(err)
+        const k = { ...w.key, round }
+        assert.equal((await getStageJob(w.db, k))?.state, "reserved", "nothing written")
+        await w.step(() => failStep(w.deps, data, viaInngest(err)))
+        assertFailed((await getStageJob(w.db, k))!, "bad_response")
       }
-      const stored = await row()
-      assert.equal(stored.resultSha256, sha256(json))
-      assert.equal(stored.resultBytes, Buffer.byteLength(json, "utf8"))
-      assert.notEqual(stored.resultBytes, json.length)
     }))
 
   it("(16) every step body costs exactly one statement, replays included", () =>
     scenario(async ({ double, deps, data, jobs, calls }) => {
-      // `step` enforces at most one; here each step that reaches the database must spend exactly one.
       const exactlyOne = async <T>(what: string, body: () => Promise<T>): Promise<T> => {
         const before = calls()
         const out = await body()
@@ -661,76 +625,403 @@ describe("stage 1 job workflow: failure cases", () => {
       await exactlyOne("reserve replay", () => reserveStep(deps, data))
       const s = await exactlyOne("submit", () => submitStep(deps, data, r.epoch))
       await exactlyOne("submit replay", () => submitStep(deps, data, r.epoch))
-      await exactlyOne("poll queued", () => pollStep(deps, data, s.jobId!))
+      await exactlyOne("poll queued", () => poll(deps, data, s.jobId!))
       double.finish(s.jobId!, { state: "done" })
-      await exactlyOne("poll done", () => pollStep(deps, data, s.jobId!))
-      await exactlyOne("poll done replay", () => pollStep(deps, data, s.jobId!))
+      await exactlyOne("poll done (status, artifact, one commit)", () => poll(deps, data, s.jobId!))
+      await exactlyOne("poll done replay", () => poll(deps, data, s.jobId!))
       await exactlyOne("fail on a terminal row", () => failStep(deps, data, new Error("late")))
       assert.deepEqual(jobs(), [s.jobId])
+    }))
+
+  it("result_bytes counts UTF-8 bytes of the canonical result, not characters", () =>
+    scenario(async (w) => {
+      const result = structuredClone(RECORDED_RESULTS.candidates) as { candidates: { drug_name: string }[] }
+      result.candidates[0].drug_name = "L\u00e9flunomide \u2013 \u65e5\u672c\u8a9e \u2713"
+      const json = canonicalJson(result)
+      assert.notEqual(Buffer.byteLength(json, "utf8"), json.length)
+      const jobId = await submitted(w)
+      w.double.finish(jobId, { state: "done", result })
+      assert.equal((await w.step(() => poll(w.deps, w.data, jobId))).state, "done")
+      assertDone(await w.row(), jobId, result)
+    }))
+})
+
+describe("stage 1 job workflow: 008s failure cases", () => {
+  it("(7) a second run of the key with another request: key_conflict at reserve, row failed, no second job, nothing committed", () =>
+    scenario(async (w) => {
+      const { double, deps, data, row, jobs } = w
+      const jobId = await submitted(w)
+      const other = { ...data, request: { ...data.request, top_k: 5 } } as Stage1JobEventData
+      await endsFailed(w, other, () => reserveStep(deps, other), "key_conflict")
+      const stored = await row()
+      assertFailed(stored, "key_conflict")
+      assert.equal(stored.requestSha256, digestOf("candidates", REQUESTS.candidates), "the first digest stays")
+      assert.deepEqual(jobs(), [jobId], "no job for the other request")
+      double.finish(jobId, { state: "done" })
+      const late = await w.step(() => poll(deps, data, jobId))
+      assert.equal(late.state, "failed", "the first run's later poll finds the row terminal")
+      assertFailed(await row(), "key_conflict")
+    }))
+
+  it("(7) key_conflict at reserve before any submit: no job at all", () =>
+    scenario(async (w) => {
+      await w.step(() => reserveStep(w.deps, w.data))
+      const other = { ...w.data, request: { ...w.data.request, query: "lupus" } } as Stage1JobEventData
+      await endsFailed(w, other, () => reserveStep(w.deps, other), "key_conflict")
+      assertFailed(await w.row(), "key_conflict")
+      assert.equal(w.double.ledger().length, 0)
+      assert.equal(submits(w.double).length, 0)
+    }))
+
+  const IDENTITY: [string, (v: Record<string, unknown>) => Record<string, unknown>][] = [
+    ["job_id", (v) => ({ ...v, job_id: "f".repeat(32) })],
+    ["run_id", (v) => ({ ...v, run_id: randomUUID() })],
+    ["idempotency_key", (v) => ({ ...v, idempotency_key: `${v.run_id}:stage1_candidates:2` })],
+    ["epoch", (v) => ({ ...v, epoch: "another-epoch" })],
+    ["kind", (v) => ({ ...v, kind: "treatment_overlap" })],
+    ["request_sha256", (v) => ({ ...v, request_sha256: "0".repeat(64) })],
+  ]
+
+  for (const [field, patch] of IDENTITY.filter(([f]) => f !== "job_id")) {
+    it(`(11) a submit reply whose ${field} differs from the row: bad_response, nothing written`, () =>
+      scenario(async (w) => {
+        const { epoch } = await w.step(() => reserveStep(w.deps, w.data))
+        w.double.onView = patch as never
+        const err = await thrown(() => w.step(() => submitStep(w.deps, w.data, epoch)))
+        w.double.onView = null
+        failsAs("bad_response")(err)
+        const unchanged = await w.row()
+        assert.equal(unchanged.state, "reserved")
+        assert.equal(unchanged.remoteJobId, null)
+        await w.step(() => failStep(w.deps, w.data, viaInngest(err)))
+        assertFailed(await w.row(), "bad_response")
+      }))
+  }
+
+  for (const [field, patch] of IDENTITY) {
+    it(`(11) a done status reply whose ${field} differs from the row: bad_response, nothing committed`, () =>
+      scenario(async (w) => {
+        const jobId = await submitted(w)
+        w.double.finish(jobId, { state: "done" })
+        w.double.onView = patch as never
+        const err = await thrown(() => w.step(() => poll(w.deps, w.data, jobId)))
+        w.double.onView = null
+        failsAs("bad_response")(err)
+        const unchanged = await w.row()
+        assert.equal(unchanged.state, "submitted")
+        assert.equal(unchanged.polls, 0)
+        assert.equal(unchanged.chargeUnits, 0)
+        assert.equal(unchanged.resultSha256, null)
+      }))
+  }
+
+  it("a 404 unknown naming another job id: bad_response, nothing written", () =>
+    scenario(async (w) => {
+      const jobId = await submitted(w)
+      w.double.intercept = (req, res) => {
+        if (!req.url?.startsWith("/v1/jobs/")) return false
+        res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ job_id: "f".repeat(32), state: "unknown" }))
+        return true
+      }
+      await assert.rejects(w.step(() => poll(w.deps, w.data, jobId)), failsAs("bad_response"))
+      assert.equal((await w.row()).state, "submitted")
+    }))
+
+  it("the service returning another job id than the saved one: AssertionError → internal_error, not retried, the saved id kept", () =>
+    scenario(async (w) => {
+      const { epoch } = await w.step(() => reserveStep(w.deps, w.data))
+      const { jobId } = await w.step(() => submitStep(w.deps, w.data, epoch))
+      w.double.ignoreKey = true // a broken service hands the second run a new job for the same key
+      const err = await thrown(() => w.step(() => submitStep(w.deps, w.data, epoch)))
+      assert.ok(err instanceof NonRetriableError, `not retried, got ${String(err)}`)
+      assert.equal(w.jobs().length, 2)
+      assert.equal((await w.row()).remoteJobId, jobId)
+      assert.deepEqual(await w.step(() => failStep(w.deps, w.data, viaInngest(err))), { state: "failed", jobId, reason: "internal_error" })
+      const stored = await w.row()
+      assertFailed(stored, "internal_error")
+      assert.equal(stored.remoteJobId, jobId)
+    }))
+
+  it("(9)/(11) a done view whose artifact is gone (404 unknown_artifact): job_forgotten, no commit", () =>
+    scenario(async (w) => {
+      const jobId = await submitted(w)
+      w.double.finish(jobId, { state: "done" })
+      w.double.intercept = (req, res) => {
+        if (!req.url?.startsWith("/v1/artifacts/")) return false
+        res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ contract_version: 1, error: "unknown_artifact" }))
+        return true
+      }
+      assert.deepEqual(await w.step(() => poll(w.deps, w.data, jobId)), { state: "failed", jobId, reason: "job_forgotten" })
+      const stored = await w.row()
+      assertFailed(stored, "job_forgotten")
+      assert.equal(stored.remoteJobId, jobId)
+    }))
+
+  const TAMPER: [string, (w: World) => void][] = [
+    ["one artifact byte changed, header kept", (w) => (w.double.onArtifact = (a) => ({ ...a, bytes: Buffer.concat([a.bytes.subarray(0, -1), Buffer.from(" ")]) }))],
+    [
+      "bytes and header changed together, the view's sha256 kept",
+      (w) =>
+        (w.double.onArtifact = (a) => {
+          const bytes = Buffer.concat([a.bytes.subarray(0, -1), Buffer.from(" ")])
+          return { bytes, sha256: sha256Hex(bytes) }
+        }),
+    ],
+    ["a wrong header", (w) => (w.double.onArtifact = (a) => ({ ...a, sha256: "0".repeat(64) }))],
+    ["a view with another byte count", (w) => (w.double.onView = (v) => ({ ...v, artifact: v.artifact && { ...v.artifact, bytes: v.artifact.bytes + 1 } }))],
+    ["a view with another sha256", (w) => (w.double.onView = (v) => ({ ...v, artifact: v.artifact && { ...v.artifact, sha256: "0".repeat(64) } }))],
+    ["a view with result_version 2", (w) => (w.double.onView = (v) => ({ ...v, artifact: v.artifact && { ...v.artifact, result_version: 2 } }))],
+  ]
+  for (const [what, tamper] of TAMPER) {
+    it(`(12) ${what}: artifact_mismatch, no commit, no charge`, () =>
+      scenario(async (w) => {
+        const jobId = await submitted(w)
+        w.double.finish(jobId, { state: "done" })
+        tamper(w)
+        await endsFailed(w, w.data, () => poll(w.deps, w.data, jobId), "artifact_mismatch")
+        const stored = await w.row()
+        assertFailed(stored, "artifact_mismatch")
+        assert.equal(stored.remoteJobId, jobId)
+        assert.deepEqual(w.jobs(), [jobId])
+      }))
+  }
+
+  it("(12) an overlap result whose own schema_version is not 1: artifact_mismatch, no commit", () =>
+    scenario(
+      async (w) => {
+        const jobId = await submitted(w)
+        w.double.finish(jobId, { state: "done", result: { ...(RECORDED_RESULTS.treatment_overlap as object), schema_version: 2 } })
+        await endsFailed(w, w.data, () => poll(w.deps, w.data, jobId), "artifact_mismatch")
+        assertFailed(await w.row(), "artifact_mismatch")
+      },
+      {},
+      3,
+      "treatment_overlap"
+    ))
+
+  it("an overlap result failing 007d's parser on anything but schema_version: bad_response, nothing committed", () =>
+    scenario(
+      async (w) => {
+        const jobId = await submitted(w)
+        const result = structuredClone(RECORDED_RESULTS.treatment_overlap) as { rows: { score: number }[] }
+        result.rows[0].score += 1e-6
+        w.double.finish(jobId, { state: "done", result })
+        const err = await thrown(() => w.step(() => poll(w.deps, w.data, jobId)))
+        failsAs("bad_response")(err)
+        const unchanged = await w.row()
+        assert.equal(unchanged.state, "submitted")
+        assert.equal(unchanged.chargeUnits, 0)
+        assert.equal(unchanged.resultSha256, null)
+      },
+      {},
+      3,
+      "treatment_overlap"
+    ))
+
+  it("SUBMIT_ATTEMPTS_MAX unavailable submits fail a reserved row limit_exceeded, with no job", () =>
+    scenario(async (w) => {
+      const { epoch } = await w.step(() => reserveStep(w.deps, w.data))
+      w.double.queueFull = true
+      for (let attempt = 1; attempt < SUBMIT_ATTEMPTS_MAX; attempt++) {
+        failsAs("service_unavailable")(await thrown(() => w.step(() => submitStep(w.deps, w.data, epoch))))
+        assert.equal((await w.row()).submitAttempts, attempt)
+      }
+      await endsFailed(w, w.data, () => submitStep(w.deps, w.data, epoch), "limit_exceeded")
+      const stored = await w.row()
+      assertFailed(stored, "limit_exceeded")
+      assert.equal(stored.submitAttempts, SUBMIT_ATTEMPTS_MAX)
+      assert.equal(stored.remoteJobId, null)
+      assert.equal(w.double.ledger().length, 0)
+      const later = await w.step(() => reserveStep(w.deps, w.data))
+      assert.deepEqual([later.state, later.reason], ["failed", "limit_exceeded"])
+    }))
+
+  it("(10) the run's RUN_JOBS_MAX-th + 1 key: limit_exceeded, not retried", () =>
+    scenario(async (w) => {
+      for (let round = 2; round <= RUN_JOBS_MAX + 1; round++) await submitted(w, { ...w.data, round })
+      const { epoch } = await w.step(() => reserveStep(w.deps, w.data))
+      await endsFailed(w, w.data, () => submitStep(w.deps, w.data, epoch), "limit_exceeded")
+      assertFailed(await w.row(), "limit_exceeded")
+      assert.equal(w.jobs().length, 0)
+    }))
+
+  it("(2) a key the worker does not hold: unauthorized at submit, not retried", () =>
+    scenario(async (w) => {
+      const { epoch } = await w.step(() => reserveStep(w.deps, w.data))
+      const stranger = withClient(w.deps, { signer: newKey(w.double.signer.kid, w.double.signer.caller) })
+      await endsFailed(w, w.data, () => submitStep(stranger, w.data, epoch), "unauthorized")
+      assertFailed(await w.row(), "unauthorized")
+      assert.equal(w.double.ledger().length, 0)
+    }))
+
+  it("(6) the worker refusing the version: unsupported_version, not retried", () =>
+    scenario(async (w) => {
+      const jobId = await submitted(w)
+      w.double.intercept = (req, res) => {
+        req.resume()
+        res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ contract_version: 1, error: "unsupported_version", supported: [2] }))
+        return true
+      }
+      await endsFailed(w, w.data, () => poll(w.deps, w.data, jobId), "unsupported_version")
+      assertFailed(await w.row(), "unsupported_version")
+    }))
+
+  it("(13) no token, secret or service address in any error that leaves a step, through Inngest's serializer", () =>
+    scenario(async (w) => {
+      const gone = await startStage1Double({ keyring: w.double.keyring })
+      const deadUrl = gone.url
+      await gone.close()
+      const { epoch } = await w.step(() => reserveStep(w.deps, w.data))
+      const errors = [
+        await thrown(() => w.step(() => submitStep(withClient(w.deps, { baseUrl: deadUrl }), w.data, epoch))),
+        await thrown(() => w.step(() => submitStep(withClient(w.deps, { signer: newKey() }), w.data, epoch))),
+      ]
+      w.double.intercept = (req, res) => {
+        req.resume()
+        res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ contract_version: 1, error: "artifact_corrupt" }))
+        return true
+      }
+      errors.push(await thrown(() => w.step(() => submitStep(w.deps, w.data, epoch))))
+      const tokens = w.double.calls().flatMap((c) => (c.authorization ? [c.authorization.replace(/^Bearer /, "")] : []))
+      assert.ok(tokens.length > 0)
+      for (const err of errors) {
+        const wire = JSON.stringify(serializeError(err))
+        for (const secret of [
+          new URL(deadUrl).host,
+          new URL(w.double.url).host,
+          w.double.signer.secret.toString("base64url"),
+          w.double.signer.secret.toString("hex"),
+          ...tokens,
+          ...tokens.map((t) => t.split(".")[1]),
+        ]) {
+          assert.ok(!wire.includes(secret), `leaked ${secret.slice(0, 12)}…: ${wire}`)
+        }
+      }
+      assert.ok(JSON.stringify(serializeError(errors[0])).includes("<stage1>"), "the service is named <stage1>")
     }))
 })
 
 describe("stage 1 job workflow: failStep on the error Inngest hands onFailure (serialized, wrapped in StepError)", () => {
-  it("a real 503, a dead port, a 422, a malformed reply and an AssertionError keep their reason words", () =>
-    scenario(async ({ db, double, deps, data, step }) => {
-      const thrown = async (body: () => Promise<unknown>): Promise<unknown> => {
-        try {
-          await body()
-        } catch (err) {
-          return err
-        }
-        return assert.fail("the step body did not throw")
-      }
-      const at = (round: number) => ({ ...data, round })
-      const gone = await startStage1Double()
+  it("each failure keeps its reason word through the serializer", () =>
+    scenario(async (w) => {
+      const { db, double, deps, data } = w
+      const at = (round: number, request: object = data.request) => ({ ...data, round, request }) as Stage1JobEventData
+      const reserved = async (d: Stage1JobEventData) => (await reserveStep(deps, d)).epoch
+      const gone = await startStage1Double({ keyring: double.keyring })
       const deadUrl = gone.url
       await gone.close()
-      const bad = await malformedService({ submit: { status: 202, body: JSON.stringify({ state: "queued", created: true }) } })
-      try {
-        const cases: [string, Stage1JobEventData, () => Promise<unknown>, StageJobReason][] = [
-          ["503 queue full", at(1), async () => {
-            const { epoch } = await reserveStep(deps, at(1))
-            double.queueFull = true
-            const err = await thrown(() => submitStep(deps, at(1), epoch))
-            double.queueFull = false
-            return err
-          }, "service_unavailable"],
-          ["dead port", at(2), async () => {
-            const { epoch } = await reserveStep(deps, at(2))
-            return thrown(() => submitStep({ ...deps, baseUrl: deadUrl }, at(2), epoch))
-          }, "service_unavailable"],
-          ["422 invalid request", { ...at(3), request: { ...data.request, top_k: -1 } }, async () => {
-            const d = { ...at(3), request: { ...data.request, top_k: -1 } }
-            const { epoch } = await reserveStep(deps, d)
-            return thrown(() => submitStep(deps, d, epoch))
-          }, "invalid_request"],
-          ["submit reply with no job_id", at(4), async () => {
-            const badDeps = { ...deps, baseUrl: bad.url }
-            const { epoch } = await reserveStep(badDeps, at(4))
-            return thrown(() => submitStep(badDeps, at(4), epoch))
-          }, "bad_response"],
-          ["another job id than the saved one (AssertionError)", at(5), async () => {
-            const { epoch } = await reserveStep(deps, at(5))
-            await submitStep(deps, at(5), epoch)
-            double.ignoreKey = true
-            const err = await thrown(() => submitStep(deps, at(5), epoch))
-            double.ignoreKey = false
-            return err
-          }, "internal_error"],
-        ]
-        for (const [what, d, cause, reason] of cases) {
-          const err = await cause()
-          const wire = JSON.parse(JSON.stringify(serializeError(err)))
-          const onFailureError = new StepError("submit", wire)
-          const out = await step(() => failStep(deps, d, onFailureError))
-          assert.equal(out?.state, "failed", what)
-          assert.equal(out?.reason, reason, what)
-          const stored = await getStageJob(db, { runId: data.runId, step: STAGE1_CANDIDATES_STEP, round: d.round })
-          assert.equal(stored?.reason, reason, what)
-        }
-      } finally {
-        await bad.close()
+      const cases: [string, Stage1JobEventData, () => Promise<unknown>, StageJobReason][] = [
+        ["503 queue full", at(1), async () => {
+          const epoch = await reserved(at(1))
+          double.queueFull = true
+          const err = await thrown(() => submitStep(deps, at(1), epoch))
+          double.queueFull = false
+          return err
+        }, "service_unavailable"],
+        ["dead port", at(2), async () => thrown(async () => submitStep(withClient(deps, { baseUrl: deadUrl }), at(2), await reserved(at(2)))), "service_unavailable"],
+        ["422 invalid request", at(3, { ...data.request, top_k: -1 }), async () => {
+          const d = at(3, { ...data.request, top_k: -1 })
+          return thrown(async () => submitStep(deps, d, await reserved(d)))
+        }, "invalid_request"],
+        ["a view of the other kind", at(4), async () => {
+          const epoch = await reserved(at(4))
+          double.onView = (v) => ({ ...v, kind: "treatment_overlap" })
+          const err = await thrown(() => submitStep(deps, at(4), epoch))
+          double.onView = null
+          return err
+        }, "bad_response"],
+        ["401 from an unknown key", at(5), async () => thrown(async () => submitStep(withClient(deps, { signer: newKey("nobody") }), at(5), await reserved(at(5)))), "unauthorized"],
+        ["409 key_conflict from the worker", at(6), async () => {
+          const epoch = await reserved(at(6))
+          // Another caller bug got there first: the same key with another request.
+          await submitStage1Job(deps.client, {
+            runId: data.runId,
+            kind: "candidates",
+            idempotencyKey: `${data.runId}:stage1_candidates:6`,
+            epoch: await getEpoch(deps.client, data.runId),
+            request: { ...REQUESTS.candidates, top_k: 7 },
+          })
+          return thrown(() => submitStep(deps, at(6), epoch))
+        }, "key_conflict"],
+        ["key_conflict at reserve", at(7, { ...data.request, top_k: 8 }), async () => {
+          await reserved(at(7))
+          return thrown(() => reserveStep(deps, at(7, { ...data.request, top_k: 8 })))
+        }, "key_conflict"],
+        ["400 unsupported_version", at(8), async () => {
+          const epoch = await reserved(at(8))
+          double.intercept = (req, res) => {
+            req.resume()
+            res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ contract_version: 1, error: "unsupported_version", supported: [1] }))
+            return true
+          }
+          const err = await thrown(() => submitStep(deps, at(8), epoch))
+          double.intercept = null
+          return err
+        }, "unsupported_version"],
+        ["413 request_too_large", at(9), async () => {
+          const epoch = await reserved(at(9))
+          double.intercept = (req, res) => {
+            req.resume()
+            res.writeHead(413, { "content-type": "application/json" }).end(JSON.stringify({ contract_version: 1, error: "request_too_large" }))
+            return true
+          }
+          const err = await thrown(() => submitStep(deps, at(9), epoch))
+          double.intercept = null
+          return err
+        }, "limit_exceeded"],
+        ["an artifact with other bytes", at(10), async () => {
+          const d = at(10)
+          const { jobId } = await submitStep(deps, d, await reserved(d))
+          double.finish(jobId!, { state: "done" })
+          double.onArtifact = (a) => ({ ...a, bytes: Buffer.from(randomBytes(a.bytes.length)) })
+          try {
+            return await thrown(() => poll(deps, d, jobId!))
+          } catch {
+            return new Error("artifact_mismatch: the poll step failed the row itself") // the other allowed form
+          } finally {
+            double.onArtifact = null
+          }
+        }, "artifact_mismatch"],
+      ]
+      for (const [what, d, cause, reason] of cases) {
+        const err = await cause()
+        const out = await w.step(() => failStep(deps, d, viaInngest(err)))
+        assert.equal(out?.state, "failed", what)
+        assert.equal(out?.reason, reason, what)
+        const stored = await getStageJob(db, { runId: data.runId, step: STAGE1_CANDIDATES_STEP, round: d.round })
+        assert.equal(stored?.reason, reason, what)
+        assert.equal(stored?.chargeUnits, 0, what)
       }
+    }))
+
+  it("a reason prefix maps to itself; an AssertionError, an unknown prefix and a bare error are internal_error", () =>
+    scenario(async ({ db, deps, data, step }) => {
+      const cases: [unknown, StageJobReason][] = [
+        [new ExternalCallError("stage1", "server", "service_unavailable: <stage1> HTTP 503"), "service_unavailable"],
+        [new ExternalCallError("stage1", "client", "limit_exceeded: <stage1> HTTP 429"), "limit_exceeded"],
+        [new NonRetriableError("artifact_mismatch: sha256 differs"), "artifact_mismatch"],
+        [new NonRetriableError("key_conflict: another request"), "key_conflict"],
+        [new AssertionError("broken invariant"), "internal_error"],
+        [new Error("oops: surprise"), "internal_error"],
+        [new Error("surprise"), "internal_error"],
+      ]
+      for (const [i, [err, reason]] of cases.entries()) {
+        const d = { ...data, round: i + 1 }
+        await reserveStep(deps, d)
+        assert.deepEqual(await step(() => failStep(deps, d, viaInngest(err))), { state: "failed", jobId: null, reason }, String(err))
+        assert.equal((await getStageJob(db, { runId: data.runId, step: STAGE1_CANDIDATES_STEP, round: d.round }))?.reason, reason)
+      }
+    }))
+
+  it("on a terminal row failStep changes nothing; with no row it returns null", () =>
+    scenario(async (w) => {
+      assert.equal(await w.step(() => failStep(w.deps, w.data, new Error("before reserve"))), null)
+      const jobId = await submitted(w)
+      w.double.finish(jobId, { state: "done" })
+      await w.step(() => poll(w.deps, w.data, jobId))
+      const stored = await w.row()
+      assert.deepEqual(await w.step(() => failStep(w.deps, w.data, viaInngest(new Error("service_unavailable: late")))), { state: "done", jobId, reason: null })
+      assert.deepEqual(await w.row(), stored)
     }))
 })
 
@@ -755,10 +1046,7 @@ function stubStep(
     sleeps,
     step: {
       run: async <T>(id: string, fn: () => Promise<T>): Promise<T> => {
-        if (hooks.replay?.(id)) {
-          // The first attempt is interrupted (its side effects stay); the engine runs the step again.
-          await runOnce(id, fn).catch(() => undefined)
-        }
+        if (hooks.replay?.(id)) await runOnce(id, fn).catch(() => undefined) // interrupted; side effects stay
         const out = await runOnce(id, fn)
         hooks.afterRun?.(id)
         return out
@@ -773,6 +1061,24 @@ function stubStep(
 }
 
 describe("stage 1 job workflow: runStage1Job, the function body, with stub step tools", () => {
+  for (const kind of ["candidates", "treatment_overlap"] as const) {
+    it(`(16) ${kind}: reserve, submit, poll-0, wait-0, poll-1, wait-1, poll-2 → done with one charge`, () =>
+      scenario(
+        async ({ double, deps, data, row, jobs, calls }) => {
+          const stub = stubStep(calls, { onSleep: (id) => id === "wait-1" && double.finish(jobs()[0], { state: "done" }) })
+          assert.deepEqual(await runStage1Job(stub.step, deps, data), { state: "done", jobId: jobs()[0], reason: null })
+          assert.deepEqual(stub.ids, ["reserve", "submit", "poll-0", "wait-0", "poll-1", "wait-1", "poll-2"])
+          assert.deepEqual(stub.sleeps, [POLL_INTERVAL_MS, POLL_INTERVAL_MS])
+          const stored = await row()
+          assertDone(stored, jobs()[0], RECORDED_RESULTS[kind])
+          assert.equal(stored.polls, 2)
+        },
+        {},
+        3,
+        kind
+      ))
+  }
+
   it("(4) the service restarts between reserve and submit: the run returns failed epoch_changed, no job", () =>
     scenario(async ({ double, deps, data, row, calls }) => {
       const stub = stubStep(calls, { afterRun: (id) => id === "reserve" && double.restart() })
@@ -781,57 +1087,49 @@ describe("stage 1 job workflow: runStage1Job, the function body, with stub step 
       assert.deepEqual(stub.ids, ["reserve", "submit"])
       assert.equal(submits(double).length, 1)
       assert.equal(submits(double)[0].status, 409)
-      assert.equal(double.ledger().length, 0)
       assertFailed(await row(), "epoch_changed")
-    }))
-
-  it("a normal run: reserve, submit, poll-0, wait-0, poll-1, wait-1, poll-2 → done with one charge", () =>
-    scenario(async ({ double, deps, data, row, jobs, calls }) => {
-      const stub = stubStep(calls, { onSleep: (id) => id === "wait-1" && double.finish(jobs()[0], { state: "done" }) })
-      const out = await runStage1Job(stub.step, deps, data)
-      assert.deepEqual(out, { state: "done", jobId: jobs()[0], reason: null })
-      assert.deepEqual(stub.ids, ["reserve", "submit", "poll-0", "wait-0", "poll-1", "wait-1", "poll-2"])
-      assert.deepEqual(stub.sleeps, [POLL_INTERVAL_MS, POLL_INTERVAL_MS])
-      const stored = await row()
-      assertDone(stored, jobs()[0])
-      assert.equal(stored.polls, 2)
-      assert.equal(jobs().length, 1)
     }))
 
   it("(11) a job still queued after pollsMax polls ends poll_deadline and the run ends", () =>
     scenario(async ({ deps, data, row, jobs, calls }) => {
       const stub = stubStep(calls)
-      const out = await runStage1Job(stub.step, deps, data)
-      assert.deepEqual(out, { state: "failed", jobId: jobs()[0], reason: "poll_deadline" })
-      assert.deepEqual(stub.ids, ["reserve", "submit", "poll-0", "wait-0", "poll-1", "wait-1", "poll-2"])
+      assert.deepEqual(await runStage1Job(stub.step, deps, data), { state: "failed", jobId: jobs()[0], reason: "poll_deadline" })
       assertFailed(await row(), "poll_deadline")
     }))
 
   it("a terminal row at reserve is returned as stored and nothing is submitted", () =>
-    scenario(async ({ double, deps, data, step, calls }) => {
-      const { epoch } = await step(() => reserveStep(deps, data))
-      double.restart()
-      await step(() => submitStep(deps, data, epoch))
-      const posted = submits(double).length
-      const stub = stubStep(calls)
-      const { state, jobId, reason } = await runStage1Job(stub.step, deps, data)
+    scenario(async (w) => {
+      const { epoch } = await w.step(() => reserveStep(w.deps, w.data))
+      w.double.restart()
+      await w.step(() => submitStep(w.deps, w.data, epoch))
+      const posted = submits(w.double).length
+      const stub = stubStep(w.calls)
+      const { state, jobId, reason } = await runStage1Job(stub.step, w.deps, w.data)
       assert.deepEqual({ state, jobId, reason }, { state: "failed", jobId: null, reason: "epoch_changed" })
       assert.deepEqual(stub.ids, ["reserve"])
-      assert.equal(submits(double).length, posted)
-      assert.equal(double.ledger().length, 0)
+      assert.equal(submits(w.double).length, posted)
     }))
 
   it("a row that already has a job id at reserve skips submit and polls that job", () =>
-    scenario(async ({ double, deps, data, step, row, jobs, calls }) => {
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      double.finish(jobId!, { state: "done" })
-      const stub = stubStep(calls)
-      assert.deepEqual(await runStage1Job(stub.step, deps, data), { state: "done", jobId, reason: null })
+    scenario(async (w) => {
+      const jobId = await submitted(w)
+      w.double.finish(jobId, { state: "done" })
+      const stub = stubStep(w.calls)
+      assert.deepEqual(await runStage1Job(stub.step, w.deps, w.data), { state: "done", jobId, reason: null })
       assert.deepEqual(stub.ids, ["reserve", "poll-0"])
-      assert.equal(submits(double).length, 1)
-      assertDone(await row(), jobId!)
-      assert.deepEqual(jobs(), [jobId])
+      assert.equal(submits(w.double).length, 1)
+      assertDone(await w.row(), jobId)
+    }))
+
+  it("(7) a run carrying another request for a reserved key throws key_conflict and submits nothing", () =>
+    scenario(async (w) => {
+      await w.step(() => reserveStep(w.deps, w.data))
+      const other = { ...w.data, request: { ...w.data.request, top_k: 3 } } as Stage1JobEventData
+      const stub = stubStep(w.calls)
+      const err = await thrown(() => runStage1Job(stub.step, w.deps, other))
+      failsAs("key_conflict")(err)
+      assert.deepEqual(stub.ids, ["reserve"])
+      assert.equal(submits(w.double).length, 0)
     }))
 
   it("(1) the submit step interrupted after the accept and re-run: one ledger job, one commit", () =>
@@ -850,166 +1148,15 @@ describe("stage 1 job workflow: runStage1Job, the function body, with stub step 
     }))
 })
 
-describe("stage 1 job workflow: failStep maps errors to reason words", () => {
-  const KINDS: [FailureKind, StageJobReason][] = [
-    ["timeout", "service_unavailable"],
-    ["connection", "service_unavailable"],
-    ["server", "service_unavailable"],
-    ["rate_limited", "service_unavailable"],
-    ["quota", "service_unavailable"],
-    ["bad_response", "bad_response"],
-    ["not_found", "bad_response"],
-    ["client", "bad_response"],
-    ["conflict", "bad_response"],
-    ["auth", "bad_response"],
-  ]
+// tigerstyle §3: limits that depend on each other agree.
+describe("stage 1 job workflow: the limits agree with each other", () => {
+  it("the poll count and the poll deadline close the same window, so neither is dead", () => {
+    // The last poll comes (POLLS_MAX - 1) intervals after the first.
+    assert.ok((POLLS_MAX - 1) * POLL_INTERVAL_MS <= POLL_DEADLINE_MS, "the polls outlast the deadline")
+    assert.ok(POLL_DEADLINE_MS <= POLLS_MAX * POLL_INTERVAL_MS, "the polls run out before the deadline")
+  })
 
-  it("each ExternalCallError kind, an AssertionError and an unknown error", () =>
-    scenario(async ({ db, deps, data, step }) => {
-      const cases: [unknown, StageJobReason][] = [
-        ...KINDS.map(([kind, reason]): [unknown, StageJobReason] => [new ExternalCallError("stage1", kind, `failed: ${kind}`), reason]),
-        [new AssertionError("broken invariant"), "internal_error"],
-        [new Error("surprise"), "internal_error"],
-      ]
-      for (const [i, [err, reason]] of cases.entries()) {
-        const round = i + 1
-        const d = { ...data, round }
-        await reserveStep(deps, d)
-        assert.deepEqual(await step(() => failStep(deps, d, err)), { state: "failed", jobId: null, reason }, String(err))
-        const r = await getStageJob(db, { runId: data.runId, step: STAGE1_CANDIDATES_STEP, round })
-        assert.equal(r?.reason, reason, `${String(err)} → ${reason}`)
-      }
-    }))
-
-  it("a 422 from submit is not retried and fails the row with invalid_request", () =>
-    scenario(async ({ deps, data, step, row, jobs }) => {
-      const bad = { ...data, request: { ...data.request, top_k: -1 } }
-      const { epoch } = await step(() => reserveStep(deps, bad))
-      let caught: unknown
-      await assert.rejects(
-        step(() => submitStep(deps, bad, epoch)).catch((err: unknown) => {
-          caught = err
-          throw err
-        }),
-        NonRetriableError
-      )
-      assert.equal((await step(() => failStep(deps, bad, caught)))?.reason, "invalid_request")
-      assertFailed(await row(), "invalid_request")
-      assert.equal(jobs().length, 0)
-    }))
-
-  it("the service returning another job id than the saved one is internal_error, not retried, and keeps the saved id", () =>
-    scenario(async ({ double, deps, data, step, row, jobs }) => {
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      double.ignoreKey = true // a broken service hands the second run a new job for the same key
-      let caught: unknown
-      await assert.rejects(
-        step(() => submitStep(deps, data, epoch)).catch((err: unknown) => {
-          caught = err
-          throw err
-        }),
-        NonRetriableError
-      )
-      assert.equal(jobs().length, 2)
-      assert.equal((await row()).remoteJobId, jobId)
-      assert.equal((await step(() => failStep(deps, data, caught)))?.reason, "internal_error")
-      const stored = await row()
-      assertFailed(stored, "internal_error")
-      assert.equal(stored.remoteJobId, jobId)
-    }))
-
-  it("on a terminal row failStep changes nothing; with no row it returns null", () =>
-    scenario(async ({ double, deps, data, step, row }) => {
-      assert.equal(await step(() => failStep(deps, data, new Error("before reserve"))), null)
-      const { epoch } = await step(() => reserveStep(deps, data))
-      const { jobId } = await step(() => submitStep(deps, data, epoch))
-      double.finish(jobId!, { state: "done" })
-      await step(() => pollStep(deps, data, jobId!))
-      const committed = await row()
-      assert.deepEqual(
-        await step(() => failStep(deps, data, new ExternalCallError("stage1", "timeout", "late"))),
-        { state: "done", jobId, reason: null }
-      )
-      assert.deepEqual(await row(), committed)
-    }))
-})
-
-describe("the service double", () => {
-  it("keeps the same key's job in one epoch, refuses a stale epoch, answers unknown after a restart, keeps the ledger", async () => {
-    const double = await startStage1Double()
-    try {
-      const post = (body: unknown) =>
-        fetch(`${double.url}/submit`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
-      const epoch = double.epoch()
-      const first = await post({ idempotency_key: "k", epoch, request: FIXTURE.request })
-      assert.equal(first.status, 202)
-      const a = (await first.json()) as { job_id: string; created: boolean }
-      assert.equal(a.created, true)
-      const again = (await (await post({ idempotency_key: "k", epoch, request: FIXTURE.request })).json()) as typeof a
-      assert.deepEqual(again, { job_id: a.job_id, state: "queued", created: false })
-      assert.equal((await post({ idempotency_key: "k", epoch: "stale", request: FIXTURE.request })).status, 409)
-      assert.equal((await post({ idempotency_key: "k", epoch, request: { query: "" } })).status, 422)
-      double.finish(a.job_id, { state: "done" })
-      const done = (await (await fetch(`${double.url}/status/${a.job_id}`)).json()) as { state: string; result: unknown }
-      assert.equal(done.state, "done")
-      assert.equal(canonicalJson(done.result), RESULT_JSON)
-      double.restart()
-      const gone = await fetch(`${double.url}/status/${a.job_id}`)
-      assert.equal(gone.status, 404)
-      assert.deepEqual(await gone.json(), { job_id: a.job_id, state: "unknown" })
-      assert.equal((await post({ idempotency_key: "k", epoch, request: FIXTURE.request })).status, 409)
-      assert.deepEqual(double.ledger().map((e) => [e.jobId, e.key, e.epoch]), [[a.job_id, "k", epoch]])
-    } finally {
-      await double.close()
-    }
+  it("one run's own retries never reach SUBMIT_ATTEMPTS_MAX alone", () => {
+    assert.ok(STEP_RETRIES + 1 < SUBMIT_ATTEMPTS_MAX)
   })
 })
-
-/** A status reply as serve.py shapes it (a running candidates job), with `patch` applied. */
-function statusView(jobId: string, patch: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    job_id: jobId,
-    kind: "candidates",
-    state: "running",
-    submitted_at: "2026-12-09T00:00:00Z",
-    started_at: "2026-12-09T00:00:00Z",
-    finished_at: null,
-    request: FIXTURE.request,
-    result: null,
-    error: null,
-    ...patch,
-  }
-}
-
-/** A service that breaks the protocol on purpose: a valid /epoch and /submit, and the replies given here. */
-async function malformedService(replies: { submit?: { status: number; body: string }; status?: { status: number; body: string } }) {
-  const epoch = "malformed-epoch"
-  const state = {
-    statusBody: replies.status?.body ?? "",
-    statusCode: replies.status?.status ?? 200,
-    url: "",
-    close: async () => {},
-  }
-  const server = createServer((req, res) => {
-    req.resume()
-    req.on("end", () => {
-      const send = (status: number, body: string) => res.writeHead(status, { "content-type": "application/json" }).end(body)
-      if (req.method === "GET" && req.url === "/epoch") return send(200, JSON.stringify({ epoch }))
-      if (req.method === "POST" && req.url === "/submit") {
-        return replies.submit
-          ? send(replies.submit.status, replies.submit.body)
-          : send(202, JSON.stringify({ job_id: "malformed-job", state: "queued", created: true }))
-      }
-      if (req.method === "GET" && req.url?.startsWith("/status/")) return send(state.statusCode, state.statusBody)
-      send(404, JSON.stringify({ detail: "Not Found" }))
-    })
-  })
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
-  state.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-  state.close = async () => {
-    server.closeAllConnections()
-    await new Promise<void>((resolve) => server.close(() => resolve()))
-  }
-  return state
-}

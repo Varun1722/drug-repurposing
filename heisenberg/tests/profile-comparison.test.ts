@@ -11,7 +11,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 
-import type { CandidateRequest } from "../lib/candidate-service"
+import type { CandidatesRequest } from "../lib/candidate-service"
 import {
   decide,
   nameRequest,
@@ -408,13 +408,13 @@ describe("nameRequest (failure case 5)", () => {
     const decision = decide(parseProfileComparison(tiny()), { kind: "confirm_identity", rank: 2 })
     assert.equal(decision.kind, "confirm_identity")
     if (decision.kind !== "confirm_identity") return
-    const typed: CandidateRequest = { query: "MONDO:0100001", variant: "transformed", topK: 100, matrixOnly: false }
+    const typed: CandidatesRequest = { query: "MONDO:0100001", variant: "transformed", top_k: 100, matrix_only: false }
     assert.deepEqual(nameRequest(decision, { variant: "transformed", topK: 100, matrixOnly: false }), typed)
     assert.deepEqual(nameRequest(decision, { variant: "raw", topK: 7, matrixOnly: true }), {
       query: "MONDO:0100001",
       variant: "raw",
-      topK: 7,
-      matrixOnly: true,
+      top_k: 7,
+      matrix_only: true,
     })
   })
 })
