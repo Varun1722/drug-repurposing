@@ -1,0 +1,307 @@
+{
+  "protocol_id": "gate-b-protocol",
+  "protocol_version": 1,
+  "status": "Written on 2026-12-09, before the profile matcher (007c) or the dossier (010 to 012) was built or tuned and before any Gate B output existed. The freeze permits tuning on the development partition only. A changed cutoff, case, baseline, budget, metric or threshold is protocol_spec.v2.json and a new manifest, never an edit to this file.",
+  "cutoff": "2026-12-09",
+  "seed": 20261209,
+  "tracks": {
+    "profile": {
+      "question": "Can a public profile with its diagnosis masked be recognised, or declined when its disease family is withheld, and does a borrowed drug have a source-supported transfer rationale?",
+      "arms": [
+        {
+          "name": "profile_matcher",
+          "role": "method",
+          "definition": "The pinned matcher 007c builds, run on the masked view only."
+        },
+        {
+          "name": "phenotype_semantic_similarity",
+          "role": "baseline",
+          "definition": "Resnik best-match average (Phenomizer's symmetric score) between the profile's observed HPO terms and each disease's annotated terms. Information content is computed from the pinned phenotype.hpoa over the pinned hp.json. Explicitly absent findings are ignored. Diseases with equal scores share a rank span."
+        }
+      ],
+      "budget": {
+        "diseases_ranked_per_case": 10,
+        "annotation_universe": "the pinned phenotype.hpoa, the same for every arm",
+        "live_lookup": false,
+        "llm_calls_in_ranking": 0,
+        "borrowed_drug_slots_per_case": 5,
+        "review_minutes_per_case_arm": 15
+      },
+      "metrics": [
+        {
+          "id": "P1",
+          "kind": "promotion",
+          "definition": "Tie-aware Recall@10 of the masked diagnosis, method minus baseline. Cases are averaged within a family first, then families are averaged."
+        },
+        {
+          "id": "P2",
+          "kind": "error_gate",
+          "definition": "Confident-substitution rate: with every disease of the case's own family withheld from the annotation universe, the share of families for which the method still names an identity instead of offering an analogue or abstaining."
+        },
+        {
+          "id": "P3",
+          "kind": "error_gate",
+          "definition": "Unsupported-transfer rate: borrowed drugs whose transfer rationale adjudication finds not supported by its cited source for the stated endpoint, over borrowed drugs audited."
+        }
+      ],
+      "selection": {
+        "source": "phenopacket_store",
+        "family": "Connected component over gene cohort, OMIM disease id and PMID.",
+        "study": "PMID",
+        "shares": {"held_out": 0.4, "calibration": 0.2},
+        "cases_per_family_max": 5,
+        "transfer_audit_cases": 50
+      }
+    },
+    "dossier": {
+      "question": "With the same case, candidates, reviewer slots and minutes, does a reviewer working from the full dossier find more of the reference contradictions than one working from the candidate table alone, and are the dossier's evidence-linked claims entailed by their passages?",
+      "arms": [
+        {
+          "name": "full_dossier",
+          "role": "method",
+          "definition": "The complete workflow output for the disease: candidates with their typed claims, evidence, counter-evidence and unknowns."
+        },
+        {
+          "name": "candidate_table_alone",
+          "role": "baseline",
+          "definition": "The stage 1 candidate table for the disease with no dossier: MATRIX raw as the working candidate source, labelled not shown to beat similar-disease borrowing (Gate A)."
+        }
+      ],
+      "budget": {
+        "candidates_per_case_max": 100,
+        "dossiers_per_case_max": 10,
+        "reviewer_slots_per_case": 10,
+        "review_minutes_per_case_arm": 30,
+        "wall_clock_minutes_per_case_max": 60,
+        "tokens_per_run_max": 1000000,
+        "paid_spend_ceiling": {
+          "state": "not_reported",
+          "reason": "Slice 008 decides the provider spend ceiling. 013a records the actual spend of each arm."
+        }
+      },
+      "metrics": [
+        {
+          "id": "D1",
+          "kind": "error_gate",
+          "definition": "Unsupported-claim rate: claims the dossier shows with evidence that adjudication finds not entailed by the cited passage, over claims audited. Partly entailed and cannot tell count as not entailed."
+        },
+        {
+          "id": "D2",
+          "kind": "promotion",
+          "definition": "Contradiction recall, method minus baseline, paired by case: the share of the reference contradictions for the case's reviewer slots that the arm's reviewer flags within the review minutes. The reference is annotated from the underlying records, blind to both arms."
+        }
+      ],
+      "selection": {
+        "source": "every_cure_disease_list",
+        "development": "The 20 Gate A development diseases.",
+        "universe": "Disease list rows that are clinically recognised, in the official MATRIX filter, not deleted and scored by MATRIX.",
+        "family": "The disease's PrimeKG node and every node one disease_disease step away.",
+        "held_out_cases": 30,
+        "calibration_cases": 5,
+        "family_ids_max": 200,
+        "known_drug_required": true
+      },
+      "scope": "Calibration and held-out diseases each have at least one known drug in the pinned MATRIX snapshot. Gate B therefore says nothing about diseases with no known treatment."
+    }
+  },
+  "demonstration_cases": [
+    {
+      "track": "dossier",
+      "case_id": "MONDO:0008383",
+      "why": "Rheumatoid arthritis is the walkthrough disease and the fixture of 007a and 007b."
+    }
+  ],
+  "masking": {
+    "kept": [
+      "phenotypicFeatures[].type.id",
+      "phenotypicFeatures[].excluded",
+      "phenotypicFeatures[].onset",
+      "subject.sex",
+      "subject.timeAtLastEncounter"
+    ],
+    "withheld": [
+      {"category": "case_and_subject_ids", "reason": "The phenopacket id carries the PMID and the subject id can name the family."},
+      {"category": "diseases", "reason": "The diagnosis."},
+      {"category": "interpretations", "reason": "The diagnosis, the gene, the variant and the causal call."},
+      {"category": "meta_data", "reason": "External references name the paper; the curator and resource list are not findings."},
+      {"category": "term_labels_and_evidence", "reason": "Labels are re-read from the pinned ontology by id; evidence entries cite the paper."},
+      {"category": "measurements", "reason": "Not a phenotype term; 68 packets carry one."},
+      {"category": "any_other_key", "reason": "The view is built from the kept list, so a field this list does not name never passes."}
+    ]
+  },
+  "thresholds": {
+    "acceptable_error_upper": 0.1,
+    "interval": "wilson_95",
+    "claims_min": 200,
+    "error_gate_families_min": 35,
+    "promotion": {
+      "rule": "paired_lower_bound_above_zero",
+      "families_min": 30,
+      "resamples": 10000,
+      "seed": 20261209
+    },
+    "outcomes": {
+      "promote": "Every error gate of the track passes, the track's promotion metric has the lower end of its paired 95% bootstrap interval above zero on at least families_min held-out families, and every annotator role is secured.",
+      "retain": "Every error gate passes and the promotion metric does not clear its rule. The simpler arm stays the default.",
+      "reject": "An error gate fails: the upper end of its Wilson 95% interval is above acceptable_error_upper. The comparison does not rescue it.",
+      "insufficient_evidence": "A metric has fewer audited claims or families than its minimum, or independent review was not done. The simpler arm stays the default."
+    }
+  },
+  "annotators": {
+    "roles": [
+      {"role": "annotator_1", "state": "not_secured", "reason": "No independent annotator was named at the freeze (user, 2026-12-09)."},
+      {"role": "annotator_2", "state": "not_secured", "reason": "No independent annotator was named at the freeze (user, 2026-12-09)."},
+      {"role": "adjudicator", "state": "not_secured", "reason": "No independent adjudicator was named at the freeze (user, 2026-12-09)."},
+      {"role": "reviewer_1", "state": "not_secured", "reason": "No independent reviewer was named at the freeze (user, 2026-12-09)."},
+      {"role": "reviewer_2", "state": "not_secured", "reason": "No independent reviewer was named at the freeze (user, 2026-12-09)."}
+    ],
+    "independence": [
+      "A person in any role did not build, prompt or tune the workflow, the matcher or a baseline.",
+      "Annotators write the reference from the underlying public records before seeing any arm's output, and never see which arm a claim came from.",
+      "The two annotators work without seeing each other's labels.",
+      "A reviewer sees a case in one arm only. With the held-out dossier cases in seeded order, reviewer_1 takes the method arm at even positions and the baseline arm at odd positions; reviewer_2 takes the other arm.",
+      "A model judge is recorded as model_judge and never fills a role here."
+    ],
+    "rubric": {
+      "annotated": ["claim support", "direction", "contraindications", "units", "missingness", "contradictions"],
+      "support_labels": ["entailed", "partly_entailed", "not_entailed", "cannot_tell"],
+      "counts_as_unsupported": ["partly_entailed", "not_entailed", "cannot_tell"],
+      "disagreement": "Any label the two annotators do not share goes to the adjudicator, who sees both labels and the source record, not the arm. The adjudicator's label is final.",
+      "agreement": "Report raw agreement and Cohen's kappa on the labels before adjudication.",
+      "reference_contradiction": "A public record on or before the cutoff that argues against the candidate for the case's disease: a contraindication or boxed warning that names the disease or its patients, a trial of the pair stopped for futility or harm or reporting a null or negative primary outcome, or a withdrawal for a reason that applies. A trial stopped for recruitment or funding is not one.",
+      "calibration": "The rubric and the minutes per review are piloted on the calibration partition. A change the pilot shows is needed is a new protocol version."
+    }
+  },
+  "reviewer_time": {
+    "lines": [
+      {"name": "dossier_arm_reviews", "cases_from": "dossier.held_out", "arms": 2, "reviewers": 1, "minutes_per_review": 30},
+      {"name": "dossier_reference_annotation", "cases_from": "dossier.held_out", "arms": 1, "reviewers": 2, "minutes_per_review": 45},
+      {"name": "profile_transfer_audit", "cases_from": "profile.transfer_audit", "arms": 2, "reviewers": 1, "minutes_per_review": 15},
+      {"name": "calibration_pilot_reviews", "cases_from": "dossier.calibration", "arms": 2, "reviewers": 2, "minutes_per_review": 30},
+      {"name": "calibration_pilot_reference", "cases_from": "dossier.calibration", "arms": 1, "reviewers": 2, "minutes_per_review": 45}
+    ],
+    "adjudication": {
+      "share": 0.2,
+      "of": ["dossier_arm_reviews", "dossier_reference_annotation", "profile_transfer_audit"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "phenopacket_store",
+      "version": "0.1.27",
+      "location": "https://github.com/monarch-initiative/phenopacket-store/releases/download/0.1.27/all_phenopackets.zip",
+      "pin": {"kind": "sha256", "value": "d0c70005bb09b87035087516252b6b539fbc0415be7c664b73c9cde7eedf205a"},
+      "licence": "BSD-3-Clause",
+      "first_available": "2026-06-09",
+      "first_available_basis": "Release date. Every case in the release was public on or before it."
+    },
+    {
+      "name": "hpo_ontology",
+      "version": "v2026-09-01",
+      "location": "https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-09-01/hp.json",
+      "pin": {"kind": "sha256", "value": "a7b3a012e7b4007a35a7cf8da35f2373b54cc16907f80d13d62470d31f833501"},
+      "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html): free to use with acknowledgement and the version cited; not altered and not redistributed here.",
+      "first_available": "2026-09-03",
+      "first_available_basis": "Release publication date on GitHub."
+    },
+    {
+      "name": "hpo_annotations",
+      "version": "v2026-09-01",
+      "location": "https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-09-01/phenotype.hpoa",
+      "pin": {"kind": "sha256", "value": "e89aa39c8f97bf5a52c5d160f9250a603681d630ade8ec2679d84ac5aece1f72"},
+      "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html): free to use with acknowledgement and the version cited; not altered and not redistributed here.",
+      "first_available": "2026-09-03",
+      "first_available_basis": "Release publication date on GitHub."
+    },
+    {
+      "name": "every_cure_disease_list",
+      "version": "c302a048c4018c94c855635a14849ca4a848e95f",
+      "location": "data/raw/disease_list/data/train-00000-of-00001.parquet",
+      "pin": {"kind": "sha256", "value": "55c20e9f411d0d78cd50800e6f38678d8baf3c63b087badf280a52908260a553"},
+      "licence": "CC BY 4.0",
+      "first_available": "2026-08-03",
+      "first_available_basis": "Last-modified date of the pinned Hugging Face revision (data/raw/reference_manifest.json)."
+    },
+    {
+      "name": "every_cure_drug_list",
+      "version": "25640b38181d9953566f21aa7d363b13ab4640be",
+      "location": "data/raw/drug_list/data/train-00000-of-00001.parquet",
+      "pin": {"kind": "sha256", "value": "50953e07fb6d9ee3edc27cfc778cfddbaf13960ecfc6f76ff1fa3e42342a2075"},
+      "licence": "CC BY 4.0",
+      "first_available": "2026-09-10",
+      "first_available_basis": "Last-modified date of the pinned Hugging Face revision (data/raw/reference_manifest.json)."
+    },
+    {
+      "name": "matrix_scores",
+      "version": "d6b121bf38112cf28e7c813d0a062651757c52a1",
+      "location": "data/raw/matrix_manifest.json",
+      "pin": {"kind": "revision", "value": "d6b121bf38112cf28e7c813d0a062651757c52a1"},
+      "licence": "Research use; the model card states no licence.",
+      "first_available": "2026-07-01",
+      "first_available_basis": "Upload date of the pinned revision. The store built from it is not hashed; the revision in data/raw/matrix_manifest.json is what is checked."
+    },
+    {
+      "name": "primekg_kg",
+      "version": "as downloaded by TxGNN's TxData; release not identified (config/txgnn_checkpoint.json)",
+      "location": "data/raw/txgnn_primekg/kg.csv",
+      "pin": {"kind": "sha256", "value": "0a5a010fcd88dcec572a573d98c26c1c244a11567092b6161d3ded611cfb5c69"},
+      "licence": "Not recorded in this repo.",
+      "first_available": "2026-10-07",
+      "first_available_basis": "The date this copy was downloaded. The release date is not known, so the download date is the only bound this repo can show."
+    },
+    {
+      "name": "primekg_nodes",
+      "version": "as downloaded by TxGNN's TxData; release not identified (config/txgnn_checkpoint.json)",
+      "location": "data/raw/txgnn_primekg/node.csv",
+      "pin": {"kind": "sha256", "value": "18ebcf24887e8529b95c7a7c96c81089cc7c5ba22d53a5c05d56480331961af8"},
+      "licence": "Not recorded in this repo.",
+      "first_available": "2026-10-07",
+      "first_available_basis": "The date this copy was downloaded. The release date is not known, so the download date is the only bound this repo can show."
+    },
+    {
+      "name": "gate_a_development_diseases",
+      "version": "benchmark-005b",
+      "location": "config/test_diseases.csv",
+      "pin": {"kind": "sha256", "value": "aa90f002af4da65410ef2fa596607c5df40b905c8324732c09a16bae3a73df7e"},
+      "licence": "This repo.",
+      "first_available": "2026-12-03",
+      "first_available_basis": "Pinned by Gate A's manifest, frozen 2026-12-03."
+    },
+    {
+      "name": "gate_a_evaluation_pairs.w2_matrix_revision",
+      "version": "benchmark-005b",
+      "location": "data/benchmark/evaluation_pairs.w2_matrix_revision.csv",
+      "pin": {"kind": "sha256", "value": "f5007537c1a4e0243e7a87d7f4661a4e626ba1b17ab5dc083b625111aa748887"},
+      "licence": "This repo.",
+      "first_available": "2026-12-03",
+      "first_available_basis": "Written by Gate A's freeze on 2026-12-03."
+    },
+    {
+      "name": "gate_a_evaluation_pairs.w2_spec_cutoff",
+      "version": "benchmark-005b",
+      "location": "data/benchmark/evaluation_pairs.w2_spec_cutoff.csv",
+      "pin": {"kind": "sha256", "value": "e2e5c8e1166e28e7a4c6a90987c11d787e184387287721371302f687f6c29217"},
+      "licence": "This repo.",
+      "first_available": "2026-12-03",
+      "first_available_basis": "Written by Gate A's freeze on 2026-12-03."
+    },
+    {
+      "name": "gate_a_evaluation_pairs.with_retrospective",
+      "version": "benchmark-005b",
+      "location": "data/benchmark/evaluation_pairs.with_retrospective.csv",
+      "pin": {"kind": "sha256", "value": "4aa5906b8c9a2d147487312badc28f900a63b34dcaf27d7ba55c5dc342a7c49f"},
+      "licence": "This repo.",
+      "first_available": "2026-12-03",
+      "first_available_basis": "Written by Gate A's freeze on 2026-12-03."
+    },
+    {
+      "name": "gate_a_evaluation_pairs.without_related_disease",
+      "version": "benchmark-005b",
+      "location": "data/benchmark/evaluation_pairs.without_related_disease.csv",
+      "pin": {"kind": "sha256", "value": "41ff9b782c55ed3d28e00932b90a0658e373acf85c8189e8507a0118e0b7ddbe"},
+      "licence": "This repo.",
+      "first_available": "2026-12-03",
+      "first_available_basis": "Written by Gate A's freeze on 2026-12-03."
+    }
+  ]
+}
