@@ -1,0 +1,290 @@
+{
+  "disease_list_rows": [
+    [
+      "MONDO:0100001",
+      "tiny disease one",
+      "OMIM:100001; UMLS:C0000001",
+      false
+    ],
+    [
+      "MONDO:0100002",
+      "tiny disease two",
+      "UMLS:C0000002; OMIM:100002",
+      false
+    ],
+    [
+      "MONDO:0100032",
+      "tiny disease three b",
+      "OMIM:100003",
+      false
+    ],
+    [
+      "MONDO:0100031",
+      "tiny disease three a",
+      "OMIM:100003; Orphanet:999",
+      false
+    ],
+    [
+      "MONDO:0100004",
+      "tiny disease four, deleted",
+      "OMIM:100004",
+      true
+    ],
+    [
+      "MONDO:0100009",
+      "tiny sibling of one",
+      "",
+      null
+    ],
+    [
+      "MONDO:0100010",
+      "tiny disease with no crossreferences",
+      null,
+      false
+    ]
+  ],
+  "donors": {
+    "MONDO:0100001": {
+      "schema_version": 1,
+      "source": "treatment_overlap",
+      "query": "MONDO:0100001",
+      "status": "ok",
+      "reason": null,
+      "group": {
+        "group_id": "100001_100009",
+        "basis": "primekg_node",
+        "member_mondo_ids": [
+          "MONDO:0100001",
+          "MONDO:0100009"
+        ]
+      },
+      "rows": [
+        {
+          "drug_ec_id": "EC:00099",
+          "score": 0.7,
+          "rank": 1
+        }
+      ],
+      "controls": [
+        {
+          "drug_ec_id": "EC:00001",
+          "drug_name": "Tinydrug 1",
+          "drug_curie": "CHEBI:1",
+          "drugbank_id": "DB00001",
+          "known_for_mondo_ids": [
+            "MONDO:0100001"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00002",
+          "drug_name": "Tinydrug 2",
+          "drug_curie": "CHEBI:2",
+          "drugbank_id": "DB00002",
+          "known_for_mondo_ids": [
+            "MONDO:0100009"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00003",
+          "drug_name": "Tinydrug 3",
+          "drug_curie": "CHEBI:3",
+          "drugbank_id": "DB00003",
+          "known_for_mondo_ids": [
+            "MONDO:0100001"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00004",
+          "drug_name": "Tinydrug 4",
+          "drug_curie": "CHEBI:4",
+          "drugbank_id": "DB00004",
+          "known_for_mondo_ids": [
+            "MONDO:0100009"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00005",
+          "drug_name": "Tinydrug 5",
+          "drug_curie": "CHEBI:5",
+          "drugbank_id": "DB00005",
+          "known_for_mondo_ids": [
+            "MONDO:0100001"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00006",
+          "drug_name": "Tinydrug 6",
+          "drug_curie": "CHEBI:6",
+          "drugbank_id": "DB00006",
+          "known_for_mondo_ids": [
+            "MONDO:0100009"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00007",
+          "drug_name": "Tinydrug 7",
+          "drug_curie": "CHEBI:7",
+          "drugbank_id": "DB00007",
+          "known_for_mondo_ids": [
+            "MONDO:0100001"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00008",
+          "drug_name": "Tinydrug 8",
+          "drug_curie": "CHEBI:8",
+          "drugbank_id": "DB00008",
+          "known_for_mondo_ids": [
+            "MONDO:0100009"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00009",
+          "drug_name": "Tinydrug 9",
+          "drug_curie": "CHEBI:9",
+          "drugbank_id": "DB00009",
+          "known_for_mondo_ids": [
+            "MONDO:0100001"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00010",
+          "drug_name": "Tinydrug 10",
+          "drug_curie": "CHEBI:10",
+          "drugbank_id": "DB00010",
+          "known_for_mondo_ids": [
+            "MONDO:0100009"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00011",
+          "drug_name": "Tinydrug 11",
+          "drug_curie": "CHEBI:11",
+          "drugbank_id": "DB00011",
+          "known_for_mondo_ids": [
+            "MONDO:0100001"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00012",
+          "drug_name": "Tinydrug 12",
+          "drug_curie": "CHEBI:12",
+          "drugbank_id": "DB00012",
+          "known_for_mondo_ids": [
+            "MONDO:0100009"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00013",
+          "drug_name": "Tinydrug 13",
+          "drug_curie": "CHEBI:13",
+          "drugbank_id": "DB00013",
+          "known_for_mondo_ids": [
+            "MONDO:0100001"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00014",
+          "drug_name": "Tinydrug 14",
+          "drug_curie": "CHEBI:14",
+          "drugbank_id": "DB00014",
+          "known_for_mondo_ids": [
+            "MONDO:0100009"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00015",
+          "drug_name": "Tinydrug 15",
+          "drug_curie": "CHEBI:15",
+          "drugbank_id": "DB00015",
+          "known_for_mondo_ids": [
+            "MONDO:0100001"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00016",
+          "drug_name": "Tinydrug 16",
+          "drug_curie": "CHEBI:16",
+          "drugbank_id": "DB00016",
+          "known_for_mondo_ids": [
+            "MONDO:0100009"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00017",
+          "drug_name": "Tinydrug 17",
+          "drug_curie": "CHEBI:17",
+          "drugbank_id": "DB00017",
+          "known_for_mondo_ids": [
+            "MONDO:0100001"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00018",
+          "drug_name": "Tinydrug 18",
+          "drug_curie": "CHEBI:18",
+          "drugbank_id": "DB00018",
+          "known_for_mondo_ids": [
+            "MONDO:0100009"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00019",
+          "drug_name": "Tinydrug 19",
+          "drug_curie": "CHEBI:19",
+          "drugbank_id": "DB00019",
+          "known_for_mondo_ids": [
+            "MONDO:0100001"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00020",
+          "drug_name": "Tinydrug 20",
+          "drug_curie": "CHEBI:20",
+          "drugbank_id": "DB00020",
+          "known_for_mondo_ids": [
+            "MONDO:0100009"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00021",
+          "drug_name": "Tinydrug 21",
+          "drug_curie": "CHEBI:21",
+          "drugbank_id": "DB00021",
+          "known_for_mondo_ids": [
+            "MONDO:0100001"
+          ]
+        },
+        {
+          "drug_ec_id": "EC:00022",
+          "drug_name": "Tinydrug 22",
+          "drug_curie": "CHEBI:22",
+          "drugbank_id": "DB00022",
+          "known_for_mondo_ids": [
+            "MONDO:0100009"
+          ]
+        }
+      ]
+    },
+    "MONDO:0100002": {
+      "schema_version": 1,
+      "source": "treatment_overlap",
+      "query": "MONDO:0100002",
+      "status": "no_evidence",
+      "reason": "no_known_drug_for_the_disease",
+      "group": {
+        "group_id": "MONDO:0100002",
+        "basis": "mondo_id",
+        "member_mondo_ids": [
+          "MONDO:0100002"
+        ]
+      },
+      "rows": [],
+      "controls": []
+    }
+  },
+  "withheld_family": [
+    "OMIM:100001",
+    "OMIM:100004"
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "profile_id": "0123456789abcdef",
+  "subject": {
+    "sex": "MALE",
+    "timeAtLastEncounter": {
+      "age": {
+        "iso8601duration": "P2Y6M"
+      }
+    }
+  },
+  "phenotypicFeatures": [
+    {
+      "type": {
+        "id": "HP:0100002"
+      },
+      "onset": {
+        "ontologyClass": {
+          "id": "HP:0003577"
+        }
+      }
+    },
+    {
+      "type": {
+        "id": "HP:0100021"
+      }
+    },
+    {
+      "type": {
+        "id": "HP:0100099"
+      }
+    },
+    {
+      "type": {
+        "id": "HP:0000006"
+      }
+    },
+    {
+      "type": {
+        "id": "HP:0199999"
+      }
+    },
+    {
+      "excluded": true
+    }
+  ]
+}

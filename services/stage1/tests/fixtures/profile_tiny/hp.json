@@ -1,0 +1,192 @@
+{
+  "graphs": [
+    {
+      "id": "http://purl.obolibrary.org/obo/hp.json",
+      "meta": {
+        "version": "http://purl.obolibrary.org/obo/hp/releases/2026-09-01/hp.json"
+      },
+      "nodes": [
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0000001",
+          "lbl": "All",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0000118",
+          "lbl": "Phenotypic abnormality",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0000924",
+          "lbl": "Abnormality of the skeletal system",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0100001",
+          "lbl": "Tiny skeletal finding 1",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0100002",
+          "lbl": "Tiny skeletal finding 1a",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0100003",
+          "lbl": "Tiny skeletal finding 2",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0000707",
+          "lbl": "Abnormality of the nervous system",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0100011",
+          "lbl": "Tiny nervous finding 1",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0100012",
+          "lbl": "Tiny nervous finding 2",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0000152",
+          "lbl": "Abnormality of head or neck",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0100021",
+          "lbl": "Tiny head finding 1",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0001574",
+          "lbl": "Abnormality of the integument",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0000005",
+          "lbl": "Mode of inheritance",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0000006",
+          "lbl": "Autosomal dominant inheritance",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0003674",
+          "lbl": "Onset",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0003577",
+          "lbl": "Congenital onset",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/HP_0100099",
+          "lbl": "obsolete Tiny finding",
+          "type": "CLASS",
+          "meta": {
+            "deprecated": true
+          }
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/UBERON_0000001",
+          "lbl": "Not an HPO class",
+          "type": "CLASS"
+        },
+        {
+          "id": "http://purl.obolibrary.org/obo/hp#tiny_property",
+          "lbl": "a property",
+          "type": "PROPERTY"
+        }
+      ],
+      "edges": [
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0000118",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000001"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0000924",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000118"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0100001",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000924"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0100002",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0100001"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0100003",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000924"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0000707",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000118"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0100011",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000707"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0100012",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000707"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0000152",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000118"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0100021",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000152"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0001574",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000118"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0000005",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000001"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0000006",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000005"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0003674",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000001"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/HP_0003577",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0003674"
+        },
+        {
+          "sub": "http://purl.obolibrary.org/obo/UBERON_0000001",
+          "pred": "is_a",
+          "obj": "http://purl.obolibrary.org/obo/HP_0000001"
+        }
+      ]
+    }
+  ]
+}

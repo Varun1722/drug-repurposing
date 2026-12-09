@@ -143,10 +143,135 @@ Show a comparison card per analogue: source disease and subtype, most informativ
 
 **Review and test.** Confirming a mapped diagnosis yields the same candidate table as entering its ID. Selecting an analogue retains the donor ID; selecting none yields no borrowed drugs. Repeat with the correct disease family withheld: record any plausible analogues, but never claim a replacement diagnosis. Change an explicitly absent finding to unassessed and check that its contradiction disappears. Replay from the pinned records; do not query today's annotations. Carry the same case into [010c](010-evidence-and-counter-evidence-dossier.md#010c) to review whether drug transfer is justified.
 
-- Lane: science/security
-- Limits and budgets: one masked development case, pinned local annotation universe, capped feature and card counts; no live lookup. Explicit options: freeze similarity, family mask, tie-break and thresholds before use.
-- Invariants: check masking at matcher input and explanation output; donor scores stay with donors. Failure cases: ambiguity, held-out family, absent→unassessed and donor-rank leakage (demos above).
-- Placement: Python comparison, typed TS card/decision; shared fixture checks profile and donor IDs across seam. Dropped data: list unmatched terms, masked inputs by category and excluded donors with reasons, without revealing diagnosis to matcher. Formal check: none; independent replay tests.
+**Contract (approved 2026-12-09).** For one masked public Phenopacket from the Gate B **development** partition, rank the diseases of the pinned HPO annotation universe by phenotype semantic similarity and show a typed card for each of the top 10, then let the researcher confirm an identity, use one card as an analogue, or decide that none fits. Python computes the comparison from pinned local files and writes it as a recorded JSON (wire v1); TypeScript parses it with a strict schema, re-checks it, renders the cards and turns a choice into a typed decision. No served endpoint (serving comes with 008b), no live lookup, no LLM, no paid call, no migration, no frozen-file edit, no 008s file edited.
+
+**Definitions** (every setting is a named constant, echoed in the result's `settings`; "lowest id" is string order, which is numeric order for `HP:` + 7 digits and `OMIM:` + 6):
+- *Case (D1):* `PMID_27977582_male_child`, the first profile development case in Gate B's seeded order (seed 20261209, key = case id) that meets criteria fixed before any matcher ran: its study is not cited by the annotation universe for its diagnosis (`annotation_cites_case_study` false), ≥ 5 observed and ≥ 2 explicitly absent findings, ≥ 1 onset, ≥ 1 reported variant, and a diagnosis mapping to exactly one MONDO id that MATRIX scores. 28 of 1,053 development cases qualify. Read only as: `load_protocol(v2 manifest, v2 answer key, v2 spec, predecessor_path=v1 manifest)` → `require_cases([id], purpose="development")` **before** the zip is opened → only the zip member whose stem is the case id (its `id` must equal it). The answer comes from `answers([id], purpose="development")` and is used by the runner only (family mask, leak checks), never passed to the matcher.
+- *Profile view:* `mask_phenopacket(packet, protocol_id, protocol_version=2)` (013p's allowlist mask), the matcher's only input. A feature is *absent* when `excluded` is `true`, else observed. It is *unmatched*, listed with its reason and never scored or replaced, when it has no term id (`no_term_id`), its term is not in `hp.json` (`not_in_ontology`), is deprecated (`obsolete`) or is not under *Phenotypic abnormality* HP:0000118 (`not_phenotypic_abnormality`). A *conflict* is an absent term that equals an observed term or is one of its ancestors; it is listed and changes nothing else. Onset per finding and the subject's sex and age at last encounter are copied as the view has them. *Not assessed* = the children of HP:0000118 with no matched finding (observed or absent) at or below them. Term names are read from `hp.json` by id.
+- *Universe:* Gate B v2's annotation universe: `phenotype.hpoa` rows with an `OMIM:` id, aspect `P`, no `NOT` qualifier and a frequency that is not `0/\d+` in full, read as `gate_b_freeze.annotation_universe` reads them (tab-separated, no quoting, `#` lines skipped, the `database_id` line as header); 149,069 rows, 8,463 diseases. A dropped row is counted once, under the first test it fails in that order (`not_omim`, `not_aspect_p`, `not_qualifier`, `zero_frequency`). A universe row whose term is missing from or deprecated in `hp.json` is invalid (the pinned files have none). A disease's name is its rows' `disease_name`; where one term has several rows, the first in file order is its evidence row. Ontology: `hp.json` v2026-09-01, `is_a` edges between `HP:` classes (20,482 terms), closures walked with an explicit stack.
+- *Information content:* IC(t) = −ln(n(t) / N), n(t) = universe diseases annotated with t or a descendant, N = universe diseases; n(t) = 0 gives IC(t) = ln N. Recomputed over the reduced universe when the family is withheld (spec v2: one universe "for every arm, for information content, for P2"). MICA(t, u) = the common ancestor (each term is its own ancestor) with the highest IC; ties: the one with more ancestors (more specific), then lowest id.
+- *Similarity (D2):* Resnik best-match average, symmetric, over **observed** matched findings only: the Gate B v2 baseline arm's definition, verbatim. score = ½ (mean over profile terms t of max over disease terms u of IC(MICA(t, u)) + mean over u of max over t of the same); each distinct term counts once. Scores and ICs are rounded to 9 decimals when written and before ordering. Absent findings never enter the score; they appear only as contradictions on cards.
+- *Order and ties:* score descending, then OMIM id ascending. `rank` = position; `rank_lo`–`rank_hi` = the span of equal scores over every ranked disease. Cards = the first `cards_max` (10) positions; a cut inside a tie keeps the lowest ids and `rank_hi` shows the tie continues (007d's rule). `n_ranked` = universe diseases scored.
+- *Identity rule (D3):* the matcher never names an identity. `outcome` is `analogues`, or `abstain` with `no_matched_observed_finding` (no cards). An identity is named only by the researcher's `confirm_identity`. Consequence: P2 cannot fail for this matcher; 013a must audit researcher confirmations separately.
+- *Family mask:* mode `family_withheld` removes every disease in the answer's `family_diagnosis_ids` (Gate B P2's withheld list) from the universe before IC and scoring; mode `universe_full` removes none. The runner filters (`withhold`); the matcher receives the filtered universe and only the count of what was removed.
+- *Card findings* (each names its evidence):
+  - *Most informative shared finding:* the observed term t with the highest best-match IC (ties: higher IC(t), then lowest id); u = the disease term attaining it (ties: lowest id); its MICA; u's evidence row.
+  - *Strongest mismatch:* `contradiction` when an absent term e is annotated to the disease as e or a descendant of e: highest IC(e), then lowest e, then lowest u; e's feature and u's row. Else `unexplained`: the observed term with the lowest best-match IC, when that IC is below IC(t) (ties: lowest id; u and MICA as for the shared finding). Else `none` (`every_observed_finding_matched_exactly`).
+  - *Unassessed discriminator:* among the disease's terms u that the profile did not assess (no matched observed term at or below u; no matched absent term at or above u), the one in the closures of the fewest **other cards'** diseases, then highest IC(u), then lowest id; its row and that count. Else `none` (`every_annotated_finding_assessed`).
+- *Mapping (D5):* OMIM → MONDO from the pinned Every Cure disease list's `crossreferences` (rows not `deleted`): `status` `one` (8,204 of 8,463 universe diseases), `none` (259) or `many` (none today), MONDO ids sorted.
+- *Donor drugs (D4):* for a `one` mapping, 007d's treatment-overlap result for that MONDO id (`treatment_overlap(…, top_k=0)`): its `group` and its `controls`, i.e. the MATRIX snapshot known positives of the PrimeKG group, each with `known_for_mondo_ids`. `status` `known` (≥ 1 control), `no_known_drug`, `no_mapping` or `ambiguous_mapping`; the first 20 controls in drug id order, with `n_total`. Only `drug_ec_id`, `drug_name` and `known_for_mondo_ids` are copied: no score, rank or percentile of any source. 1,111 of 8,204 mapped universe diseases have a known drug in their group.
+- *Reported genetic evidence:* read from the packet's `interpretations` after the rank is computed: gene symbol, HGNC id, HGVS expressions, allelic state, ACMG class and the source's interpretation status, labelled `reported`, `used_in_rank: false`. Never the interpretation's disease.
+
+**Wire result, version 1** (`json.dumps(result, sort_keys=True, indent=2, ensure_ascii=False) + "\n"`, UTF-8; one file per mode):
+```
+{ schema_version: 1, kind: "profile_comparison", mode: "universe_full" | "family_withheld",
+  profile: { profile_id, protocol: { id, version, manifest_hash }, partition: "development",
+             subject: { sex?, timeAtLastEncounter? },                       // the view's leaves, as given
+             findings: [Finding],                                           // matched, in view order
+             unmatched: [{ index, hpo_id: str | null, excluded, reason }],
+             conflicts: [{ observed_index, absent_index }],
+             not_assessed_systems: [{ hpo_id, term }] },                    // id order
+  reported_genetics: { label: "reported", used_in_rank: false,
+             variants: [{ gene_symbol, hgnc_id, expressions: [{ syntax, value }], allelic_state: { id, label } | null,
+                          acmg_class: str | null, interpretation_status: str | null }] },
+  universe: { n_diseases, n_rows, n_withheld, dropped_rows: { not_omim, not_aspect_p, not_qualifier, zero_frequency } },
+  pins: { inputs: [{ name, version, pin: { kind, value }, first_available, licence }],   // spec v2 inputs read: hpo_ontology, hpo_annotations,
+                                                    // phenopacket_store, every_cure_disease_list, every_cure_drug_list, matrix_scores, primekg_nodes
+          matcher: [{ path, sha256 }] },            // profile_match.py, profile_record.py
+  settings: { similarity: "resnik_bma_symmetric_observed_only", ic_basis: "annotation_universe_diseases",
+              mica_tie_break: "more_ancestors_then_lowest_id", score_decimals: 9, tie_break: "score_desc_then_omim_id_asc",
+              identity_rule: "never_named_by_matcher", cards_max: 10, features_max: 300, donor_drugs_max: 20, borrowed_max: 5 },
+  outcome: "analogues" | "abstain", abstain_reason: null | "no_matched_observed_finding", n_ranked,
+  cards: [{ rank, rank_lo, rank_hi,
+            disease: { label: "curated", omim_id, name },
+            mapping: { label: "curated", status: "one" | "none" | "many", mondo: [{ mondo_id, name }] },
+            resemblance: { label: "computed", score, profile_to_disease, disease_to_profile },
+            shared: { finding: Finding, annotation: Annotation, mica: Mica },
+            mismatch: { kind: "contradiction", finding: Finding, annotation: Annotation }
+                    | { kind: "unexplained", finding: Finding, annotation: Annotation, mica: Mica }
+                    | { kind: "none", reason: "every_observed_finding_matched_exactly" },
+            discriminator: { kind: "unassessed", annotation: Annotation, ic, n_other_cards_with }
+                         | { kind: "none", reason: "every_annotated_finding_assessed" },
+            donor_drugs: { label: "curated", status, group: { group_id, basis, member_mondo_ids } | null, n_total,
+                           drugs: [{ drug_ec_id, drug_name, known_for_mondo_ids }] } }],
+  licences: [{ source, licence, notice }] }
+Finding    = { label: "observed", index, hpo_id, term, excluded, ic, onset? }      // index into the view's phenotypicFeatures
+Annotation = { label: "curated", source: "hpo_annotations", database_id, disease_name, hpo_id, term,
+               reference, evidence, frequency, onset }                            // verbatim row fields; "" where empty
+Mica       = { label: "computed", hpo_id, term, ic }
+```
+
+**Python interface** (shared by the build agents):
+```py
+# stage1.profile_match: pure, no files, network or DuckDB
+FEATURES_MAX = 300; CARDS_MAX = 10; DONOR_DRUGS_MAX = 20; BORROWED_MAX = 5; SCORE_DECIMALS = 9
+ONTOLOGY_TERMS_MAX = 50_000; UNIVERSE_DISEASES_MAX = 20_000; UNIVERSE_ROWS_MAX = 500_000; DISEASE_TERMS_MAX = 1_000
+SETTINGS: dict                                   # the wire `settings`
+class ProfileError(ValueError): kind             # "over_cap" | "invalid": outside data
+class InvariantError(Exception)                  # our own output broke a rule (raised, never `assert`)
+load_ontology(obographs: dict) -> Ontology       # the hp.json object
+load_universe(lines: Iterable[str], ontology: Ontology) -> Universe   # phenotype.hpoa lines, "#" and header lines skipped
+withhold(universe: Universe, disease_ids: Iterable[str]) -> Universe  # n_withheld = how many were present
+compare(view: dict, ontology: Ontology, universe: Universe, *, cards_max: int) -> dict
+    # the wire's profile.{subject, findings, unmatched, conflicts, not_assessed_systems}, universe, outcome,
+    # abstain_reason, n_ranked, and cards without mapping and donor_drugs
+map_omim(rows: Iterable[tuple[str, str | None, str | None, bool | None]]) -> dict[str, list[tuple[str, str]]]
+    # (id, name, crossreferences "; "-separated, deleted) -> OMIM id -> sorted [(mondo_id, name)]
+card_extras(omim_id: str, *, mapping: dict, donors: dict[str, dict]) -> dict   # {"mapping", "donor_drugs"}; donors: MONDO id -> 007d result dict
+# stage1.profile_record: protocol, zip member, mask, mapping, donors, pins, leak checks, write
+RECORD_BYTES_MAX = 256 * 1024; MODES = ("universe_full", "family_withheld")
+record(case_id: str, *, mode: str, protocol_version: int) -> dict             # the wire result
+check_matcher_input(view: dict, answer: dict, *, case_id: str, study_ids: list[str]) -> None
+check_explanation(result: dict, answer: dict, *, case_id: str, study_ids: list[str], withheld: dict[str, str]) -> None   # withheld: id -> name
+to_json(result: dict) -> str                     # the wire bytes; ProfileError("over_cap") above RECORD_BYTES_MAX
+main(argv: list[str] | None = None) -> int       # record --case <id> --mode <mode> --protocol-version 2 --out <path>
+```
+
+**Decision (TypeScript, `lib/profile-comparison.ts`):**
+```ts
+PROFILE_BORROWED_MAX = 5
+parseProfileComparison(value: unknown): ProfileComparison   // strict zod (satisfies the types) + re-check; ProfileComparisonError("bad_fixture: <rule>")
+decide(comparison, choice: { kind: "confirm_identity"; rank: number } | { kind: "use_as_analogue"; rank: number; borrow: string[] }
+                          | { kind: "none_fits" }): ProfileDecision
+// ProfileDecision =
+//   { kind: "confirm_identity", profile_id, omim_id, mondo_id }                     // card mapping "one" only
+// | { kind: "use_as_analogue", profile_id, donor: { omim_id, mondo_id: string | null, group_id: string | null }, borrowed: BorrowedDrug[] }
+// | { kind: "none_fits", profile_id, borrowed: [] }
+// BorrowedDrug = { label: "borrowed", basis: "matrix_snapshot_known_positive", drug_ec_id, drug_name, known_for_mondo_ids, donor_omim_id }
+// ProfileDecisionError { kind: "no_such_card" | "mapping_not_one" | "not_borrowable" | "over_cap" | "duplicate" }
+nameRequest(decision: confirm_identity, options: { variant: "transformed" | "raw"; topK: number; matrixOnly: boolean }): CandidateRequest
+// = { query: mondo_id, variant, topK, matrixOnly }: exactly the request for typing that MONDO id; no defaults
+```
+
+- Lane: science/security. Models: Opus implementer, Opus independent test author (never reads the implementation), two Opus reviewers (user override of Fable, 2026-12-09); Haiku only for mechanical chores.
+- Limits and budgets: one case; features ≤ 300 (development maximum 187), else `over_cap`, never truncated; ontology ≤ 50,000 terms (20,482), universe ≤ 20,000 diseases (8,463), ≤ 500,000 rows (149,069), ≤ 1,000 terms per disease (227), each checked at load; 10 cards; ≤ 20 donor drugs listed per card; ≤ 5 borrowed per decision (Gate B's borrowed-drug slots); recorded file ≤ 256 KiB. Estimate per run: ontology and annotations ≈ 3 s, scoring 8,463 diseases ≈ 3 s, sources and MATRIX knowledge ≈ 5 s, ≤ 10 treatment-overlap calls < 1 s; under 30 s and 1.5 GB (measured at build). DuckDB through 007d's `configure_duckdb` (1 GB, 2 threads) and `load_knowledge_bounded` (30 s). No network: each input's sha256 or revision is checked against spec v2's pin and its date through `Protocol.require_inputs`.
+- Invariants (Python raises `InvariantError` before writing; TypeScript re-checks after reading, `bad_fixture`):
+  - Matcher input: the view only; `check_matcher_input` (`mask_leaks` empty) runs before `compare`; in `family_withheld` no withheld id is in the universe handed to `compare`.
+  - Explanation output: `check_explanation` runs `mask_leaks` over the result with `reported_genetics` removed and, in each card, `disease`, `mapping` and the `database_id` and `disease_name` of its annotations removed, after checking each annotation's `database_id` is the card's own `omim_id` (a card may name the true disease only as its own source disease). In `family_withheld`, no withheld id appears in any string outside `reported_genetics`, and no card's disease name equals a withheld disease's name (case-insensitive). `reported_genetics` holds no `OMIM:` or `MONDO:` string.
+  - Cards: ranks are positions, spans cover equal scores, order follows the rule; the shared and unexplained findings are observed, a contradiction's finding is absent; every `Finding` matches the profile finding at its index (id, term, excluded); every annotation's `database_id` is the card's disease; mapping `one` has exactly one MONDO id, `none` zero, `many` two or more; donor `status` agrees with the mapping and `n_total`; `drugs` ≤ 20 and ≤ `n_total`.
+  - No `score`, `rank`, `percentile` or any key the schema does not name under `donor_drugs` or a decision (strict schemas); a borrowed drug is on its card; every decision keeps the profile id.
+- Failure cases (each is a test):
+  1. The hand-built world `tests/fixtures/profile_tiny/` (committed with this contract): every IC, both directions, score, rank, span and card field equals the hand computation in its `expected.*.json`.
+  2. Ambiguity: three diseases with equal scores share span 2–4 in id order; `cards_max` 2 cuts inside the tie (`rank_hi` 4); an OMIM id with no MONDO mapping (`no_mapping`) and one with two (`ambiguous_mapping`): `confirm_identity` refused (`mapping_not_one`), both still shown.
+  3. Held-out family: `family_withheld` removes the family's diseases from cards and IC; `outcome` stays `analogues` and names no identity; no withheld id or name anywhere outside `reported_genetics`; on the hand-built world and the real case.
+  4. Absent → unassessed: removing an absent finding from the view removes its contradiction from every card, leaves every score and the order unchanged, and makes it a discriminator where it is the best one.
+  5. Donor-rank leakage: a recorded file or decision with a `score`, `rank` or `percentile` key under donor drugs or borrowed refused; a borrowed drug not on the card, a sixth, a duplicate, or any drug with `none_fits` refused; an analogue keeps the profile id and the donor id; `nameRequest` of a confirmed card equals the request for typing its MONDO id.
+  6. Masking at matcher input: a view with the diagnosis label, the cohort, a PMID or the case id put back refused before `compare` runs.
+  7. Masking at explanation output: a card carrying the cohort or a PMID outside the exempt fields, an annotation naming another disease, or a `family_withheld` result naming the withheld disease anywhere, refused before writing.
+  8. Purpose guard: a calibration or held-out case id refused before the zip is opened.
+  9. Unmatched terms: no id, unknown, obsolete and non-phenotype ids listed with their reason and not scored; a conflict listed; a view with no matched observed finding → `abstain`, no cards.
+  10. Caps: 301 features, an ontology, universe or disease over its cap, a recorded file over 256 KiB → `over_cap`.
+  11. Replay: both recorded files rebuilt from the pinned files with sockets blocked are byte-identical (skipped without the downloads); a pinned file one byte off refused.
+  12. TypeScript: the hand-built and both recorded files parse; each read-side rule is tripped alone by one break, its message asserted.
+- Placement: Python `stage1/profile_match.py` and `stage1/profile_record.py` (new); tests `tests/test_profile_match.py`, `tests/test_profile_record.py` (real-data tests skipped without the downloads); hand-built world `tests/fixtures/profile_tiny/`. TypeScript `lib/profile-comparison.ts`, `tests/profile-comparison.test.ts` (hand-built wire file `tests/fixtures/profile-comparison.tiny.json`), page `app/(chat-app)/research-center/profiles/page.tsx` and client component `components/profile-comparison.tsx` (D7: the cards, the three choices, the selected path labelled observed / computed / curated / borrowed, the HPO acknowledgement). Seam: the recorded files `heisenberg/lib/recorded/profile-comparison.<profile_id>.<mode>.json`, parsed by the TypeScript tests and the page and rebuilt byte for byte by the Python replay test. Imported, never edited: `gate_b_protocol`, `treatment_overlap`, `candidates`, `crosswalk`; `CandidateRequest` from `lib/candidate-service.ts`.
+- Explicit options: case id, mode and protocol version are required CLI arguments; `cards_max` is a required keyword of `compare` (the CLI passes `CARDS_MAX`); every setting is a constant echoed in `settings`; `nameRequest` takes variant, `topK` and `matrixOnly` with no defaults; DuckDB settings at the call site; files opened with `encoding="utf-8"`.
+- Dropped data: unmatched profile terms with reasons; annotation rows outside the universe by reason; withheld diseases counted, never listed; diseases past the cards (`n_ranked`); donor drugs past 20 (`n_total`); unmapped or ambiguous OMIM ids (`mapping.status`); the withheld view categories are 013p's, recorded in the protocol.
+- Formal check: none. Independent hand-computed, masking and replay tests.
+- Gate B consequences, stated now: with D2 the 007c matcher ranks exactly as the baseline arm, so P1 for it is zero by construction and Gate B can only retain the simpler arm; a different matcher is a new contract frozen on development. With D3, P2 cannot fail for the machine (above).
+
+**Decisions (user, 2026-12-09), all as proposed.** D1 the seeded case `PMID_27977582_male_child`. D2 the rank is the Gate B baseline verbatim; absent findings only as card contradictions. D3 the matcher never names an identity. D4 donor drugs are MATRIX snapshot known positives of the donor's PrimeKG group (007d's controls). D5 OMIM → MONDO from the pinned Every Cure disease list. D6 the decision is not persisted: no migration 0010 (009 or 010c persist it). D7 one protected page rendering both recorded files. D8 the recorded files are committed with HPO term names and annotation rows verbatim and unaltered, the HPO version and acknowledgement shown (the HPO licence forbids alteration, not redistribution); the masked view and variant panel with Phenopacket Store's BSD-3-Clause notice (© 2022 Monarch Initiative); Every Cure disease names with CC BY 4.0 attribution; MATRIX known positives as "research use, no licence stated" (as 007a). The genetics panel shows the source's interpretation status too, labelled reported.
+
+**Gate and demo.** Gates once at the join (delivery §4, both rows, plus `benchmark_audit` at 0 violations and `gate_b_freeze verify --version 2` still passing); the page checked in a real browser. Demo: confirming the mapped diagnosis gives the same candidate table as entering its MONDO id (both through the existing name path); choosing an analogue keeps the donor id; choosing none borrows no drugs; the family withheld gives plausible analogues and no identity; an absent finding made unassessed loses its contradiction; both recorded files replayed from the pinned files with no network. Two reviewers (correctness and masking; science: phenotype semantics, leakage, wording); the user signs off on the science.
 
 ### 007d
 

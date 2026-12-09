@@ -1,0 +1,19 @@
+#description: "Tiny HPO annotations for the 007c hand-built world"
+#version: 2026-09-02
+#hpo-version: http://purl.obolibrary.org/obo/hp/releases/2026-09-01/hp.json
+database_id	disease_name	qualifier	hpo_id	reference	evidence	onset	frequency	sex	modifier	aspect	biocuration
+OMIM:100001	Tiny disease one		HP:0100002	PMID:9000001	PCS		3/4			P	HPO:tiny[2026-01-01]
+OMIM:100001	Tiny disease one		HP:0100011	OMIM:100001	TAS		HP:0040281			P	HPO:tiny[2026-01-01]
+OMIM:100001	Tiny disease one		HP:0100002	PMID:9000009	PCS		1/4			P	HPO:tiny[2026-01-02]
+OMIM:100002	Tiny disease two		HP:0100003	PMID:9000002	PCS	HP:0003577				P	HPO:tiny[2026-01-01]
+OMIM:100002	Tiny disease two		HP:0100021	PMID:9000002	PCS		HP:0040282			P	HPO:tiny[2026-01-01]
+OMIM:100002	Tiny disease two		HP:0100012	OMIM:100002	TAS					P	HPO:tiny[2026-01-01]
+OMIM:100002	Tiny disease two		HP:0003577	OMIM:100002	TAS					C	HPO:tiny[2026-01-01]
+OMIM:100003	Tiny disease three		HP:0100012	PMID:9000003	PCS		2/2			P	HPO:tiny[2026-01-01]
+OMIM:100003	Tiny disease three		HP:0100021	PMID:9000003	PCS					P	HPO:tiny[2026-01-01]
+OMIM:100003	Tiny disease three	NOT	HP:0100002	PMID:9000003	PCS					P	HPO:tiny[2026-01-01]
+OMIM:100004	Tiny disease four		HP:0100002	PMID:9000004	PCS					P	HPO:tiny[2026-01-01]
+OMIM:100004	Tiny disease four		HP:0100011	PMID:9000004	PCS					P	HPO:tiny[2026-01-01]
+OMIM:100004	Tiny disease four		HP:0100003	PMID:9000004	PCS		0/7			P	HPO:tiny[2026-01-01]
+OMIM:100005	Tiny disease five		HP:0003577	OMIM:100005	TAS					C	HPO:tiny[2026-01-01]
+ORPHA:999	Tiny Orphanet disease		HP:0100002	ORPHA:999	TAS					P	ORPHA:orphadata[2026-01-01]
