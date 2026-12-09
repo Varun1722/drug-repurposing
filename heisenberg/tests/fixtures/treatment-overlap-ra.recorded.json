@@ -1,0 +1,4025 @@
+{
+  "provenance": {
+    "recorded_at": "2026-12-09T07:37:40+05:30",
+    "job_id": "7cb3f5ded5634689a71aaf6a31337df6",
+    "request": {
+      "query": "rheumatoid arthritis",
+      "top_k": 10
+    },
+    "service": "stage1.serve POST /submit/treatment-overlap, loopback, uncommitted working tree on 9061474d7cd7669288acbf4cc3bb99d50bbf5efa; committed together with this fixture",
+    "result_sha256": "1dea873623ee9f7671784d11a9e85e1816d5ef2711a97d39e8b756bd92819ce7",
+    "result_bytes": 67759,
+    "licence": "MATRIX labels and flags (everycure/matrix-scores, revision d6b121bf38112cf28e7c813d0a062651757c52a1): dataset card states research use and no licence (checked 2026-12-09). PrimeKG node.csv: CC0 1.0. Every Cure drug and disease lists: CC BY 4.0, attribution Every Cure."
+  },
+  "result": {
+    "schema_version": 1,
+    "source": "treatment_overlap",
+    "query": "rheumatoid arthritis",
+    "status": "ok",
+    "reason": null,
+    "disease": {
+      "mondo_id": "MONDO:0008383",
+      "name": "Rheumatoid arthritis",
+      "match_type": "name",
+      "matched_text": "rheumatoid arthritis",
+      "in_matrix_filter": true,
+      "prevalence_world": "100-999 in 100,000"
+    },
+    "choices": [],
+    "group": {
+      "group_id": "8383",
+      "basis": "primekg_node",
+      "member_mondo_ids": [
+        "MONDO:0008383"
+      ]
+    },
+    "snapshot": {
+      "matrix_revision": "d6b121bf38112cf28e7c813d0a062651757c52a1",
+      "matrix_last_modified": "2026-07-01T10:24:15+00:00",
+      "drug_list_revision": "25640b38181d9953566f21aa7d363b13ab4640be",
+      "disease_list_revision": "c302a048c4018c94c855635a14849ca4a848e95f",
+      "nodes_sha256": "18ebcf24887e8529b95c7a7c96c81089cc7c5ba22d53a5c05d56480331961af8"
+    },
+    "settings": {
+      "top_k": 10,
+      "top_k_max": 100,
+      "score_decimals": 9,
+      "similarity": "jaccard",
+      "donor_exclusions": [
+        "self_group"
+      ],
+      "tie_break": "score_desc_then_drug_ec_id_asc",
+      "controls_basis": "matrix_snapshot_known_positives"
+    },
+    "knowledge": {
+      "n_pairs": 19324,
+      "n_from_labels": 16366,
+      "n_from_flags": 2958,
+      "n_dropped_not_live": 8680
+    },
+    "population": {
+      "n_live": 1926,
+      "n_controls": 57,
+      "n_universe": 1869,
+      "n_supported": 1127,
+      "n_unsupported": 742,
+      "n_returned": 10,
+      "n_trained_negative": 21
+    },
+    "common_pool": {
+      "n_pool": 1667,
+      "n_supported": 1096,
+      "n_unsupported": 571,
+      "n_controls": 0
+    },
+    "n_donors": 790,
+    "donors": [
+      {
+        "group_id": "11429_19433",
+        "basis": "primekg_node",
+        "name": "juvenile idiopathic arthritis",
+        "n_known": 43,
+        "n_shared": 38,
+        "jaccard": 0.6129032258064516
+      },
+      {
+        "group_id": "5306_20655",
+        "basis": "primekg_node",
+        "name": "ankylosing spondylitis",
+        "n_known": 40,
+        "n_shared": 31,
+        "jaccard": 0.4696969696969697
+      },
+      {
+        "group_id": "11849",
+        "basis": "primekg_node",
+        "name": "psoriatic arthritis",
+        "n_known": 31,
+        "n_shared": 19,
+        "jaccard": 0.2753623188405797
+      },
+      {
+        "group_id": "5393",
+        "basis": "primekg_node",
+        "name": "gout",
+        "n_known": 26,
+        "n_shared": 17,
+        "jaccard": 0.25757575757575757
+      },
+      {
+        "group_id": "5554",
+        "basis": "primekg_node",
+        "name": "rheumatologic disorder",
+        "n_known": 18,
+        "n_shared": 14,
+        "jaccard": 0.22950819672131148
+      },
+      {
+        "group_id": "5185",
+        "basis": "primekg_node",
+        "name": "chronic childhood arthritis",
+        "n_known": 15,
+        "n_shared": 12,
+        "jaccard": 0.2
+      },
+      {
+        "group_id": "5011_5535",
+        "basis": "primekg_node",
+        "name": "Crohn disease",
+        "n_known": 28,
+        "n_shared": 13,
+        "jaccard": 0.18055555555555555
+      },
+      {
+        "group_id": "5083",
+        "basis": "primekg_node",
+        "name": "psoriasis",
+        "n_known": 44,
+        "n_shared": 15,
+        "jaccard": 0.1744186046511628
+      },
+      {
+        "group_id": "24280_18456",
+        "basis": "primekg_node",
+        "name": "polyarticular arthritis",
+        "n_known": 11,
+        "n_shared": 10,
+        "jaccard": 0.1724137931034483
+      },
+      {
+        "group_id": "2471",
+        "basis": "primekg_node",
+        "name": "bursitis",
+        "n_known": 12,
+        "n_shared": 10,
+        "jaccard": 0.1694915254237288
+      },
+      {
+        "group_id": "4857",
+        "basis": "primekg_node",
+        "name": "tendinitis",
+        "n_known": 12,
+        "n_shared": 10,
+        "jaccard": 0.1694915254237288
+      },
+      {
+        "group_id": "7915",
+        "basis": "primekg_node",
+        "name": "systemic lupus erythematosus (disease)",
+        "n_known": 19,
+        "n_shared": 11,
+        "jaccard": 0.16923076923076924
+      },
+      {
+        "group_id": "7179",
+        "basis": "primekg_node",
+        "name": "autoimmune disease",
+        "n_known": 15,
+        "n_shared": 10,
+        "jaccard": 0.16129032258064516
+      },
+      {
+        "group_id": "17991",
+        "basis": "primekg_node",
+        "name": "Takayasu arteritis",
+        "n_known": 14,
+        "n_shared": 9,
+        "jaccard": 0.14516129032258066
+      },
+      {
+        "group_id": "5101",
+        "basis": "primekg_node",
+        "name": "ulcerative colitis (disease)",
+        "n_known": 30,
+        "n_shared": 11,
+        "jaccard": 0.14473684210526316
+      },
+      {
+        "group_id": "20108_16450_19532",
+        "basis": "primekg_node",
+        "name": "autoimmune hemolytic anemia",
+        "n_known": 13,
+        "n_shared": 8,
+        "jaccard": 0.12903225806451613
+      },
+      {
+        "group_id": "19338",
+        "basis": "primekg_node",
+        "name": "sarcoidosis",
+        "n_known": 14,
+        "n_shared": 8,
+        "jaccard": 0.12698412698412698
+      },
+      {
+        "group_id": "9960_12845_33643_11471_12831_12875_12941_13153_8617_54849_5265_12832_12610_12840_11087_11521_11661_11699_11700_11701_12040_12829_12837_12838_12841_12852_12886_12887_12940_12973_13012",
+        "basis": "primekg_node",
+        "name": "inflammatory bowel disease",
+        "n_known": 27,
+        "n_shared": 9,
+        "jaccard": 0.12
+      },
+      {
+        "group_id": "6594",
+        "basis": "primekg_node",
+        "name": "pemphigus",
+        "n_known": 11,
+        "n_shared": 7,
+        "jaccard": 0.11475409836065574
+      },
+      {
+        "group_id": "5904",
+        "basis": "primekg_node",
+        "name": "pericarditis (disease)",
+        "n_known": 12,
+        "n_shared": 7,
+        "jaccard": 0.11290322580645161
+      },
+      {
+        "group_id": "20283_6651",
+        "basis": "primekg_node",
+        "name": "uveitis",
+        "n_known": 24,
+        "n_shared": 8,
+        "jaccard": 0.1095890410958904
+      },
+      {
+        "group_id": "18882",
+        "basis": "primekg_node",
+        "name": "vasculitis",
+        "n_known": 14,
+        "n_shared": 7,
+        "jaccard": 0.109375
+      },
+      {
+        "group_id": "UMLS:C0079747",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 17,
+        "n_shared": 7,
+        "jaccard": 0.1044776119402985
+      },
+      {
+        "group_id": "7243",
+        "basis": "primekg_node",
+        "name": "Burkitt lymphoma",
+        "n_known": 18,
+        "n_shared": 7,
+        "jaccard": 0.10294117647058823
+      },
+      {
+        "group_id": "2400",
+        "basis": "primekg_node",
+        "name": "synovitis (disease)",
+        "n_known": 8,
+        "n_shared": 6,
+        "jaccard": 0.1016949152542373
+      },
+      {
+        "group_id": "14005_18013_18904_2461",
+        "basis": "primekg_node",
+        "name": "membranoproliferative glomerulonephritis",
+        "n_known": 9,
+        "n_shared": 6,
+        "jaccard": 0.1
+      },
+      {
+        "group_id": "16848_8538",
+        "basis": "primekg_node",
+        "name": "temporal arteritis",
+        "n_known": 9,
+        "n_shared": 6,
+        "jaccard": 0.1
+      },
+      {
+        "group_id": "19735",
+        "basis": "primekg_node",
+        "name": "polymyalgia rheumatica",
+        "n_known": 9,
+        "n_shared": 6,
+        "jaccard": 0.1
+      },
+      {
+        "group_id": "5578",
+        "basis": "primekg_node",
+        "name": "arthritic joint disease",
+        "n_known": 9,
+        "n_shared": 6,
+        "jaccard": 0.1
+      },
+      {
+        "group_id": "11269",
+        "basis": "primekg_node",
+        "name": "psoriasis 2",
+        "n_known": 10,
+        "n_shared": 6,
+        "jaccard": 0.09836065573770492
+      },
+      {
+        "group_id": "8334_13554_11084_11387_11434_11542_11573_11926_12542_12896_12959_13057",
+        "basis": "primekg_node",
+        "name": "psoriasis susceptibility to",
+        "n_known": 10,
+        "n_shared": 6,
+        "jaccard": 0.09836065573770492
+      },
+      {
+        "group_id": "4980",
+        "basis": "primekg_node",
+        "name": "atopic eczema",
+        "n_known": 44,
+        "n_shared": 9,
+        "jaccard": 0.09782608695652174
+      },
+      {
+        "group_id": "12369_12835_10433_11138_11520_11560_11807_11942_11943_11944_12036_12361_12403_12404_12584_12834_12836_12884_13152",
+        "basis": "primekg_node",
+        "name": "systemic lupus erythematosus, susceptibility to",
+        "n_known": 11,
+        "n_shared": 6,
+        "jaccard": 0.0967741935483871
+      },
+      {
+        "group_id": "19558_4706",
+        "basis": "primekg_node",
+        "name": "discoid lupus erythematosus",
+        "n_known": 23,
+        "n_shared": 7,
+        "jaccard": 0.0958904109589041
+      },
+      {
+        "group_id": "5377",
+        "basis": "primekg_node",
+        "name": "nephrotic syndrome",
+        "n_known": 24,
+        "n_shared": 7,
+        "jaccard": 0.0945945945945946
+      },
+      {
+        "group_id": "5301",
+        "basis": "primekg_node",
+        "name": "multiple sclerosis",
+        "n_known": 25,
+        "n_shared": 7,
+        "jaccard": 0.09333333333333334
+      },
+      {
+        "group_id": "12105_15943_2341",
+        "basis": "primekg_node",
+        "name": "granulomatosis with polyangiitis",
+        "n_known": 14,
+        "n_shared": 6,
+        "jaccard": 0.09230769230769231
+      },
+      {
+        "group_id": "19082",
+        "basis": "primekg_node",
+        "name": "bullous pemphigoid",
+        "n_known": 15,
+        "n_shared": 6,
+        "jaccard": 0.09090909090909091
+      },
+      {
+        "group_id": "DOID:8675",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 15,
+        "n_shared": 6,
+        "jaccard": 0.09090909090909091
+      },
+      {
+        "group_id": "UMLS:C0024304",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 15,
+        "n_shared": 6,
+        "jaccard": 0.09090909090909091
+      },
+      {
+        "group_id": "UMLS:C0024306",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 15,
+        "n_shared": 6,
+        "jaccard": 0.09090909090909091
+      },
+      {
+        "group_id": "UMLS:C0079740",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 15,
+        "n_shared": 6,
+        "jaccard": 0.09090909090909091
+      },
+      {
+        "group_id": "UMLS:C0079741",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 15,
+        "n_shared": 6,
+        "jaccard": 0.09090909090909091
+      },
+      {
+        "group_id": "UMLS:C0079757",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 15,
+        "n_shared": 6,
+        "jaccard": 0.09090909090909091
+      },
+      {
+        "group_id": "9975",
+        "basis": "primekg_node",
+        "name": "reticulum cell sarcoma",
+        "n_known": 16,
+        "n_shared": 6,
+        "jaccard": 0.08955223880597014
+      },
+      {
+        "group_id": "2406",
+        "basis": "primekg_node",
+        "name": "dermatitis",
+        "n_known": 17,
+        "n_shared": 6,
+        "jaccard": 0.08823529411764706
+      },
+      {
+        "group_id": "4638",
+        "basis": "primekg_node",
+        "name": "lymphosarcoma",
+        "n_known": 17,
+        "n_shared": 6,
+        "jaccard": 0.08823529411764706
+      },
+      {
+        "group_id": "5402",
+        "basis": "primekg_node",
+        "name": "lymphoid leukemia (disease)",
+        "n_known": 18,
+        "n_shared": 6,
+        "jaccard": 0.08695652173913043
+      },
+      {
+        "group_id": "9539",
+        "basis": "primekg_node",
+        "name": "lymphoblastic leukemia, acute, with lymphomatous features",
+        "n_known": 18,
+        "n_shared": 6,
+        "jaccard": 0.08695652173913043
+      },
+      {
+        "group_id": "OMIM:613067",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 18,
+        "n_shared": 6,
+        "jaccard": 0.08695652173913043
+      },
+      {
+        "group_id": "OMIM:615545",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 18,
+        "n_shared": 6,
+        "jaccard": 0.08695652173913043
+      },
+      {
+        "group_id": "3538_3537",
+        "basis": "primekg_node",
+        "name": "precursor lymphoblastic lymphoma/leukemia",
+        "n_known": 19,
+        "n_shared": 6,
+        "jaccard": 0.08571428571428572
+      },
+      {
+        "group_id": "19801_15128_43370",
+        "basis": "primekg_node",
+        "name": "adrenal insufficiency",
+        "n_known": 7,
+        "n_shared": 5,
+        "jaccard": 0.0847457627118644
+      },
+      {
+        "group_id": "4855",
+        "basis": "primekg_node",
+        "name": "tenosynovitis",
+        "n_known": 7,
+        "n_shared": 5,
+        "jaccard": 0.0847457627118644
+      },
+      {
+        "group_id": "1198",
+        "basis": "primekg_node",
+        "name": "acquired thrombocytopenia",
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "13621",
+        "basis": "primekg_node",
+        "name": "LAMB2-related infantile-onset nephrotic syndrome",
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "15274",
+        "basis": "primekg_node",
+        "name": "chronic beryllium disease",
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "2081",
+        "basis": "primekg_node",
+        "name": "musculoskeletal system disease",
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "4126",
+        "basis": "primekg_node",
+        "name": "thyroiditis (disease)",
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "43233",
+        "basis": "primekg_node",
+        "name": "exfoliative dermatitis",
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "43789",
+        "basis": "primekg_node",
+        "name": "serum sickness",
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "5328",
+        "basis": "primekg_node",
+        "name": "eye disease",
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "6955",
+        "basis": "primekg_node",
+        "name": "rheumatic heart disease",
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "9732",
+        "basis": "primekg_node",
+        "name": "congenital nephrotic syndrome, Finnish type",
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "HP:0012027",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "MONDO:0100003",
+        "basis": "mondo_id",
+        "name": null,
+        "n_known": 8,
+        "n_shared": 5,
+        "jaccard": 0.08333333333333333
+      },
+      {
+        "group_id": "11292",
+        "basis": "primekg_node",
+        "name": "dermatitis, atopic",
+        "n_known": 35,
+        "n_shared": 7,
+        "jaccard": 0.08235294117647059
+      },
+      {
+        "group_id": "14285_9134_7109_9135_13355_19403_20337",
+        "basis": "primekg_node",
+        "name": "congenital dyserythropoietic anemia",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "14394_13217_32668_12529_32669_44309_12937_13216_13964_12938_12925_7110_14245_12924_60662_32670_44310_12939_15253_11636",
+        "basis": "primekg_node",
+        "name": "Diamond-Blackfan anemia",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "15614_6565",
+        "basis": "primekg_node",
+        "name": "dermatitis herpetiformis",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "15898",
+        "basis": "primekg_node",
+        "name": "adrenogenital syndrome",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "17767",
+        "basis": "primekg_node",
+        "name": "rheumatic fever",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "19170_18593_18592_18596_18594",
+        "basis": "primekg_node",
+        "name": "polyarteritis nodosa",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "19444",
+        "basis": "primekg_node",
+        "name": "Trichinellosis",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "6545_44719",
+        "basis": "primekg_node",
+        "name": "erythema multiforme",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "8725_17972_17973",
+        "basis": "primekg_node",
+        "name": "congenital lipoid adrenal hyperplasia due to STAR deficency",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "8727",
+        "basis": "primekg_node",
+        "name": "congenital adrenal hyperplasia due to 3-beta-hydroxysteroid dehydrogenase deficiency",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "8729",
+        "basis": "primekg_node",
+        "name": "congenital adrenal hyperplasia due to 11-beta-hydroxylase deficiency",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "8730",
+        "basis": "primekg_node",
+        "name": "congenital adrenal hyperplasia due to 17-alpha-hydroxylase deficiency",
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "UMLS:C0345468",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 9,
+        "n_shared": 5,
+        "jaccard": 0.08196721311475409
+      },
+      {
+        "group_id": "18479_19847_23601_60783",
+        "basis": "primekg_node",
+        "name": "congenital adrenal hyperplasia",
+        "n_known": 10,
+        "n_shared": 5,
+        "jaccard": 0.08064516129032258
+      },
+      {
+        "group_id": "21571_7462_12956_12957_12958_13893",
+        "basis": "primekg_node",
+        "name": "multiple sclerosis, susceptibility to",
+        "n_known": 10,
+        "n_shared": 5,
+        "jaccard": 0.08064516129032258
+      },
+      {
+        "group_id": "8728",
+        "basis": "primekg_node",
+        "name": "classic congenital adrenal hyperplasia due to 21-hydroxylase deficiency",
+        "n_known": 10,
+        "n_shared": 5,
+        "jaccard": 0.08064516129032258
+      },
+      {
+        "group_id": "UMLS:C1333795",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 10,
+        "n_shared": 5,
+        "jaccard": 0.08064516129032258
+      },
+      {
+        "group_id": "9691_15821_45071",
+        "basis": "primekg_node",
+        "name": "mycosis fungoides and variants",
+        "n_known": 24,
+        "n_shared": 6,
+        "jaccard": 0.08
+      },
+      {
+        "group_id": "8054_16367_1907",
+        "basis": "primekg_node",
+        "name": "dermatomyositis",
+        "n_known": 11,
+        "n_shared": 5,
+        "jaccard": 0.07936507936507936
+      },
+      {
+        "group_id": "19122_5749_44972_15927_4806_17363",
+        "basis": "primekg_node",
+        "name": "eosinophilic pneumonia",
+        "n_known": 12,
+        "n_shared": 5,
+        "jaccard": 0.078125
+      },
+      {
+        "group_id": "43455",
+        "basis": "primekg_node",
+        "name": "humoral hypercalcemia of malignancy",
+        "n_known": 12,
+        "n_shared": 5,
+        "jaccard": 0.078125
+      },
+      {
+        "group_id": "5100",
+        "basis": "primekg_node",
+        "name": "systemic sclerosis",
+        "n_known": 12,
+        "n_shared": 5,
+        "jaccard": 0.078125
+      },
+      {
+        "group_id": "8558_19098",
+        "basis": "primekg_node",
+        "name": "autoimmune thrombocytopenic",
+        "n_known": 12,
+        "n_shared": 5,
+        "jaccard": 0.078125
+      },
+      {
+        "group_id": "11508",
+        "basis": "primekg_node",
+        "name": "lymphoma, non-Hodgkin, familial",
+        "n_known": 27,
+        "n_shared": 6,
+        "jaccard": 0.07692307692307693
+      },
+      {
+        "group_id": "UMLS:C0406317",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 28,
+        "n_shared": 6,
+        "jaccard": 0.0759493670886076
+      },
+      {
+        "group_id": "10481",
+        "basis": "primekg_node",
+        "name": "angioedema",
+        "n_known": 14,
+        "n_shared": 5,
+        "jaccard": 0.07575757575757576
+      },
+      {
+        "group_id": "4952",
+        "basis": "primekg_node",
+        "name": "Hodgkins lymphoma",
+        "n_known": 30,
+        "n_shared": 6,
+        "jaccard": 0.07407407407407407
+      },
+      {
+        "group_id": "10273",
+        "basis": "primekg_node",
+        "name": "lymphoma, Hodgkin, X-linked pseudoautosomal",
+        "n_known": 16,
+        "n_shared": 5,
+        "jaccard": 0.07352941176470588
+      },
+      {
+        "group_id": "10762",
+        "basis": "primekg_node",
+        "name": "lymphoma, Hodgkin, Y-linked pseudoautosomal",
+        "n_known": 16,
+        "n_shared": 5,
+        "jaccard": 0.07352941176470588
+      },
+      {
+        "group_id": "6608_6609",
+        "basis": "primekg_node",
+        "name": "seborrheic dermatitis",
+        "n_known": 31,
+        "n_shared": 6,
+        "jaccard": 0.07317073170731707
+      },
+      {
+        "group_id": "15760_18908_15759",
+        "basis": "primekg_node",
+        "name": "non-Hodgkin lymphoma",
+        "n_known": 32,
+        "n_shared": 6,
+        "jaccard": 0.07228915662650602
+      },
+      {
+        "group_id": "14817_9733_33280_32582_32581_32580_14099_14373_10974_14752_26726_33262_32826_14257_33203_30895_13619_12546_14818_30962",
+        "basis": "primekg_node",
+        "name": "nephrotic syndrome,",
+        "n_known": 18,
+        "n_shared": 5,
+        "jaccard": 0.07142857142857142
+      },
+      {
+        "group_id": "UMLS:C0033777",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 19,
+        "n_shared": 5,
+        "jaccard": 0.07042253521126761
+      },
+      {
+        "group_id": "6554",
+        "basis": "primekg_node",
+        "name": "granuloma annulare",
+        "n_known": 20,
+        "n_shared": 5,
+        "jaccard": 0.06944444444444445
+      },
+      {
+        "group_id": "UMLS:C0149922",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 20,
+        "n_shared": 5,
+        "jaccard": 0.06944444444444445
+      },
+      {
+        "group_id": "NCIT:C39752",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 5,
+        "n_shared": 4,
+        "jaccard": 0.06896551724137931
+      },
+      {
+        "group_id": "5480",
+        "basis": "primekg_node",
+        "name": "contact dermatitis",
+        "n_known": 21,
+        "n_shared": 5,
+        "jaccard": 0.0684931506849315
+      },
+      {
+        "group_id": "UMLS:C0406326",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 21,
+        "n_shared": 5,
+        "jaccard": 0.0684931506849315
+      },
+      {
+        "group_id": "10940",
+        "basis": "primekg_node",
+        "name": "inherited susceptibility to asthma",
+        "n_known": 23,
+        "n_shared": 5,
+        "jaccard": 0.06666666666666667
+      },
+      {
+        "group_id": "11805_12607_12067_12379_12577_12666_12771_13180",
+        "basis": "primekg_node",
+        "name": "asthma-related traits, susceptibility to",
+        "n_known": 23,
+        "n_shared": 5,
+        "jaccard": 0.06666666666666667
+      },
+      {
+        "group_id": "11919_13303_12027_12028_12263",
+        "basis": "primekg_node",
+        "name": "autoimmune disease, susceptibility to",
+        "n_known": 7,
+        "n_shared": 4,
+        "jaccard": 0.06666666666666667
+      },
+      {
+        "group_id": "14414",
+        "basis": "primekg_node",
+        "name": "STAT3-related early-onset multisystem autoimmune disease",
+        "n_known": 7,
+        "n_shared": 4,
+        "jaccard": 0.06666666666666667
+      },
+      {
+        "group_id": "14861_213",
+        "basis": "primekg_node",
+        "name": "autoimmune disease, multisystem, infantile-onset",
+        "n_known": 7,
+        "n_shared": 4,
+        "jaccard": 0.06666666666666667
+      },
+      {
+        "group_id": "1875",
+        "basis": "primekg_node",
+        "name": "epicondylitis",
+        "n_known": 7,
+        "n_shared": 4,
+        "jaccard": 0.06666666666666667
+      },
+      {
+        "group_id": "19127",
+        "basis": "primekg_node",
+        "name": "polymyositis",
+        "n_known": 7,
+        "n_shared": 4,
+        "jaccard": 0.06666666666666667
+      },
+      {
+        "group_id": "5848",
+        "basis": "primekg_node",
+        "name": "miliary tuberculosis",
+        "n_known": 7,
+        "n_shared": 4,
+        "jaccard": 0.06666666666666667
+      },
+      {
+        "group_id": "6684",
+        "basis": "primekg_node",
+        "name": "brain edema",
+        "n_known": 7,
+        "n_shared": 4,
+        "jaccard": 0.06666666666666667
+      },
+      {
+        "group_id": "UMLS:C0033775",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 23,
+        "n_shared": 5,
+        "jaccard": 0.06666666666666667
+      },
+      {
+        "group_id": "9348",
+        "basis": "primekg_node",
+        "name": "classic Hodgkin lymphoma",
+        "n_known": 24,
+        "n_shared": 5,
+        "jaccard": 0.06578947368421052
+      },
+      {
+        "group_id": "10917_7319_1314",
+        "basis": "primekg_node",
+        "name": "chondrocalcinosis",
+        "n_known": 8,
+        "n_shared": 4,
+        "jaccard": 0.06557377049180328
+      },
+      {
+        "group_id": "43905_2572_1255_3479_43919",
+        "basis": "primekg_node",
+        "name": "pneumonitis",
+        "n_known": 8,
+        "n_shared": 4,
+        "jaccard": 0.06557377049180328
+      },
+      {
+        "group_id": "6502",
+        "basis": "primekg_node",
+        "name": "acute respiratory distress syndrome",
+        "n_known": 8,
+        "n_shared": 4,
+        "jaccard": 0.06557377049180328
+      },
+      {
+        "group_id": "8219",
+        "basis": "primekg_node",
+        "name": "pemphigus vulgaris",
+        "n_known": 8,
+        "n_shared": 4,
+        "jaccard": 0.06557377049180328
+      },
+      {
+        "group_id": "MONDO:0700081",
+        "basis": "mondo_id",
+        "name": "Newborn respiratory distress syndrome",
+        "n_known": 8,
+        "n_shared": 4,
+        "jaccard": 0.06557377049180328
+      },
+      {
+        "group_id": "15129_15130",
+        "basis": "primekg_node",
+        "name": "chronic primary adrenal insufficiency",
+        "n_known": 9,
+        "n_shared": 4,
+        "jaccard": 0.06451612903225806
+      },
+      {
+        "group_id": "7817",
+        "basis": "primekg_node",
+        "name": "IgE responsiveness, atopic",
+        "n_known": 26,
+        "n_shared": 5,
+        "jaccard": 0.0641025641025641
+      },
+      {
+        "group_id": "18824",
+        "basis": "primekg_node",
+        "name": "pyoderma gangrenosum",
+        "n_known": 10,
+        "n_shared": 4,
+        "jaccard": 0.06349206349206349
+      },
+      {
+        "group_id": "5556",
+        "basis": "primekg_node",
+        "name": "lupus nephritis",
+        "n_known": 10,
+        "n_shared": 4,
+        "jaccard": 0.06349206349206349
+      },
+      {
+        "group_id": "11596_11597_11598_11608_11609_13107_13294_13295",
+        "basis": "primekg_node",
+        "name": "atopic dermatitis",
+        "n_known": 28,
+        "n_shared": 5,
+        "jaccard": 0.0625
+      },
+      {
+        "group_id": "18906",
+        "basis": "primekg_node",
+        "name": "follicular lymphoma",
+        "n_known": 28,
+        "n_shared": 5,
+        "jaccard": 0.0625
+      },
+      {
+        "group_id": "7191",
+        "basis": "primekg_node",
+        "name": "Behcet disease",
+        "n_known": 11,
+        "n_shared": 4,
+        "jaccard": 0.0625
+      },
+      {
+        "group_id": "4967",
+        "basis": "primekg_node",
+        "name": "acute lymphoblastic leukemia (disease)",
+        "n_known": 29,
+        "n_shared": 5,
+        "jaccard": 0.06172839506172839
+      },
+      {
+        "group_id": "2048",
+        "basis": "primekg_node",
+        "name": "thrombocytopenia due to immune destruction",
+        "n_known": 12,
+        "n_shared": 4,
+        "jaccard": 0.06153846153846154
+      },
+      {
+        "group_id": "6547",
+        "basis": "primekg_node",
+        "name": "exanthem (disease)",
+        "n_known": 30,
+        "n_shared": 5,
+        "jaccard": 0.06097560975609756
+      },
+      {
+        "group_id": "5093",
+        "basis": "primekg_node",
+        "name": "skin disease",
+        "n_known": 13,
+        "n_shared": 4,
+        "jaccard": 0.06060606060606061
+      },
+      {
+        "group_id": "10120_8555_14837_8556_30867_14536_12775_10743_2049_4680",
+        "basis": "primekg_node",
+        "name": "thrombocytopenia",
+        "n_known": 15,
+        "n_shared": 4,
+        "jaccard": 0.058823529411764705
+      },
+      {
+        "group_id": "607",
+        "basis": "primekg_node",
+        "name": "primary cutaneous T-cell non-Hodgkin lymphoma",
+        "n_known": 36,
+        "n_shared": 5,
+        "jaccard": 0.056818181818181816
+      },
+      {
+        "group_id": "9688_18325",
+        "basis": "primekg_node",
+        "name": "myasthenia gravis",
+        "n_known": 18,
+        "n_shared": 4,
+        "jaccard": 0.056338028169014086
+      },
+      {
+        "group_id": "11786_5324_24332",
+        "basis": "primekg_node",
+        "name": "allergic rhinitis",
+        "n_known": 63,
+        "n_shared": 6,
+        "jaccard": 0.05263157894736842
+      },
+      {
+        "group_id": "6604",
+        "basis": "primekg_node",
+        "name": "rosacea",
+        "n_known": 23,
+        "n_shared": 4,
+        "jaccard": 0.05263157894736842
+      },
+      {
+        "group_id": "1708",
+        "basis": "primekg_node",
+        "name": "pulmonary sarcoidosis",
+        "n_known": 4,
+        "n_shared": 3,
+        "jaccard": 0.05172413793103448
+      },
+      {
+        "group_id": "5318",
+        "basis": "primekg_node",
+        "name": "canker sore",
+        "n_known": 4,
+        "n_shared": 3,
+        "jaccard": 0.05172413793103448
+      },
+      {
+        "group_id": "4586",
+        "basis": "primekg_node",
+        "name": "rheumatoid lung disease",
+        "n_known": 5,
+        "n_shared": 3,
+        "jaccard": 0.05084745762711865
+      },
+      {
+        "group_id": "UMLS:C0010543",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 5,
+        "n_shared": 3,
+        "jaccard": 0.05084745762711865
+      },
+      {
+        "group_id": "10632_33369_33371_10472_14477_32598_10396_32768_33361_13389_14859_14392_33373_32752_32657_14593_32663_14947_13388_14377_32808_14895_30059_13387_32880_33363_32678_13989_33366_10375_13277_33362_14917_14921_14933_14942_30054_14607_14595_14133_33370_14201_32918_14949_32813_14533_14598_10246_33368_15025_14371_54845_14360_13056_13801_14718_14719_32812_32858_30072_14505_14199_14003_14328_15000_33367_33372_15002_12245_30856_32710_32725_33364_33365_14868_29138_32822_12812_32895_14625_34106_33374_100079_14916_14647_100062_25353",
+        "basis": "primekg_node",
+        "name": "developmental and epileptic encephalopathy",
+        "n_known": 6,
+        "n_shared": 3,
+        "jaccard": 0.05
+      },
+      {
+        "group_id": "18353",
+        "basis": "primekg_node",
+        "name": "refractory celiac disease",
+        "n_known": 6,
+        "n_shared": 3,
+        "jaccard": 0.05
+      },
+      {
+        "group_id": "18595",
+        "basis": "primekg_node",
+        "name": "single-organ polyarteritis nodosa",
+        "n_known": 6,
+        "n_shared": 3,
+        "jaccard": 0.05
+      },
+      {
+        "group_id": "24636",
+        "basis": "primekg_node",
+        "name": "inflammation of heart layer",
+        "n_known": 6,
+        "n_shared": 3,
+        "jaccard": 0.05
+      },
+      {
+        "group_id": "4496",
+        "basis": "primekg_node",
+        "name": "myocarditis",
+        "n_known": 6,
+        "n_shared": 3,
+        "jaccard": 0.05
+      },
+      {
+        "group_id": "4845",
+        "basis": "primekg_node",
+        "name": "aphthous stomatitis",
+        "n_known": 6,
+        "n_shared": 3,
+        "jaccard": 0.05
+      },
+      {
+        "group_id": "5532",
+        "basis": "primekg_node",
+        "name": "Crohn's colitis",
+        "n_known": 6,
+        "n_shared": 3,
+        "jaccard": 0.05
+      },
+      {
+        "group_id": "2251",
+        "basis": "primekg_node",
+        "name": "hepatitis",
+        "n_known": 7,
+        "n_shared": 3,
+        "jaccard": 0.04918032786885246
+      },
+      {
+        "group_id": "HP:0000495",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 7,
+        "n_shared": 3,
+        "jaccard": 0.04918032786885246
+      },
+      {
+        "group_id": "4",
+        "basis": "primekg_node",
+        "name": "adrenocortical insufficiency",
+        "n_known": 8,
+        "n_shared": 3,
+        "jaccard": 0.04838709677419355
+      },
+      {
+        "group_id": "4577",
+        "basis": "primekg_node",
+        "name": "corneal ulcer",
+        "n_known": 8,
+        "n_shared": 3,
+        "jaccard": 0.04838709677419355
+      },
+      {
+        "group_id": "6814",
+        "basis": "primekg_node",
+        "name": "iritis (disease)",
+        "n_known": 8,
+        "n_shared": 3,
+        "jaccard": 0.04838709677419355
+      },
+      {
+        "group_id": "UMLS:C1275687",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 8,
+        "n_shared": 3,
+        "jaccard": 0.04838709677419355
+      },
+      {
+        "group_id": "16264_5543_21176_21177",
+        "basis": "primekg_node",
+        "name": "autoimmune hepatitis",
+        "n_known": 9,
+        "n_shared": 3,
+        "jaccard": 0.047619047619047616
+      },
+      {
+        "group_id": "18056_6572_16767_43923_16769_16770",
+        "basis": "primekg_node",
+        "name": "lichen planus",
+        "n_known": 9,
+        "n_shared": 3,
+        "jaccard": 0.047619047619047616
+      },
+      {
+        "group_id": "MONDO:0100177",
+        "basis": "mondo_id",
+        "name": null,
+        "n_known": 54,
+        "n_shared": 5,
+        "jaccard": 0.04716981132075472
+      },
+      {
+        "group_id": "3634",
+        "basis": "primekg_node",
+        "name": "proteinuria",
+        "n_known": 10,
+        "n_shared": 3,
+        "jaccard": 0.046875
+      },
+      {
+        "group_id": "4773",
+        "basis": "primekg_node",
+        "name": "iridocyclitis (disease)",
+        "n_known": 10,
+        "n_shared": 3,
+        "jaccard": 0.046875
+      },
+      {
+        "group_id": "6548",
+        "basis": "primekg_node",
+        "name": "facial dermatosis",
+        "n_known": 11,
+        "n_shared": 3,
+        "jaccard": 0.046153846153846156
+      },
+      {
+        "group_id": "6556",
+        "basis": "primekg_node",
+        "name": "hand dermatosis",
+        "n_known": 11,
+        "n_shared": 3,
+        "jaccard": 0.046153846153846156
+      },
+      {
+        "group_id": "6569",
+        "basis": "primekg_node",
+        "name": "leg dermatosis",
+        "n_known": 11,
+        "n_shared": 3,
+        "jaccard": 0.046153846153846156
+      },
+      {
+        "group_id": "6605",
+        "basis": "primekg_node",
+        "name": "scalp dermatosis",
+        "n_known": 11,
+        "n_shared": 3,
+        "jaccard": 0.046153846153846156
+      },
+      {
+        "group_id": "7193_5388_13079_13080_13636_13637",
+        "basis": "primekg_node",
+        "name": "primary biliary cholangitis",
+        "n_known": 11,
+        "n_shared": 3,
+        "jaccard": 0.046153846153846156
+      },
+      {
+        "group_id": "NCIT:C4870",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 11,
+        "n_shared": 3,
+        "jaccard": 0.046153846153846156
+      },
+      {
+        "group_id": "UMLS:C0010032",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 11,
+        "n_shared": 3,
+        "jaccard": 0.046153846153846156
+      },
+      {
+        "group_id": "UMLS:C0854211",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 11,
+        "n_shared": 3,
+        "jaccard": 0.046153846153846156
+      },
+      {
+        "group_id": "UMLS:C0581126",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 13,
+        "n_shared": 3,
+        "jaccard": 0.04477611940298507
+      },
+      {
+        "group_id": "5249",
+        "basis": "primekg_node",
+        "name": "pneumonia",
+        "n_known": 37,
+        "n_shared": 4,
+        "jaccard": 0.044444444444444446
+      },
+      {
+        "group_id": "2307_1853_2306",
+        "basis": "primekg_node",
+        "name": "blepharoconjunctivitis",
+        "n_known": 14,
+        "n_shared": 3,
+        "jaccard": 0.04411764705882353
+      },
+      {
+        "group_id": "4979",
+        "basis": "primekg_node",
+        "name": "asthma",
+        "n_known": 40,
+        "n_shared": 4,
+        "jaccard": 0.043010752688172046
+      },
+      {
+        "group_id": "20547_13730",
+        "basis": "primekg_node",
+        "name": "graft versus host disease",
+        "n_known": 16,
+        "n_shared": 3,
+        "jaccard": 0.04285714285714286
+      },
+      {
+        "group_id": "EFO:0009658",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 16,
+        "n_shared": 3,
+        "jaccard": 0.04285714285714286
+      },
+      {
+        "group_id": "4903_3085_1465_33821",
+        "basis": "primekg_node",
+        "name": "keratitis",
+        "n_known": 20,
+        "n_shared": 3,
+        "jaccard": 0.04054054054054054
+      },
+      {
+        "group_id": "5719",
+        "basis": "primekg_node",
+        "name": "Coronavinae infectious disease",
+        "n_known": 22,
+        "n_shared": 3,
+        "jaccard": 0.039473684210526314
+      },
+      {
+        "group_id": "3781_5607_18597",
+        "basis": "primekg_node",
+        "name": "bronchitis",
+        "n_known": 33,
+        "n_shared": 3,
+        "jaccard": 0.034482758620689655
+      },
+      {
+        "group_id": "9693",
+        "basis": "primekg_node",
+        "name": "plasma cell myeloma",
+        "n_known": 33,
+        "n_shared": 3,
+        "jaccard": 0.034482758620689655
+      },
+      {
+        "group_id": "4948_872_4963_20511_4947_814",
+        "basis": "primekg_node",
+        "name": "acute lymphoblastic/lymphocytic leukemia",
+        "n_known": 34,
+        "n_shared": 3,
+        "jaccard": 0.03409090909090909
+      },
+      {
+        "group_id": "15540",
+        "basis": "primekg_node",
+        "name": "hemophagocytic syndrome",
+        "n_known": 4,
+        "n_shared": 2,
+        "jaccard": 0.03389830508474576
+      },
+      {
+        "group_id": "44765",
+        "basis": "primekg_node",
+        "name": "steroid-resistant nephrotic syndrome",
+        "n_known": 4,
+        "n_shared": 2,
+        "jaccard": 0.03389830508474576
+      },
+      {
+        "group_id": "4670_5282_19561",
+        "basis": "primekg_node",
+        "name": "lupus erythematosus",
+        "n_known": 4,
+        "n_shared": 2,
+        "jaccard": 0.03389830508474576
+      },
+      {
+        "group_id": "HP:0025650",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 2,
+        "jaccard": 0.03389830508474576
+      },
+      {
+        "group_id": "10030",
+        "basis": "primekg_node",
+        "name": "Sjogren syndrome",
+        "n_known": 5,
+        "n_shared": 2,
+        "jaccard": 0.03333333333333333
+      },
+      {
+        "group_id": "13400",
+        "basis": "primekg_node",
+        "name": "Congenital adrenal insuffiency with 46, XY sex reversal OR 46,XY disorder of sex development-adrenal insufficiency due to CYP11A1 deficiency",
+        "n_known": 5,
+        "n_shared": 2,
+        "jaccard": 0.03333333333333333
+      },
+      {
+        "group_id": "1509",
+        "basis": "primekg_node",
+        "name": "endocrine exophthalmos",
+        "n_known": 5,
+        "n_shared": 2,
+        "jaccard": 0.03333333333333333
+      },
+      {
+        "group_id": "1705",
+        "basis": "primekg_node",
+        "name": "pure red-cell aplasia",
+        "n_known": 5,
+        "n_shared": 2,
+        "jaccard": 0.03333333333333333
+      },
+      {
+        "group_id": "11751",
+        "basis": "primekg_node",
+        "name": "COPD, severe early onset",
+        "n_known": 6,
+        "n_shared": 2,
+        "jaccard": 0.03278688524590164
+      },
+      {
+        "group_id": "15925_17031_17030_17034",
+        "basis": "primekg_node",
+        "name": "interstitial lung disease",
+        "n_known": 6,
+        "n_shared": 2,
+        "jaccard": 0.03278688524590164
+      },
+      {
+        "group_id": "3541_870",
+        "basis": "primekg_node",
+        "name": "acute lymphoblastic leukemia",
+        "n_known": 6,
+        "n_shared": 2,
+        "jaccard": 0.03278688524590164
+      },
+      {
+        "group_id": "UMLS:C0037284",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 7,
+        "n_shared": 2,
+        "jaccard": 0.03225806451612903
+      },
+      {
+        "group_id": "5240",
+        "basis": "primekg_node",
+        "name": "kidney disease",
+        "n_known": 8,
+        "n_shared": 2,
+        "jaccard": 0.031746031746031744
+      },
+      {
+        "group_id": "5376_13860",
+        "basis": "primekg_node",
+        "name": "membranous glomerulonephritis",
+        "n_known": 8,
+        "n_shared": 2,
+        "jaccard": 0.031746031746031744
+      },
+      {
+        "group_id": "6835",
+        "basis": "primekg_node",
+        "name": "lipoid nephrosis",
+        "n_known": 8,
+        "n_shared": 2,
+        "jaccard": 0.031746031746031744
+      },
+      {
+        "group_id": "UMLS:C1332225",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 9,
+        "n_shared": 2,
+        "jaccard": 0.03125
+      },
+      {
+        "group_id": "5342",
+        "basis": "primekg_node",
+        "name": "IgA glomerulonephritis",
+        "n_known": 10,
+        "n_shared": 2,
+        "jaccard": 0.03076923076923077
+      },
+      {
+        "group_id": "2571",
+        "basis": "primekg_node",
+        "name": "primary central nervous system lymphoma",
+        "n_known": 12,
+        "n_shared": 2,
+        "jaccard": 0.029850746268656716
+      },
+      {
+        "group_id": "4795_1051",
+        "basis": "primekg_node",
+        "name": "otitis externa",
+        "n_known": 12,
+        "n_shared": 2,
+        "jaccard": 0.029850746268656716
+      },
+      {
+        "group_id": "100280",
+        "basis": "primekg_node",
+        "name": "Waldenstrom macroglobulinemia",
+        "n_known": 13,
+        "n_shared": 2,
+        "jaccard": 0.029411764705882353
+      },
+      {
+        "group_id": "21211",
+        "basis": "primekg_node",
+        "name": "brain neoplasm",
+        "n_known": 15,
+        "n_shared": 2,
+        "jaccard": 0.02857142857142857
+      },
+      {
+        "group_id": "18177",
+        "basis": "primekg_node",
+        "name": "glioblastoma (disease)",
+        "n_known": 18,
+        "n_shared": 2,
+        "jaccard": 0.0273972602739726
+      },
+      {
+        "group_id": "18905_17601_6117_6268_6428",
+        "basis": "primekg_node",
+        "name": "diffuse large B-cell lymphoma",
+        "n_known": 19,
+        "n_shared": 2,
+        "jaccard": 0.02702702702702703
+      },
+      {
+        "group_id": "2334",
+        "basis": "primekg_node",
+        "name": "hematopoietic and lymphoid system neoplasm",
+        "n_known": 20,
+        "n_shared": 2,
+        "jaccard": 0.02666666666666667
+      },
+      {
+        "group_id": "5002",
+        "basis": "primekg_node",
+        "name": "chronic obstructive pulmonary disease",
+        "n_known": 35,
+        "n_shared": 2,
+        "jaccard": 0.022222222222222223
+      },
+      {
+        "group_id": "5642",
+        "basis": "primekg_node",
+        "name": "atopic conjunctivitis",
+        "n_known": 39,
+        "n_shared": 2,
+        "jaccard": 0.02127659574468085
+      },
+      {
+        "group_id": "18874_4643",
+        "basis": "primekg_node",
+        "name": "myeloid leukemia",
+        "n_known": 45,
+        "n_shared": 2,
+        "jaccard": 0.02
+      },
+      {
+        "group_id": "UMLS:C0877373",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 56,
+        "n_shared": 2,
+        "jaccard": 0.018018018018018018
+      },
+      {
+        "group_id": "15573",
+        "basis": "primekg_node",
+        "name": "subacute cutaneous lupus erythematosus",
+        "n_known": 2,
+        "n_shared": 1,
+        "jaccard": 0.017241379310344827
+      },
+      {
+        "group_id": "19198",
+        "basis": "primekg_node",
+        "name": "sympathetic ophthalmia",
+        "n_known": 2,
+        "n_shared": 1,
+        "jaccard": 0.017241379310344827
+      },
+      {
+        "group_id": "20678",
+        "basis": "primekg_node",
+        "name": "sensorineural hearing loss disorder",
+        "n_known": 2,
+        "n_shared": 1,
+        "jaccard": 0.017241379310344827
+      },
+      {
+        "group_id": "43373",
+        "basis": "primekg_node",
+        "name": "sudden sensorineural hearing loss",
+        "n_known": 2,
+        "n_shared": 1,
+        "jaccard": 0.017241379310344827
+      },
+      {
+        "group_id": "4355",
+        "basis": "primekg_node",
+        "name": "childhood leukemia",
+        "n_known": 2,
+        "n_shared": 1,
+        "jaccard": 0.017241379310344827
+      },
+      {
+        "group_id": "UMLS:C0264939",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 2,
+        "n_shared": 1,
+        "jaccard": 0.017241379310344827
+      },
+      {
+        "group_id": "UMLS:C0333280",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 2,
+        "n_shared": 1,
+        "jaccard": 0.017241379310344827
+      },
+      {
+        "group_id": "UMLS:C0442867",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 2,
+        "n_shared": 1,
+        "jaccard": 0.017241379310344827
+      },
+      {
+        "group_id": "UMLS:C1521843",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 2,
+        "n_shared": 1,
+        "jaccard": 0.017241379310344827
+      },
+      {
+        "group_id": "12727",
+        "basis": "primekg_node",
+        "name": "mucocutaneous lymph node syndrome",
+        "n_known": 3,
+        "n_shared": 1,
+        "jaccard": 0.01694915254237288
+      },
+      {
+        "group_id": "15564",
+        "basis": "primekg_node",
+        "name": "Castleman disease",
+        "n_known": 3,
+        "n_shared": 1,
+        "jaccard": 0.01694915254237288
+      },
+      {
+        "group_id": "18324",
+        "basis": "primekg_node",
+        "name": "adult-onset myasthenia gravis",
+        "n_known": 3,
+        "n_shared": 1,
+        "jaccard": 0.01694915254237288
+      },
+      {
+        "group_id": "20124",
+        "basis": "primekg_node",
+        "name": "neuromuscular junction disease",
+        "n_known": 3,
+        "n_shared": 1,
+        "jaccard": 0.01694915254237288
+      },
+      {
+        "group_id": "710",
+        "basis": "primekg_node",
+        "name": "gastroduodenal Crohn disease",
+        "n_known": 3,
+        "n_shared": 1,
+        "jaccard": 0.01694915254237288
+      },
+      {
+        "group_id": "8273",
+        "basis": "primekg_node",
+        "name": "actinic prurigo",
+        "n_known": 3,
+        "n_shared": 1,
+        "jaccard": 0.01694915254237288
+      },
+      {
+        "group_id": "UMLS:C0238644",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 3,
+        "n_shared": 1,
+        "jaccard": 0.01694915254237288
+      },
+      {
+        "group_id": "15165",
+        "basis": "primekg_node",
+        "name": "acute myeloid leukemia and myelodysplastic syndromes related to topoisomerase type 2 inhibitor",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "17364",
+        "basis": "primekg_node",
+        "name": "POEMS syndrome",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "17623",
+        "basis": "primekg_node",
+        "name": "PTEN hamartoma tumor syndrome",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "17893",
+        "basis": "primekg_node",
+        "name": "inherited acute myeloid leukemia",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "17894",
+        "basis": "primekg_node",
+        "name": "acute myeloid leukemia with CEBPA somatic mutations",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "18256",
+        "basis": "primekg_node",
+        "name": "acute myeloid leukemia with t(8;16)(p11;p13) translocation",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "18433",
+        "basis": "primekg_node",
+        "name": "acute myeloid leukemia with t(6;9)(p23;q34)",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "18434",
+        "basis": "primekg_node",
+        "name": "acute myeloid leukemia with t(9;11)(p22;q23)",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "18435",
+        "basis": "primekg_node",
+        "name": "acute myeloid leukemia with inv3(p21;q26.2) or t(3;3)(p21;q26.2)",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "19085",
+        "basis": "primekg_node",
+        "name": "vernal keratoconjunctivitis",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "20320",
+        "basis": "primekg_node",
+        "name": "acute myeloblastic leukemia with maturation",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "3664",
+        "basis": "primekg_node",
+        "name": "hemolytic anemia",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "4379",
+        "basis": "primekg_node",
+        "name": "female breast carcinoma",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "5223",
+        "basis": "primekg_node",
+        "name": "acute myeloid leukemia with minimal differentiation",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "5224",
+        "basis": "primekg_node",
+        "name": "acute myeloblastic leukemia without maturation",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "5570",
+        "basis": "primekg_node",
+        "name": "hematologic disease",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "5665",
+        "basis": "primekg_node",
+        "name": "Bell's palsy",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "5722",
+        "basis": "primekg_node",
+        "name": "croup",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "6466",
+        "basis": "primekg_node",
+        "name": "thyroid gland spindle cell tumor with thymus-like differentiation",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "6479",
+        "basis": "primekg_node",
+        "name": "undifferentiated pancreatic carcinoma with osteoclast-like giant cells",
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "DOID:0070001",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "DOID:1038",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "DOID:1528",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "DOID:2778",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "DOID:2779",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "DOID:2990",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "DOID:3402",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "DOID:3420",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "DOID:5231",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "DOID:5472",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "DOID:6989",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "HP:0006515",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "HP:0031351",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "UMLS:C0854802",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 4,
+        "n_shared": 1,
+        "jaccard": 0.016666666666666666
+      },
+      {
+        "group_id": "1014",
+        "basis": "primekg_node",
+        "name": "chronic leukemia",
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "18437",
+        "basis": "primekg_node",
+        "name": "acute myeloid leukemia with NPM1 somatic mutations",
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "18896_43768",
+        "basis": "primekg_node",
+        "name": "thrombocytopenic purpura",
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "3730",
+        "basis": "primekg_node",
+        "name": "aleukemic leukemia",
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "9807",
+        "basis": "primekg_node",
+        "name": "osteosarcoma (disease)",
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "DOID:2771",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "DOID:8690",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "DOID:8868",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "DOID:8916",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "DOID:8919",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "MONDO:0850283",
+        "basis": "mondo_id",
+        "name": "Acute asthma",
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "UMLS:C1334170",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 5,
+        "n_shared": 1,
+        "jaccard": 0.01639344262295082
+      },
+      {
+        "group_id": "18944",
+        "basis": "primekg_node",
+        "name": "gestational trophoblastic neoplasm",
+        "n_known": 6,
+        "n_shared": 1,
+        "jaccard": 0.016129032258064516
+      },
+      {
+        "group_id": "5292",
+        "basis": "primekg_node",
+        "name": "colitis (disease)",
+        "n_known": 6,
+        "n_shared": 1,
+        "jaccard": 0.016129032258064516
+      },
+      {
+        "group_id": "5571",
+        "basis": "primekg_node",
+        "name": "polycythemia (disease)",
+        "n_known": 6,
+        "n_shared": 1,
+        "jaccard": 0.016129032258064516
+      },
+      {
+        "group_id": "15796",
+        "basis": "primekg_node",
+        "name": "acute lung injury",
+        "n_known": 7,
+        "n_shared": 1,
+        "jaccard": 0.015873015873015872
+      },
+      {
+        "group_id": "19438",
+        "basis": "primekg_node",
+        "name": "AL amyloidosis",
+        "n_known": 7,
+        "n_shared": 1,
+        "jaccard": 0.015873015873015872
+      },
+      {
+        "group_id": "21348",
+        "basis": "primekg_node",
+        "name": "neoplasm of testis",
+        "n_known": 7,
+        "n_shared": 1,
+        "jaccard": 0.015873015873015872
+      },
+      {
+        "group_id": "2462_3137_1645_1871_3135_3138",
+        "basis": "primekg_node",
+        "name": "glomerulonephritis",
+        "n_known": 7,
+        "n_shared": 1,
+        "jaccard": 0.015873015873015872
+      },
+      {
+        "group_id": "UMLS:C0277556",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 7,
+        "n_shared": 1,
+        "jaccard": 0.015873015873015872
+      },
+      {
+        "group_id": "12883",
+        "basis": "primekg_node",
+        "name": "acute promyelocytic leukemia",
+        "n_known": 8,
+        "n_shared": 1,
+        "jaccard": 0.015625
+      },
+      {
+        "group_id": "15909",
+        "basis": "primekg_node",
+        "name": "aplastic anemia",
+        "n_known": 8,
+        "n_shared": 1,
+        "jaccard": 0.015625
+      },
+      {
+        "group_id": "21063",
+        "basis": "primekg_node",
+        "name": "malignant colon neoplasm",
+        "n_known": 8,
+        "n_shared": 1,
+        "jaccard": 0.015625
+      },
+      {
+        "group_id": "100130",
+        "basis": "primekg_node",
+        "name": "adult acute respiratory distress syndrome",
+        "n_known": 9,
+        "n_shared": 1,
+        "jaccard": 0.015384615384615385
+      },
+      {
+        "group_id": "11986_4982_5003_6515_3232",
+        "basis": "primekg_node",
+        "name": "pancreatitis",
+        "n_known": 9,
+        "n_shared": 1,
+        "jaccard": 0.015384615384615385
+      },
+      {
+        "group_id": "5055",
+        "basis": "primekg_node",
+        "name": "Kaposi's sarcoma (disease)",
+        "n_known": 10,
+        "n_shared": 1,
+        "jaccard": 0.015151515151515152
+      },
+      {
+        "group_id": "5124",
+        "basis": "primekg_node",
+        "name": "leprosy",
+        "n_known": 10,
+        "n_shared": 1,
+        "jaccard": 0.015151515151515152
+      },
+      {
+        "group_id": "6474",
+        "basis": "primekg_node",
+        "name": "transitional cell carcinoma",
+        "n_known": 10,
+        "n_shared": 1,
+        "jaccard": 0.015151515151515152
+      },
+      {
+        "group_id": "21117",
+        "basis": "primekg_node",
+        "name": "lung neoplasm",
+        "n_known": 11,
+        "n_shared": 1,
+        "jaccard": 0.014925373134328358
+      },
+      {
+        "group_id": "2280",
+        "basis": "primekg_node",
+        "name": "anemia (disease)",
+        "n_known": 11,
+        "n_shared": 1,
+        "jaccard": 0.014925373134328358
+      },
+      {
+        "group_id": "5627",
+        "basis": "primekg_node",
+        "name": "head and neck cancer",
+        "n_known": 11,
+        "n_shared": 1,
+        "jaccard": 0.014925373134328358
+      },
+      {
+        "group_id": "DOID:2592",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 11,
+        "n_shared": 1,
+        "jaccard": 0.014925373134328358
+      },
+      {
+        "group_id": "2732",
+        "basis": "primekg_node",
+        "name": "lung benign neoplasm",
+        "n_known": 12,
+        "n_shared": 1,
+        "jaccard": 0.014705882352941176
+      },
+      {
+        "group_id": "5447",
+        "basis": "primekg_node",
+        "name": "testicular cancer",
+        "n_known": 12,
+        "n_shared": 1,
+        "jaccard": 0.014705882352941176
+      },
+      {
+        "group_id": "2629",
+        "basis": "primekg_node",
+        "name": "bone osteosarcoma",
+        "n_known": 13,
+        "n_shared": 1,
+        "jaccard": 0.014492753623188406
+      },
+      {
+        "group_id": "UMLS:C0677984",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 13,
+        "n_shared": 1,
+        "jaccard": 0.014492753623188406
+      },
+      {
+        "group_id": "21042",
+        "basis": "primekg_node",
+        "name": "glioma",
+        "n_known": 14,
+        "n_shared": 1,
+        "jaccard": 0.014285714285714285
+      },
+      {
+        "group_id": "1187",
+        "basis": "primekg_node",
+        "name": "urinary bladder cancer",
+        "n_known": 15,
+        "n_shared": 1,
+        "jaccard": 0.014084507042253521
+      },
+      {
+        "group_id": "4989",
+        "basis": "primekg_node",
+        "name": "breast carcinoma",
+        "n_known": 15,
+        "n_shared": 1,
+        "jaccard": 0.014084507042253521
+      },
+      {
+        "group_id": "5615",
+        "basis": "primekg_node",
+        "name": "plasmacytoma",
+        "n_known": 16,
+        "n_shared": 1,
+        "jaccard": 0.013888888888888888
+      },
+      {
+        "group_id": "10643",
+        "basis": "primekg_node",
+        "name": "acute leukemia (disease)",
+        "n_known": 17,
+        "n_shared": 1,
+        "jaccard": 0.0136986301369863
+      },
+      {
+        "group_id": "1056",
+        "basis": "primekg_node",
+        "name": "gastric cancer",
+        "n_known": 18,
+        "n_shared": 1,
+        "jaccard": 0.013513513513513514
+      },
+      {
+        "group_id": "1881",
+        "basis": "primekg_node",
+        "name": "toxic shock syndrome",
+        "n_known": 18,
+        "n_shared": 1,
+        "jaccard": 0.013513513513513514
+      },
+      {
+        "group_id": "5059",
+        "basis": "primekg_node",
+        "name": "leukemia (disease)",
+        "n_known": 18,
+        "n_shared": 1,
+        "jaccard": 0.013513513513513514
+      },
+      {
+        "group_id": "6052",
+        "basis": "primekg_node",
+        "name": "pulmonary tuberculosis",
+        "n_known": 18,
+        "n_shared": 1,
+        "jaccard": 0.013513513513513514
+      },
+      {
+        "group_id": "8433",
+        "basis": "primekg_node",
+        "name": "small cell lung carcinoma",
+        "n_known": 20,
+        "n_shared": 1,
+        "jaccard": 0.013157894736842105
+      },
+      {
+        "group_id": "MONDO:0850353",
+        "basis": "mondo_id",
+        "name": "Castration-resistant prostate carcinoma",
+        "n_known": 21,
+        "n_shared": 1,
+        "jaccard": 0.012987012987012988
+      },
+      {
+        "group_id": "5062",
+        "basis": "primekg_node",
+        "name": "lymphoma",
+        "n_known": 24,
+        "n_shared": 1,
+        "jaccard": 0.0125
+      },
+      {
+        "group_id": "21100",
+        "basis": "primekg_node",
+        "name": "breast neoplasm",
+        "n_known": 26,
+        "n_shared": 1,
+        "jaccard": 0.012195121951219513
+      },
+      {
+        "group_id": "8315",
+        "basis": "primekg_node",
+        "name": "prostate cancer",
+        "n_known": 32,
+        "n_shared": 1,
+        "jaccard": 0.011363636363636364
+      },
+      {
+        "group_id": "UMLS:C0280100",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 33,
+        "n_shared": 1,
+        "jaccard": 0.011235955056179775
+      },
+      {
+        "group_id": "UMLS:C0278488",
+        "basis": "other_vocabulary",
+        "name": null,
+        "n_known": 36,
+        "n_shared": 1,
+        "jaccard": 0.010869565217391304
+      },
+      {
+        "group_id": "7254",
+        "basis": "primekg_node",
+        "name": "breast cancer",
+        "n_known": 43,
+        "n_shared": 1,
+        "jaccard": 0.010101010101010102
+      },
+      {
+        "group_id": "5233",
+        "basis": "primekg_node",
+        "name": "non-small cell lung carcinoma (disease)",
+        "n_known": 57,
+        "n_shared": 1,
+        "jaccard": 0.008849557522123894
+      }
+    ],
+    "rows": [
+      {
+        "drug_ec_id": "EC:01335",
+        "drug_name": "Prednisolone",
+        "drug_curie": "CHEBI:8378",
+        "drugbank_id": "DB00860",
+        "score": 14.134490735,
+        "rank": 1,
+        "rank_lo": 1,
+        "rank_hi": 1,
+        "tied": false,
+        "in_common_pool": true,
+        "trained_negative_for": [],
+        "donor_group_ids": [
+          "11429_19433",
+          "5306_20655",
+          "11849",
+          "5393",
+          "5554",
+          "5185",
+          "5083",
+          "2471",
+          "4857",
+          "7179",
+          "17991",
+          "5101",
+          "20108_16450_19532",
+          "19338",
+          "9960_12845_33643_11471_12831_12875_12941_13153_8617_54849_5265_12832_12610_12840_11087_11521_11661_11699_11700_11701_12040_12829_12837_12838_12841_12852_12886_12887_12940_12973_13012",
+          "5904",
+          "18882",
+          "UMLS:C0079747",
+          "7243",
+          "2400",
+          "14005_18013_18904_2461",
+          "16848_8538",
+          "19735",
+          "5578",
+          "11269",
+          "8334_13554_11084_11387_11434_11542_11573_11926_12542_12896_12959_13057",
+          "4980",
+          "12369_12835_10433_11138_11520_11560_11807_11942_11943_11944_12036_12361_12403_12404_12584_12834_12836_12884_13152",
+          "19558_4706",
+          "5377",
+          "12105_15943_2341",
+          "19082",
+          "DOID:8675",
+          "UMLS:C0024304",
+          "UMLS:C0024306",
+          "UMLS:C0079740",
+          "UMLS:C0079741",
+          "UMLS:C0079757",
+          "9975",
+          "2406",
+          "4638",
+          "5402",
+          "9539",
+          "OMIM:613067",
+          "OMIM:615545",
+          "3538_3537",
+          "19801_15128_43370",
+          "4855",
+          "1198",
+          "13621",
+          "15274",
+          "2081",
+          "4126",
+          "43233",
+          "43789",
+          "5328",
+          "6955",
+          "9732",
+          "HP:0012027",
+          "MONDO:0100003",
+          "11292",
+          "14285_9134_7109_9135_13355_19403_20337",
+          "14394_13217_32668_12529_32669_44309_12937_13216_13964_12938_12925_7110_14245_12924_60662_32670_44310_12939_15253_11636",
+          "15614_6565",
+          "15898",
+          "17767",
+          "19170_18593_18592_18596_18594",
+          "6545_44719",
+          "8725_17972_17973",
+          "8727",
+          "8729",
+          "8730",
+          "UMLS:C0345468",
+          "18479_19847_23601_60783",
+          "21571_7462_12956_12957_12958_13893",
+          "8728",
+          "UMLS:C1333795",
+          "9691_15821_45071",
+          "8054_16367_1907",
+          "19122_5749_44972_15927_4806_17363",
+          "43455",
+          "8558_19098",
+          "11508",
+          "UMLS:C0406317",
+          "10481",
+          "4952",
+          "10273",
+          "10762",
+          "6608_6609",
+          "15760_18908_15759",
+          "14817_9733_33280_32582_32581_32580_14099_14373_10974_14752_26726_33262_32826_14257_33203_30895_13619_12546_14818_30962",
+          "UMLS:C0033777",
+          "6554",
+          "UMLS:C0149922",
+          "UMLS:C0406326",
+          "10940",
+          "11805_12607_12067_12379_12577_12666_12771_13180",
+          "11919_13303_12027_12028_12263",
+          "14414",
+          "14861_213",
+          "1875",
+          "19127",
+          "5848",
+          "6684",
+          "UMLS:C0033775",
+          "9348",
+          "10917_7319_1314",
+          "43905_2572_1255_3479_43919",
+          "6502",
+          "8219",
+          "MONDO:0700081",
+          "15129_15130",
+          "7817",
+          "18824",
+          "5556",
+          "11596_11597_11598_11608_11609_13107_13294_13295",
+          "18906",
+          "7191",
+          "4967",
+          "6547",
+          "5093",
+          "10120_8555_14837_8556_30867_14536_12775_10743_2049_4680",
+          "607",
+          "9688_18325",
+          "11786_5324_24332",
+          "6604",
+          "UMLS:C0010543",
+          "10632_33369_33371_10472_14477_32598_10396_32768_33361_13389_14859_14392_33373_32752_32657_14593_32663_14947_13388_14377_32808_14895_30059_13387_32880_33363_32678_13989_33366_10375_13277_33362_14917_14921_14933_14942_30054_14607_14595_14133_33370_14201_32918_14949_32813_14533_14598_10246_33368_15025_14371_54845_14360_13056_13801_14718_14719_32812_32858_30072_14505_14199_14003_14328_15000_33367_33372_15002_12245_30856_32710_32725_33364_33365_14868_29138_32822_12812_32895_14625_34106_33374_100079_14916_14647_100062_25353",
+          "18353",
+          "18595",
+          "24636",
+          "4496",
+          "2251",
+          "HP:0000495",
+          "4",
+          "4577",
+          "6814",
+          "UMLS:C1275687",
+          "16264_5543_21176_21177",
+          "MONDO:0100177",
+          "4773",
+          "7193_5388_13079_13080_13636_13637",
+          "UMLS:C0010032",
+          "UMLS:C0854211",
+          "2307_1853_2306",
+          "20547_13730",
+          "4903_3085_1465_33821",
+          "3781_5607_18597",
+          "9693",
+          "10030",
+          "13400",
+          "1705",
+          "11751",
+          "UMLS:C0037284",
+          "5376_13860",
+          "6835",
+          "5342",
+          "4795_1051",
+          "18905_17601_6117_6268_6428",
+          "5002",
+          "5642",
+          "19198",
+          "12727",
+          "18324",
+          "20124",
+          "17623",
+          "3664",
+          "5570",
+          "5665",
+          "5722",
+          "6466",
+          "6479",
+          "DOID:0070001",
+          "DOID:1038",
+          "DOID:1528",
+          "DOID:2778",
+          "DOID:2779",
+          "DOID:2990",
+          "DOID:3402",
+          "DOID:3420",
+          "DOID:5231",
+          "DOID:5472",
+          "DOID:6989",
+          "HP:0006515",
+          "HP:0031351",
+          "MONDO:0850283",
+          "2462_3137_1645_1871_3135_3138",
+          "11986_4982_5003_6515_3232",
+          "5124",
+          "2280",
+          "6052",
+          "MONDO:0850353",
+          "5062"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01336",
+        "drug_name": "Prednisone",
+        "drug_curie": "CHEBI:8382",
+        "drugbank_id": "DB00635",
+        "score": 12.580062727,
+        "rank": 2,
+        "rank_lo": 2,
+        "rank_hi": 2,
+        "tied": false,
+        "in_common_pool": true,
+        "trained_negative_for": [],
+        "donor_group_ids": [
+          "11429_19433",
+          "5306_20655",
+          "11849",
+          "5393",
+          "5554",
+          "5185",
+          "5011_5535",
+          "5083",
+          "24280_18456",
+          "7179",
+          "17991",
+          "5101",
+          "20108_16450_19532",
+          "19338",
+          "9960_12845_33643_11471_12831_12875_12941_13153_8617_54849_5265_12832_12610_12840_11087_11521_11661_11699_11700_11701_12040_12829_12837_12838_12841_12852_12886_12887_12940_12973_13012",
+          "5904",
+          "20283_6651",
+          "18882",
+          "UMLS:C0079747",
+          "7243",
+          "14005_18013_18904_2461",
+          "16848_8538",
+          "19735",
+          "5578",
+          "11269",
+          "8334_13554_11084_11387_11434_11542_11573_11926_12542_12896_12959_13057",
+          "4980",
+          "12369_12835_10433_11138_11520_11560_11807_11942_11943_11944_12036_12361_12403_12404_12584_12834_12836_12884_13152",
+          "5377",
+          "5301",
+          "12105_15943_2341",
+          "19082",
+          "DOID:8675",
+          "UMLS:C0024304",
+          "UMLS:C0024306",
+          "UMLS:C0079740",
+          "UMLS:C0079741",
+          "UMLS:C0079757",
+          "9975",
+          "4638",
+          "5402",
+          "9539",
+          "OMIM:613067",
+          "OMIM:615545",
+          "3538_3537",
+          "1198",
+          "13621",
+          "15274",
+          "2081",
+          "4126",
+          "43233",
+          "43789",
+          "5328",
+          "6955",
+          "9732",
+          "HP:0012027",
+          "MONDO:0100003",
+          "11292",
+          "14285_9134_7109_9135_13355_19403_20337",
+          "14394_13217_32668_12529_32669_44309_12937_13216_13964_12938_12925_7110_14245_12924_60662_32670_44310_12939_15253_11636",
+          "15614_6565",
+          "15898",
+          "17767",
+          "19170_18593_18592_18596_18594",
+          "19444",
+          "6545_44719",
+          "8725_17972_17973",
+          "8727",
+          "8729",
+          "8730",
+          "UMLS:C0345468",
+          "18479_19847_23601_60783",
+          "21571_7462_12956_12957_12958_13893",
+          "8728",
+          "UMLS:C1333795",
+          "9691_15821_45071",
+          "19122_5749_44972_15927_4806_17363",
+          "43455",
+          "8558_19098",
+          "11508",
+          "10481",
+          "4952",
+          "10273",
+          "10762",
+          "14817_9733_33280_32582_32581_32580_14099_14373_10974_14752_26726_33262_32826_14257_33203_30895_13619_12546_14818_30962",
+          "5480",
+          "10940",
+          "11805_12607_12067_12379_12577_12666_12771_13180",
+          "11919_13303_12027_12028_12263",
+          "14414",
+          "14861_213",
+          "1875",
+          "19127",
+          "9348",
+          "10917_7319_1314",
+          "8219",
+          "15129_15130",
+          "7817",
+          "18824",
+          "5556",
+          "11596_11597_11598_11608_11609_13107_13294_13295",
+          "18906",
+          "4967",
+          "2048",
+          "6547",
+          "5093",
+          "10120_8555_14837_8556_30867_14536_12775_10743_2049_4680",
+          "607",
+          "9688_18325",
+          "11786_5324_24332",
+          "1708",
+          "10632_33369_33371_10472_14477_32598_10396_32768_33361_13389_14859_14392_33373_32752_32657_14593_32663_14947_13388_14377_32808_14895_30059_13387_32880_33363_32678_13989_33366_10375_13277_33362_14917_14921_14933_14942_30054_14607_14595_14133_33370_14201_32918_14949_32813_14533_14598_10246_33368_15025_14371_54845_14360_13056_13801_14718_14719_32812_32858_30072_14505_14199_14003_14328_15000_33367_33372_15002_12245_30856_32710_32725_33364_33365_14868_29138_32822_12812_32895_14625_34106_33374_100079_14916_14647_100062_25353",
+          "18353",
+          "18595",
+          "24636",
+          "4496",
+          "4",
+          "16264_5543_21176_21177",
+          "MONDO:0100177",
+          "NCIT:C4870",
+          "UMLS:C0581126",
+          "5249",
+          "4979",
+          "20547_13730",
+          "9693",
+          "4948_872_4963_20511_4947_814",
+          "13400",
+          "1509",
+          "11751",
+          "UMLS:C0037284",
+          "5240",
+          "5376_13860",
+          "6835",
+          "UMLS:C1332225",
+          "5342",
+          "18905_17601_6117_6268_6428",
+          "5002",
+          "UMLS:C0877373",
+          "18324",
+          "20124",
+          "17623",
+          "3664",
+          "5570",
+          "5665",
+          "6466",
+          "6479",
+          "DOID:0070001",
+          "DOID:1038",
+          "DOID:1528",
+          "DOID:2778",
+          "DOID:2779",
+          "DOID:2990",
+          "DOID:3402",
+          "DOID:3420",
+          "DOID:5231",
+          "DOID:5472",
+          "DOID:6989",
+          "HP:0031351",
+          "MONDO:0850283",
+          "2462_3137_1645_1871_3135_3138",
+          "2280",
+          "10643",
+          "5062",
+          "8315"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01035",
+        "drug_name": "Methylprednisolone",
+        "drug_curie": "CHEBI:6888",
+        "drugbank_id": "DB00959",
+        "score": 12.492583071,
+        "rank": 3,
+        "rank_lo": 3,
+        "rank_hi": 3,
+        "tied": false,
+        "in_common_pool": true,
+        "trained_negative_for": [],
+        "donor_group_ids": [
+          "11429_19433",
+          "5306_20655",
+          "11849",
+          "5393",
+          "5185",
+          "5083",
+          "2471",
+          "4857",
+          "7179",
+          "17991",
+          "20108_16450_19532",
+          "19338",
+          "9960_12845_33643_11471_12831_12875_12941_13153_8617_54849_5265_12832_12610_12840_11087_11521_11661_11699_11700_11701_12040_12829_12837_12838_12841_12852_12886_12887_12940_12973_13012",
+          "5904",
+          "18882",
+          "UMLS:C0079747",
+          "7243",
+          "2400",
+          "14005_18013_18904_2461",
+          "16848_8538",
+          "19735",
+          "11269",
+          "8334_13554_11084_11387_11434_11542_11573_11926_12542_12896_12959_13057",
+          "4980",
+          "12369_12835_10433_11138_11520_11560_11807_11942_11943_11944_12036_12361_12403_12404_12584_12834_12836_12884_13152",
+          "19558_4706",
+          "5377",
+          "12105_15943_2341",
+          "19082",
+          "DOID:8675",
+          "UMLS:C0024304",
+          "UMLS:C0024306",
+          "UMLS:C0079740",
+          "UMLS:C0079741",
+          "UMLS:C0079757",
+          "9975",
+          "2406",
+          "4638",
+          "5402",
+          "9539",
+          "OMIM:613067",
+          "OMIM:615545",
+          "3538_3537",
+          "19801_15128_43370",
+          "4855",
+          "1198",
+          "13621",
+          "15274",
+          "2081",
+          "4126",
+          "43233",
+          "43789",
+          "5328",
+          "6955",
+          "9732",
+          "HP:0012027",
+          "MONDO:0100003",
+          "11292",
+          "14285_9134_7109_9135_13355_19403_20337",
+          "14394_13217_32668_12529_32669_44309_12937_13216_13964_12938_12925_7110_14245_12924_60662_32670_44310_12939_15253_11636",
+          "15614_6565",
+          "15898",
+          "17767",
+          "19170_18593_18592_18596_18594",
+          "19444",
+          "6545_44719",
+          "8725_17972_17973",
+          "8727",
+          "8729",
+          "8730",
+          "UMLS:C0345468",
+          "18479_19847_23601_60783",
+          "21571_7462_12956_12957_12958_13893",
+          "8728",
+          "UMLS:C1333795",
+          "9691_15821_45071",
+          "8054_16367_1907",
+          "19122_5749_44972_15927_4806_17363",
+          "43455",
+          "8558_19098",
+          "11508",
+          "UMLS:C0406317",
+          "10481",
+          "4952",
+          "10273",
+          "10762",
+          "6608_6609",
+          "15760_18908_15759",
+          "14817_9733_33280_32582_32581_32580_14099_14373_10974_14752_26726_33262_32826_14257_33203_30895_13619_12546_14818_30962",
+          "UMLS:C0033777",
+          "6554",
+          "UMLS:C0149922",
+          "5480",
+          "UMLS:C0406326",
+          "10940",
+          "11805_12607_12067_12379_12577_12666_12771_13180",
+          "11919_13303_12027_12028_12263",
+          "14414",
+          "14861_213",
+          "1875",
+          "5848",
+          "6684",
+          "UMLS:C0033775",
+          "9348",
+          "10917_7319_1314",
+          "43905_2572_1255_3479_43919",
+          "6502",
+          "MONDO:0700081",
+          "15129_15130",
+          "7817",
+          "5556",
+          "11596_11597_11598_11608_11609_13107_13294_13295",
+          "18906",
+          "4967",
+          "6547",
+          "5093",
+          "607",
+          "11786_5324_24332",
+          "10632_33369_33371_10472_14477_32598_10396_32768_33361_13389_14859_14392_33373_32752_32657_14593_32663_14947_13388_14377_32808_14895_30059_13387_32880_33363_32678_13989_33366_10375_13277_33362_14917_14921_14933_14942_30054_14607_14595_14133_33370_14201_32918_14949_32813_14533_14598_10246_33368_15025_14371_54845_14360_13056_13801_14718_14719_32812_32858_30072_14505_14199_14003_14328_15000_33367_33372_15002_12245_30856_32710_32725_33364_33365_14868_29138_32822_12812_32895_14625_34106_33374_100079_14916_14647_100062_25353",
+          "18353",
+          "18595",
+          "24636",
+          "4496",
+          "2251",
+          "4",
+          "MONDO:0100177",
+          "5249",
+          "20547_13730",
+          "5719",
+          "3781_5607_18597",
+          "1509",
+          "11751",
+          "5002",
+          "20678",
+          "43373",
+          "UMLS:C0238644",
+          "17623",
+          "5570",
+          "6466",
+          "6479",
+          "DOID:0070001",
+          "DOID:1038",
+          "DOID:1528",
+          "DOID:2778",
+          "DOID:2779",
+          "DOID:2990",
+          "DOID:3402",
+          "DOID:3420",
+          "DOID:5231",
+          "DOID:5472",
+          "DOID:6989",
+          "HP:0031351",
+          "MONDO:0850283",
+          "15796",
+          "2462_3137_1645_1871_3135_3138",
+          "15909",
+          "100130",
+          "1881"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00412",
+        "drug_name": "Cyclophosphamide",
+        "drug_curie": "CHEBI:4027",
+        "drugbank_id": "DB00531",
+        "score": 3.193780637,
+        "rank": 4,
+        "rank_lo": 4,
+        "rank_hi": 4,
+        "tied": false,
+        "in_common_pool": false,
+        "trained_negative_for": [
+          "MONDO:0008383"
+        ],
+        "donor_group_ids": [
+          "5554",
+          "7915",
+          "17991",
+          "20108_16450_19532",
+          "6594",
+          "18882",
+          "7243",
+          "5377",
+          "12105_15943_2341",
+          "9975",
+          "19170_18593_18592_18596_18594",
+          "9691_15821_45071",
+          "8054_16367_1907",
+          "5100",
+          "11508",
+          "4952",
+          "14817_9733_33280_32582_32581_32580_14099_14373_10974_14752_26726_33262_32826_14257_33203_30895_13619_12546_14818_30962",
+          "19127",
+          "9348",
+          "8219",
+          "18906",
+          "7191",
+          "3634",
+          "NCIT:C4870",
+          "4948_872_4963_20511_4947_814",
+          "15540",
+          "44765",
+          "HP:0025650",
+          "1705",
+          "15925_17031_17030_17034",
+          "5376_13860",
+          "6835",
+          "UMLS:C1332225",
+          "5342",
+          "18905_17601_6117_6268_6428",
+          "2334",
+          "18874_4643",
+          "UMLS:C0877373",
+          "UMLS:C0264939",
+          "UMLS:C0333280",
+          "UMLS:C0442867",
+          "UMLS:C1521843",
+          "15564",
+          "UMLS:C0238644",
+          "HP:0006515",
+          "UMLS:C0854802",
+          "18896_43768",
+          "DOID:8690",
+          "DOID:8868",
+          "DOID:8916",
+          "DOID:8919",
+          "UMLS:C1334170",
+          "19438",
+          "21348",
+          "2462_3137_1645_1871_3135_3138",
+          "UMLS:C0277556",
+          "6474",
+          "21117",
+          "DOID:2592",
+          "2732",
+          "5447",
+          "2629",
+          "UMLS:C0677984",
+          "1187",
+          "4989",
+          "5615",
+          "10643",
+          "8433",
+          "MONDO:0850353",
+          "5062",
+          "21100",
+          "UMLS:C0280100",
+          "UMLS:C0278488",
+          "7254"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01748",
+        "drug_name": "Vincristine",
+        "drug_curie": "CHEBI:28445",
+        "drugbank_id": "DB00541",
+        "score": 2.568103339,
+        "rank": 5,
+        "rank_lo": 5,
+        "rank_hi": 5,
+        "tied": false,
+        "in_common_pool": true,
+        "trained_negative_for": [],
+        "donor_group_ids": [
+          "UMLS:C0079747",
+          "7243",
+          "DOID:8675",
+          "UMLS:C0024304",
+          "UMLS:C0024306",
+          "UMLS:C0079740",
+          "UMLS:C0079741",
+          "UMLS:C0079757",
+          "9975",
+          "4638",
+          "5402",
+          "9539",
+          "OMIM:613067",
+          "OMIM:615545",
+          "3538_3537",
+          "9691_15821_45071",
+          "11508",
+          "4952",
+          "10273",
+          "10762",
+          "15760_18908_15759",
+          "9348",
+          "18906",
+          "4967",
+          "2048",
+          "10120_8555_14837_8556_30867_14536_12775_10743_2049_4680",
+          "607",
+          "9693",
+          "4948_872_4963_20511_4947_814",
+          "3541_870",
+          "UMLS:C1332225",
+          "2571",
+          "18905_17601_6117_6268_6428",
+          "18874_4643",
+          "UMLS:C0877373",
+          "1014",
+          "18896_43768",
+          "3730",
+          "18944",
+          "5055",
+          "21042",
+          "10643",
+          "5059",
+          "8433",
+          "5062",
+          "UMLS:C0280100"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00537",
+        "drug_name": "Doxorubicin",
+        "drug_curie": "CHEBI:28748",
+        "drugbank_id": "DB00997",
+        "score": 2.340120414,
+        "rank": 6,
+        "rank_lo": 6,
+        "rank_hi": 6,
+        "tied": false,
+        "in_common_pool": true,
+        "trained_negative_for": [],
+        "donor_group_ids": [
+          "UMLS:C0079747",
+          "7243",
+          "DOID:8675",
+          "UMLS:C0024304",
+          "UMLS:C0024306",
+          "UMLS:C0079740",
+          "UMLS:C0079741",
+          "UMLS:C0079757",
+          "9975",
+          "4638",
+          "5402",
+          "9539",
+          "OMIM:613067",
+          "OMIM:615545",
+          "3538_3537",
+          "11508",
+          "4952",
+          "10273",
+          "10762",
+          "9348",
+          "18906",
+          "4967",
+          "607",
+          "4948_872_4963_20511_4947_814",
+          "UMLS:C1332225",
+          "21211",
+          "18177",
+          "18905_17601_6117_6268_6428",
+          "2334",
+          "UMLS:C0877373",
+          "4379",
+          "9807",
+          "21063",
+          "6474",
+          "5627",
+          "2629",
+          "UMLS:C0677984",
+          "21042",
+          "1187",
+          "4989",
+          "5615",
+          "10643",
+          "1056",
+          "8433",
+          "5062",
+          "21100",
+          "5233"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01549",
+        "drug_name": "Tacrolimus",
+        "drug_curie": "CHEBI:61049",
+        "drugbank_id": "DB00864",
+        "score": 1.996197292,
+        "rank": 7,
+        "rank_lo": 7,
+        "rank_hi": 7,
+        "tied": false,
+        "in_common_pool": true,
+        "trained_negative_for": [],
+        "donor_group_ids": [
+          "5011_5535",
+          "5083",
+          "7915",
+          "7179",
+          "20283_6651",
+          "4980",
+          "5377",
+          "11292",
+          "UMLS:C0345468",
+          "8054_16367_1907",
+          "18824",
+          "5556",
+          "11596_11597_11598_11608_11609_13107_13294_13295",
+          "5093",
+          "9688_18325",
+          "4586",
+          "16264_5543_21176_21177",
+          "18056_6572_16767_43923_16769_16770",
+          "3634",
+          "20547_13730",
+          "EFO:0009658",
+          "44765",
+          "15925_17031_17030_17034",
+          "5376_13860",
+          "6835",
+          "19085",
+          "HP:0006515",
+          "DOID:2771"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00471",
+        "drug_name": "Desonide",
+        "drug_curie": "CHEBI:204734",
+        "drugbank_id": "DB01260",
+        "score": 1.95436261,
+        "rank": 8,
+        "rank_lo": 8,
+        "rank_hi": 8,
+        "tied": false,
+        "in_common_pool": true,
+        "trained_negative_for": [],
+        "donor_group_ids": [
+          "5011_5535",
+          "9960_12845_33643_11471_12831_12875_12941_13153_8617_54849_5265_12832_12610_12840_11087_11521_11661_11699_11700_11701_12040_12829_12837_12838_12841_12852_12886_12887_12940_12973_13012",
+          "4980",
+          "19558_4706",
+          "11292",
+          "UMLS:C1333795",
+          "UMLS:C0406317",
+          "6608_6609",
+          "UMLS:C0033777",
+          "6554",
+          "UMLS:C0149922",
+          "5480",
+          "UMLS:C0406326",
+          "10940",
+          "11805_12607_12067_12379_12577_12666_12771_13180",
+          "UMLS:C0033775",
+          "7817",
+          "11596_11597_11598_11608_11609_13107_13294_13295",
+          "6547",
+          "607",
+          "11786_5324_24332",
+          "MONDO:0100177",
+          "6548",
+          "6556",
+          "6569",
+          "6605",
+          "4979",
+          "4795_1051"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01011",
+        "drug_name": "Mercaptopurine",
+        "drug_curie": "CHEBI:2208",
+        "drugbank_id": "DB01033",
+        "score": 1.775170066,
+        "rank": 9,
+        "rank_lo": 9,
+        "rank_hi": 9,
+        "tied": false,
+        "in_common_pool": true,
+        "trained_negative_for": [],
+        "donor_group_ids": [
+          "11849",
+          "5011_5535",
+          "5101",
+          "9960_12845_33643_11471_12831_12875_12941_13153_8617_54849_5265_12832_12610_12840_11087_11521_11661_11699_11700_11701_12040_12829_12837_12838_12841_12852_12886_12887_12940_12973_13012",
+          "5402",
+          "9539",
+          "OMIM:613067",
+          "OMIM:615545",
+          "3538_3537",
+          "11508",
+          "15760_18908_15759",
+          "4967",
+          "5532",
+          "4948_872_4963_20511_4947_814",
+          "3541_870",
+          "18874_4643",
+          "4355",
+          "15165",
+          "17893",
+          "17894",
+          "18256",
+          "18433",
+          "18434",
+          "18435",
+          "20320",
+          "5223",
+          "5224",
+          "18437",
+          "5571",
+          "12883",
+          "5615",
+          "10643",
+          "5059"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01611",
+        "drug_name": "Thalidomide",
+        "drug_curie": "CHEBI:74947",
+        "drugbank_id": "DB01041",
+        "score": 1.672363404,
+        "rank": 10,
+        "rank_lo": 10,
+        "rank_hi": 10,
+        "tied": false,
+        "in_common_pool": true,
+        "trained_negative_for": [],
+        "donor_group_ids": [
+          "5306_20655",
+          "5011_5535",
+          "19338",
+          "9960_12845_33643_11471_12831_12875_12941_13153_8617_54849_5265_12832_12610_12840_11087_11521_11661_11699_11700_11701_12040_12829_12837_12838_12841_12852_12886_12887_12940_12973_13012",
+          "19558_4706",
+          "6545_44719",
+          "NCIT:C39752",
+          "7191",
+          "5318",
+          "4845",
+          "20547_13730",
+          "9693",
+          "4670_5282_19561",
+          "UMLS:C0037284",
+          "100280",
+          "18177",
+          "18874_4643",
+          "15573",
+          "710",
+          "8273",
+          "17364",
+          "5292",
+          "19438",
+          "5124",
+          "2280",
+          "5615"
+        ]
+      }
+    ],
+    "controls": [
+      {
+        "drug_ec_id": "EC:00003",
+        "drug_name": "Abatacept",
+        "drug_curie": "UNII:7D0YB67S97",
+        "drugbank_id": "DB01281",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00011",
+        "drug_name": "Aceclofenac",
+        "drug_curie": "CHEBI:31159",
+        "drugbank_id": "DB06736",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00024",
+        "drug_name": "Adalimumab",
+        "drug_curie": "UNII:FYS6T7F842",
+        "drugbank_id": "DB00051",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00087",
+        "drug_name": "Anakinra",
+        "drug_curie": "UNII:9013DUQ28K",
+        "drugbank_id": "DB00026",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00119",
+        "drug_name": "Aspirin",
+        "drug_curie": "CHEBI:15365",
+        "drugbank_id": "DB00945",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00133",
+        "drug_name": "Auranofin",
+        "drug_curie": "CHEBI:2922",
+        "drugbank_id": "DB00995",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00147",
+        "drug_name": "Azathioprine",
+        "drug_curie": "CHEBI:2948",
+        "drugbank_id": "DB00993",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00157",
+        "drug_name": "Baricitinib",
+        "drug_curie": "CHEBI:95341",
+        "drugbank_id": "DB11817",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00194",
+        "drug_name": "Betamethasone",
+        "drug_curie": "CHEBI:3077",
+        "drugbank_id": "DB00443",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00273",
+        "drug_name": "Captopril",
+        "drug_curie": "CHEBI:3380",
+        "drugbank_id": "DB01197",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00309",
+        "drug_name": "Celecoxib",
+        "drug_curie": "CHEBI:41423",
+        "drugbank_id": "DB00482",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00317",
+        "drug_name": "Certolizumab pegol",
+        "drug_curie": "UNII:UMD07X179E",
+        "drugbank_id": "DB08904",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00400",
+        "drug_name": "Cortisone acetate",
+        "drug_curie": "CHEBI:16962",
+        "drugbank_id": "DB01380",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00414",
+        "drug_name": "Cyclosporine",
+        "drug_curie": "CHEBI:4031",
+        "drugbank_id": "DB00091",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00478",
+        "drug_name": "Dexamethasone",
+        "drug_curie": "CHEBI:41879",
+        "drugbank_id": "DB01234",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00491",
+        "drug_name": "Diclofenac",
+        "drug_curie": "CHEBI:47381",
+        "drugbank_id": "DB00586",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00501",
+        "drug_name": "Diflunisal",
+        "drug_curie": "CHEBI:39669",
+        "drugbank_id": "DB00861",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00509",
+        "drug_name": "Dinoprostone",
+        "drug_curie": "CHEBI:15551",
+        "drugbank_id": "DB00917",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00584",
+        "drug_name": "Enalapril",
+        "drug_curie": "CHEBI:4784",
+        "drugbank_id": "DB00584",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00585",
+        "drug_name": "Enalaprilat",
+        "drug_curie": "CHEBI:4786",
+        "drugbank_id": "DB09477",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00635",
+        "drug_name": "Etanercept",
+        "drug_curie": "CHEBI:4875",
+        "drugbank_id": "DB00005",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00644",
+        "drug_name": "Etodolac",
+        "drug_curie": "CHEBI:4909",
+        "drugbank_id": "DB00749",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00647",
+        "drug_name": "Etoricoxib",
+        "drug_curie": "CHEBI:6339",
+        "drugbank_id": "DB01628",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00669",
+        "drug_name": "Fenoprofen",
+        "drug_curie": "CHEBI:5004",
+        "drugbank_id": "DB00573",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00680",
+        "drug_name": "Filgotinib",
+        "drug_curie": "UNII:3XVL385Q0M",
+        "drugbank_id": "DB14845",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00707",
+        "drug_name": "Flurbiprofen",
+        "drug_curie": "CHEBI:5130",
+        "drugbank_id": "DB00712",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00765",
+        "drug_name": "Golimumab",
+        "drug_curie": "UNII:91X1KLU43E",
+        "drugbank_id": "DB06674",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00787",
+        "drug_name": "Hydrocortisone",
+        "drug_curie": "CHEBI:17650",
+        "drugbank_id": "DB00741",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00792",
+        "drug_name": "Hydroxychloroquine",
+        "drug_curie": "CHEBI:5801",
+        "drugbank_id": "DB01611",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00803",
+        "drug_name": "Ibuprofen",
+        "drug_curie": "CHEBI:5855",
+        "drugbank_id": "DB01050",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00827",
+        "drug_name": "Indomethacin",
+        "drug_curie": "CHEBI:49662",
+        "drugbank_id": "DB00328",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00829",
+        "drug_name": "Infliximab",
+        "drug_curie": "UNII:B72HH48FLU",
+        "drugbank_id": "DB00065",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00868",
+        "drug_name": "Ketoprofen",
+        "drug_curie": "CHEBI:6128",
+        "drugbank_id": "DB01009",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00894",
+        "drug_name": "Leflunomide",
+        "drug_curie": "CHEBI:6402",
+        "drugbank_id": "DB01097",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:00938",
+        "drug_name": "Lithium carbonate",
+        "drug_curie": "CHEBI:6504",
+        "drugbank_id": "DB14509",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01004",
+        "drug_name": "Meloxicam",
+        "drug_curie": "CHEBI:6741",
+        "drugbank_id": "DB00814",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01024",
+        "drug_name": "Methotrexate",
+        "drug_curie": "CHEBI:44185",
+        "drugbank_id": "DB00563",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01059",
+        "drug_name": "Minocycline",
+        "drug_curie": "CHEBI:50694",
+        "drugbank_id": "DB01017",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01092",
+        "drug_name": "Nabumetone",
+        "drug_curie": "CHEBI:7443",
+        "drugbank_id": "DB00461",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01107",
+        "drug_name": "Naproxen",
+        "drug_curie": "CHEBI:7476",
+        "drugbank_id": "DB00788",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01204",
+        "drug_name": "Oxaprozin",
+        "drug_curie": "CHEBI:7822",
+        "drugbank_id": "DB00991",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01295",
+        "drug_name": "Piroxicam",
+        "drug_curie": "CHEBI:8249",
+        "drugbank_id": "DB00554",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01428",
+        "drug_name": "Rituximab",
+        "drug_curie": "UNII:4F4X42SYQ6",
+        "drugbank_id": "DB00073",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01455",
+        "drug_name": "Salsalate",
+        "drug_curie": "CHEBI:9014",
+        "drugbank_id": "DB01399",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01461",
+        "drug_name": "Sarilumab",
+        "drug_curie": "UNII:NU90V55F8I",
+        "drugbank_id": "DB11767",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01539",
+        "drug_name": "Sulfasalazine",
+        "drug_curie": "CHEBI:9334",
+        "drugbank_id": "DB00795",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01540",
+        "drug_name": "Sulindac",
+        "drug_curie": "CHEBI:9352",
+        "drugbank_id": "DB00605",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01592",
+        "drug_name": "Tenoxicam",
+        "drug_curie": "CHEBI:32192",
+        "drugbank_id": "DB00469",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01623",
+        "drug_name": "Tiaprofenic acid",
+        "drug_curie": "CHEBI:32221",
+        "drugbank_id": "DB01600",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01634",
+        "drug_name": "Tiopronin",
+        "drug_curie": "CHEBI:32229",
+        "drugbank_id": "DB06823",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01646",
+        "drug_name": "Tocilizumab",
+        "drug_curie": "UNII:I031V2H011",
+        "drugbank_id": "DB06273",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01647",
+        "drug_name": "Tofacitinib",
+        "drug_curie": "CHEBI:71200",
+        "drugbank_id": "DB08895",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01652",
+        "drug_name": "Tolmetin",
+        "drug_curie": "CHEBI:71941",
+        "drugbank_id": "DB00500",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01678",
+        "drug_name": "Triamcinolone",
+        "drug_curie": "CHEBI:9667",
+        "drugbank_id": "DB00620",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01708",
+        "drug_name": "Upadacitinib",
+        "drug_curie": "UNII:4RA0KN46E0",
+        "drugbank_id": "DB15091",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01825",
+        "drug_name": "Intravenous fish oil",
+        "drug_curie": "DRUGBANK:DB13961",
+        "drugbank_id": null,
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      },
+      {
+        "drug_ec_id": "EC:01879",
+        "drug_name": "Choline",
+        "drug_curie": "CHEBI:15354",
+        "drugbank_id": "DB00122",
+        "known_for_mondo_ids": [
+          "MONDO:0008383"
+        ]
+      }
+    ]
+  }
+}

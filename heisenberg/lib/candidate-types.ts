@@ -132,3 +132,122 @@ export interface CombinedResult {
     label: "known_positive" | "known_negative"
   }>
 }
+
+// ---------- 007d: known-treatment overlap (services/stage1/src/stage1/treatment_overlap.py) ----------
+// A separate retrieval source, never a field of CombinedResult: drugs ranked by the Jaccard overlap
+// of the disease's known drugs (pinned MATRIX snapshot) with each donor disease's, summed over the
+// donors that know each drug. Its own rank and population; not fused, not an independent check.
+
+export interface OverlapGroup {
+  group_id: string
+  basis: "primekg_node" | "mondo_id"
+  member_mondo_ids: string[]
+}
+
+export interface OverlapSnapshot {
+  matrix_revision: string
+  matrix_last_modified: string
+  drug_list_revision: string
+  disease_list_revision: string
+  nodes_sha256: string
+}
+
+export interface OverlapSettings {
+  top_k: number
+  top_k_max: 100
+  score_decimals: 9
+  similarity: "jaccard"
+  donor_exclusions: ["self_group"]
+  tie_break: "score_desc_then_drug_ec_id_asc"
+  /** PrimeKG indications are not consulted: controls are the snapshot's known positives only. */
+  controls_basis: "matrix_snapshot_known_positives"
+}
+
+export interface OverlapKnowledge {
+  n_pairs: number
+  n_from_labels: number
+  n_from_flags: number
+  n_dropped_not_live: number
+}
+
+/** The source's native population: live drugs minus the controls is its universe. */
+export interface OverlapPopulation {
+  n_live: number
+  n_controls: number
+  n_universe: number
+  n_supported: number
+  /** Universe drugs no donor knows: counted, never returned, never scored. */
+  n_unsupported: number
+  n_returned: number
+  /** Universe drugs (not only returned rows) MATRIX holds as a trained negative for some member. */
+  n_trained_negative: number
+}
+
+/** Coverage of the common eligible pool (the comparator's `ranking_pool`), as counts. */
+export interface OverlapPoolCoverage {
+  n_pool: number
+  n_supported: number
+  n_unsupported: number
+  n_controls: number
+}
+
+export interface OverlapDonor {
+  group_id: string
+  /** MATRIX targets are not all MONDO ids; donors from other vocabularies are kept, as the comparator keeps them. */
+  basis: "primekg_node" | "mondo_id" | "other_vocabulary"
+  /** Null when neither PrimeKG nor the pinned disease list names the group. */
+  name: string | null
+  n_known: number
+  n_shared: number
+  /** n_shared / (n_controls + n_known - n_shared), unrounded. */
+  jaccard: number
+}
+
+export interface OverlapDrug {
+  drug_ec_id: string
+  drug_name: string | null
+  drug_curie: string | null
+  drugbank_id: string | null
+}
+
+export interface OverlapControl extends OverlapDrug {
+  /** The group members MATRIX knows this drug for; sorted, never empty. */
+  known_for_mondo_ids: string[]
+}
+
+export interface OverlapRow extends OverlapDrug {
+  /** Sum of the donors' Jaccard, rounded to 9 decimals. */
+  score: number
+  rank: number
+  /** The tie's span over every supported drug, not only the returned ones. */
+  rank_lo: number
+  rank_hi: number
+  tied: boolean
+  in_common_pool: boolean
+  /** Group members MATRIX holds this drug as a trained negative for (not a known use, so still ranked); sorted. */
+  trained_negative_for: string[]
+  /** In the donors' order (jaccard desc, then group_id). */
+  donor_group_ids: string[]
+}
+
+export interface TreatmentOverlapResult {
+  schema_version: 1
+  source: "treatment_overlap"
+  query: string
+  status: "ok" | "choose" | "unresolved" | "no_evidence"
+  reason: null | "no_known_drug_for_the_disease" | "no_similar_disease" | "no_similar_disease_knows_another_drug"
+  disease: DiseaseMatch | null
+  choices: DiseaseMatch[]
+  group: OverlapGroup | null
+  snapshot: OverlapSnapshot
+  settings: OverlapSettings
+  knowledge: OverlapKnowledge
+  population: OverlapPopulation | null
+  common_pool: OverlapPoolCoverage | null
+  n_donors: number | null
+  /** Only the donors behind returned rows; jaccard desc, then group_id. */
+  donors: OverlapDonor[]
+  rows: OverlapRow[]
+  /** The disease's known drugs, in drug_ec_id order. */
+  controls: OverlapControl[]
+}
