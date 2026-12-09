@@ -8,7 +8,7 @@ numbering.
 import copy
 import hashlib
 import json
-import random
+import re
 from pathlib import Path
 from statistics import NormalDist
 
@@ -30,8 +30,7 @@ from stage1.gate_b_judge import (
     check_panel,
     check_rubric,
     confusion,
-    corrected_interval,
-    corrected_rate,
+    control_sentence,
     draw_medfact,
     expert_not_entailed,
     gate_outcome,
@@ -48,6 +47,7 @@ from stage1.gate_b_judge import (
     render_claim_support,
     require_qualified,
     standing,
+    strict_interval,
     unsupported,
     wilson,
     write_record,
@@ -572,47 +572,6 @@ def test_kappa_hand_values():
     assert kappa([True, False, True, False], [False, True, False, True]) == pytest.approx(-1.0)
 
 
-def test_corrected_rate_contract_example_and_clipping():
-    assert corrected_rate(0.14, 0.90, 0.10) == pytest.approx(0.05)
-    assert corrected_rate(0.05, 0.90, 0.10) == 0.0
-    assert corrected_rate(0.95, 0.90, 0.10) == 1.0
-
-
-def correction_inputs() -> tuple[list[tuple[bool, bool]], list[list[bool]]]:
-    pairs = (
-        [(True, True)] * 90 + [(True, False)] * 10 + [(False, True)] * 10 + [(False, False)] * 90
-    )
-    flags = [True] * 14 + [False] * 86
-    random.Random(7).shuffle(flags)
-    gate_cases = [flags[i : i + 10] for i in range(0, 100, 10)]
-    return pairs, gate_cases
-
-
-def test_corrected_interval_is_seeded_and_contains_the_point():
-    pairs, gate_cases = correction_inputs()
-    first = corrected_interval(pairs, gate_cases, resamples=300, seed=20261209)
-    again = corrected_interval(pairs, gate_cases, resamples=300, seed=20261209)
-    point, low, high = first
-    assert first == again
-    assert point == pytest.approx(0.05)
-    assert 0.0 <= low <= point <= high <= 1.0
-    assert low < high
-    other = corrected_interval(pairs, gate_cases, resamples=300, seed=1)
-    assert other[0] == point
-
-
-def test_raw_rate_rejects_where_corrected_passes():
-    """Failure case 9, corrected: 140 of 1,000 is reject on Wilson, the corrected rate is 0.05."""
-    low, high = wilson(140, 1000)
-    assert (
-        gate_outcome(
-            low=low, high=high, audited=1000, minimum=200, limit=0.10, panel_qualified=True
-        )
-        == "reject"
-    )
-    assert corrected_rate(140 / 1000, 0.90, 0.10) == pytest.approx(0.05)
-
-
 @pytest.mark.parametrize(
     ("errors", "audited", "outcome"),
     [
@@ -661,15 +620,16 @@ def budget_manifest() -> dict:
 
 
 def test_planned_calls_equal_to_the_line_pass():
+    """Round 3: qualification = (200 + 40 controls) x 5 x 2 judges; the pilot (20 + 8) x 5 x 2."""
     manifest = budget_manifest()
-    plan_calls(manifest, "qualification", 2000)
-    plan_calls(manifest, "prompt_pilot_medfact", 200)
+    plan_calls(manifest, "qualification", 2400)
+    plan_calls(manifest, "prompt_pilot_medfact", 280)
 
 
 def test_planned_calls_above_the_line_are_over_budget():
     manifest = budget_manifest()
-    assert raised_codes(lambda: plan_calls(manifest, "qualification", 2001)) == {"over_budget"}
-    assert raised_codes(lambda: plan_calls(manifest, "prompt_pilot_medfact", 201)) == {
+    assert raised_codes(lambda: plan_calls(manifest, "qualification", 2401)) == {"over_budget"}
+    assert raised_codes(lambda: plan_calls(manifest, "prompt_pilot_medfact", 281)) == {
         "over_budget"
     }
 
@@ -686,8 +646,16 @@ def small_medfact_spec() -> dict:
     qualification = spec["judges"]["qualification"]
     qualification["components"] = ["healthver", "scifact"]
     qualification["items_per_component"] = 3
-    qualification["pilot_items_per_component"] = 2
+    qualification["spent_pilot"]["items_per_component"] = 1
+    qualification["pilot_items_per_component"] = 1
+    qualification["controls"]["per_component"] = 1
+    qualification["controls"]["pilot_per_component"] = 1
     return spec
+
+
+def sentence_of(tag: object) -> str:
+    """A control candidate: 9 words, capital first, ends in '.'."""
+    return f"Compound {tag} lowered serum urate in adults with gout."
 
 
 def medfact_rows() -> list[dict]:
@@ -699,13 +667,14 @@ def medfact_rows() -> list[dict]:
                     "index": len(rows),
                     "dataset": dataset,
                     "claim": f"claim {len(rows)}",
-                    "source": f"source {len(rows)}",
+                    "source": sentence_of(len(rows)),
                     "label": "SUPPORT",
                 }
             )
     rows[1]["source"] = NON_BMP + "s" * 1999  # 2,001 units, 2,000 code points: excluded
     rows[8]["claim"] = "c" * 1001  # excluded
-    rows[9]["source"] = "s" * 2000  # at the cap: kept
+    head = sentence_of(9) + " "
+    rows[9]["source"] = head + "s" * (2000 - len(head))  # at the cap: kept
     return rows
 
 
@@ -728,7 +697,8 @@ def test_draw_medfact_key_is_the_spec_key():
     healthver = own_draw(seed, rows, [i for i in range(7) if i != 1])
     scifact = own_draw(seed, rows, [i for i in range(7, 13) if i != 8])
     assert keys_of(drawn["qualification"]) == healthver[:3] + scifact[:3]
-    assert keys_of(drawn["pilot"]) == healthver[3:5] + scifact[3:5]
+    assert keys_of(drawn["spent_pilot"]) == healthver[3:4] + scifact[3:4]
+    assert keys_of(drawn["pilot"]) == healthver[4:5] + scifact[4:5]
     assert drawn["excluded"] == {
         "over_cap": {"healthver": 1, "scifact": 1},
         "labelled_both_ways": {"healthver": 0, "scifact": 0},
@@ -766,24 +736,33 @@ def test_draw_medfact_on_the_pinned_file():
     assert sum(excluded["repeated_pair"].values()) == 1322
     assert 340 - sum(excluded[reason]["scifact"] for reason in excluded) == 258
     assert 14274 - sum(sum(by.values()) for by in excluded.values()) == 9314
-    assert len(drawn["qualification"]) == 1000
-    assert len(drawn["pilot"]) == 100
-    assert not set(keys_of(drawn["qualification"])) & set(keys_of(drawn["pilot"]))
+    sizes = {key: len(drawn[key]) for key in DRAW_KEYS}
+    assert sizes == {
+        "qualification": 1000,
+        "spent_pilot": 100,
+        "pilot": 100,
+        "controls": 200,
+        "pilot_controls": 40,
+    }
     for component in SPEC["judges"]["qualification"]["components"]:
-        assert sum(row["dataset"] == component for row in drawn["qualification"]) == 200
-        assert sum(row["dataset"] == component for row in drawn["pilot"]) == 20
+        for key, size in zip(DRAW_KEYS, (200, 20, 20, 40, 8), strict=True):
+            assert sum(row["dataset"] == component for row in drawn[key]) == size
     for row in drawn["qualification"] + drawn["pilot"]:
         assert utf16_units(row["claim"]) <= 1000
         assert utf16_units(row["source"]) <= 2000
     assert draw_medfact(rows, SPEC) == drawn
     eligible = own_eligible(rows, SPEC)
     assert sum(len(indexes) for indexes in eligible.values()) == 9314
-    for component in SPEC["judges"]["qualification"]["components"]:
-        expected = own_draw(SPEC["seed"], rows, eligible[component])
-        got = [
-            row for row in drawn["qualification"] + drawn["pilot"] if row["dataset"] == component
-        ]
-        assert keys_of(got) == expected[:200] + expected[200:220]
+    expected = own_full_draw(rows, SPEC, eligible)
+    for key in ("qualification", "spent_pilot", "pilot"):
+        assert keys_of(drawn[key]) == expected[key]
+    assert drawn["controls"] == expected["controls"]
+    assert drawn["pilot_controls"] == expected["pilot_controls"]
+    assert drawn["control_skips"] == expected["control_skips"]
+    pilots = set(keys_of(drawn["spent_pilot"])) | set(keys_of(drawn["pilot"]))
+    assert not set(keys_of(drawn["qualification"])) & pilots
+    assert not set(keys_of(drawn["controls"])) & pilots
+    assert set(keys_of(drawn["pilot_controls"])) <= set(keys_of(drawn["pilot"]))
 
 
 # --- Prompts and records -----------------------------------------------------------------------
@@ -830,16 +809,40 @@ def call_for(model: ModelConfig, label: str) -> dict:
     return record
 
 
-def qualification_inputs(caught: int, false_alarms: int) -> tuple[dict, dict]:
-    """judge_1 catches `caught` not-entailed rows; judge_2 alone flags `false_alarms` entailed rows,
-    so the panel's flags are the union of both judges."""
+CONTROLS = 200  # 40 per component x 5
+
+
+def control_items(count: int = CONTROLS) -> list[dict]:
+    return [
+        {
+            "index": 2 * HALF + i,
+            "dataset": "scifact",
+            "claim": sentence_of(i),
+            "source": sentence_of(i) + " More text follows here.",
+            "label": "CONTROL",
+            "control": True,
+            "sentence_position": 0,
+        }
+        for i in range(count)
+    ]
+
+
+def qualification_inputs(
+    caught: int, support_flags: int, control_flags: int = 0
+) -> tuple[dict, dict]:
+    """judge_1 catches `caught` not-entailed rows; judge_2 alone flags `support_flags` SUPPORT rows
+    and `control_flags` controls, so the panel's flags are the union of both judges. Calls follow
+    `qualification + controls`."""
     rows = [
         {"index": i, "dataset": "scifact", "claim": "c", "source": "s", "label": label}
+        | {"control": False}
         for i, label in enumerate(["NEI"] * HALF + ["SUPPORT"] * HALF)
     ]
     labels_1 = ["not_entailed"] * caught + ["entailed"] * (2 * HALF - caught)
-    labels_2 = ["entailed"] * HALF + ["partly_entailed"] * false_alarms
-    labels_2 += ["entailed"] * (HALF - false_alarms)
+    labels_1 += ["entailed"] * CONTROLS
+    labels_2 = ["entailed"] * HALF + ["partly_entailed"] * support_flags
+    labels_2 += ["entailed"] * (HALF - support_flags)
+    labels_2 += ["partly_entailed"] * control_flags + ["entailed"] * (CONTROLS - control_flags)
     cache = {
         (role, label): call_for(JUDGES[role], label)
         for role in JUDGES
@@ -849,47 +852,59 @@ def qualification_inputs(caught: int, false_alarms: int) -> tuple[dict, dict]:
         "judge_1": [copy.deepcopy(cache["judge_1", label]) for label in labels_1],
         "judge_2": [copy.deepcopy(cache["judge_2", label]) for label in labels_2],
     }
-    items = {"qualification": rows, "pilot": [], "excluded": copy.deepcopy(EXCLUDED)}
+    items = {
+        "qualification": rows,
+        "controls": control_items(),
+        "excluded": copy.deepcopy(EXCLUDED),
+        "control_skips": copy.deepcopy(CONTROL_SKIPS),
+    }
     return items, calls
 
 
-def record_of(caught: int, false_alarms: int) -> dict:
-    items, calls = qualification_inputs(caught, false_alarms)
-    return qualification_record(
-        SPEC,
-        JUDGES,
-        items,
-        calls,
-        prompt_hashes=HASHES,
-        started_at="2026-12-10T09:00:00+00:00",
-        finished_at="2026-12-10T10:00:00+00:00",
-    )
+def record_of(caught: int, support_flags: int, control_flags: int) -> dict:
+    items, calls = qualification_inputs(caught, support_flags, control_flags)
+    return exam(items, calls)
+
+
+def as_list(interval) -> list[float]:
+    return [float(end) for end in interval]
 
 
 @pytest.mark.parametrize(
-    ("caught", "false_alarms", "qualified"),
-    [(413, 82, False), (418, 82, True), (418, 87, False)],
-    ids=["catch_lower_0.79", "catch_0.80_false_alarm_0.20", "false_alarm_upper_0.21"],
+    ("caught", "support_flags", "control_flags", "qualified"),
+    [(413, 82, 0, False), (418, 82, 3, True), (418, 82, 4, False), (418, 290, 0, True)],
+    ids=["catch_lower_0.79", "catch_0.80_controls_3", "controls_4", "support_flag_rate_0.58"],
 )
-def test_qualification_verdict_at_the_edges(caught, false_alarms, qualified):
-    catch_low = own_wilson(caught, HALF)[0]
-    false_alarm_high = own_wilson(false_alarms, HALF)[1]
-    assert round(catch_low, 2) == (0.79 if caught == 413 else 0.80)
-    assert round(false_alarm_high, 2) == (0.21 if false_alarms == 87 else 0.20)
-    record = record_of(caught, false_alarms)
+def test_qualification_verdict_at_the_edges(caught, support_flags, control_flags, qualified):
+    assert SPEC["judges"]["qualification"]["controls"]["false_alarm_upper_max"] == 0.05
+    assert round(own_wilson(caught, HALF)[0], 2) == (0.79 if caught == 413 else 0.80)
+    assert (own_wilson(control_flags, CONTROLS)[1] <= 0.05) is (control_flags <= 3)
+    record = record_of(caught, support_flags, control_flags)
     assert record["qualified"] is qualified
     panel = record["panel"]
     assert (panel["caught"], panel["missed"]) == (caught, HALF - caught)
-    assert (panel["false_alarms"], panel["correct_passes"]) == (false_alarms, HALF - false_alarms)
-    assert record["catch_interval"] == pytest.approx(own_wilson(caught, HALF))
-    assert record["false_alarm_interval"] == pytest.approx(own_wilson(false_alarms, HALF))
+    assert (panel["false_alarms"], panel["correct_passes"]) == (support_flags, HALF - support_flags)
+    assert as_list(record["catch_interval"]["panel"]) == pytest.approx(
+        list(own_wilson(caught, HALF))
+    )
+    assert record["support_flag_rate"]["panel"] == pytest.approx(support_flags / HALF)
+    assert record["support_flag_rate"]["judge_1"] == 0
+    flags = record["control_flags"]
+    assert set(flags) == {"panel", "judge_1", "judge_2"}
+    assert (flags["panel"]["flagged"], flags["panel"]["n"]) == (control_flags, CONTROLS)
+    assert flags["panel"]["upper"] == pytest.approx(own_wilson(control_flags, CONTROLS)[1])
+    assert (flags["judge_1"]["flagged"], flags["judge_2"]["flagged"]) == (0, control_flags)
+    assert "false_alarm_interval" not in record
     assert record["per_judge"]["judge_1"]["false_alarms"] == 0
     assert record["per_judge"]["judge_2"]["caught"] == 0
     assert record["excluded"] == EXCLUDED
+    assert record["control_skips"] == CONTROL_SKIPS
     assert record["prompt_hashes"] == HASHES
     assert record["models"]["judge_2"]["api_id"] == "glm-5.3"
     assert record["models"]["judge_1"]["effort"] == "high"
-    assert len(record["calls"]["judge_1"]) == len(record["calls"]["judge_2"]) == 2 * HALF
+    assert len(record["items"]) == 2 * HALF + CONTROLS
+    assert sum(item["control"] for item in record["items"]) == CONTROLS
+    assert len(record["calls"]["judge_1"]) == len(record["calls"]["judge_2"]) == 2 * HALF + CONTROLS
 
 
 def test_qualification_counts_an_unparsable_reply_as_flagged_and_lists_it():
@@ -913,19 +928,38 @@ def test_qualification_counts_an_unparsable_reply_as_flagged_and_lists_it():
 
 
 def stored(**changes) -> dict:
-    """A hand-written passing qualification record: 418 of 500 caught (Wilson lower 0.801), 82 of
-    500 false alarms (upper 0.199), the whole panel named, 1,000 items."""
+    """A hand-written passing qualification record: 418 of 500 caught (Wilson lower 0.801), 3 of
+    200 controls flagged (upper 0.043), the whole panel named, 1,200 items. Its SUPPORT flags (82)
+    never gate."""
+    exam_items = [
+        {
+            "index": i,
+            "dataset": "scifact",
+            "label": "NEI" if i < HALF else "SUPPORT",
+            "control": False,
+            "sentence_position": None,
+        }
+        for i in range(2 * HALF)
+    ]
+    controls = [
+        {
+            "index": i,
+            "dataset": "scifact",
+            "label": "CONTROL",
+            "control": True,
+            "sentence_position": 0,
+        }
+        for i in range(CONTROLS)
+    ]
     record = {
         "models": {
             "judge_1": {"provider": "anthropic", "api_id": "claude-opus-5-5", "effort": "high"},
             "judge_2": {"provider": "zai", "api_id": "glm-5.3", "effort": "high"},
         },
         "prompt_hashes": dict(HASHES),
-        "items": [
-            {"index": i, "dataset": "scifact", "label": "NEI" if i < HALF else "SUPPORT"}
-            for i in range(2 * HALF)
-        ],
+        "items": exam_items + controls,
         "panel": {"caught": 418, "missed": 82, "false_alarms": 82, "correct_passes": 418},
+        "control_flags": control_flags_of(3),
         "no_reply": {"judge_1": {}, "judge_2": {}},
         "qualified": True,
         "started_at": "2026-12-10T09:00:00+00:00",
@@ -933,6 +967,15 @@ def stored(**changes) -> dict:
     }
     record.update(changes)
     return record
+
+
+def control_flags_of(flagged: int, upper: float | None = None) -> dict:
+    panel_upper = own_wilson(flagged, CONTROLS)[1] if upper is None else upper
+    return {
+        "panel": {"flagged": flagged, "n": CONTROLS, "upper": panel_upper},
+        "judge_1": {"flagged": 0, "n": CONTROLS, "upper": own_wilson(0, CONTROLS)[1]},
+        "judge_2": {"flagged": flagged, "n": CONTROLS, "upper": panel_upper},
+    }
 
 
 def require(records: list[dict], first: str | None = "2026-12-11T00:00:00+00:00") -> None:
@@ -981,13 +1024,27 @@ def test_require_qualified_recomputes_the_verdict():
     }
 
 
+def test_require_qualified_recomputes_the_control_rule():
+    """4 of 200 controls flagged fails even when the stored upper end claims 0.04."""
+    assert raised_codes(
+        lambda: require([stored(control_flags=control_flags_of(4, upper=0.04))])
+    ) == {"unqualified"}
+    require([stored(control_flags=control_flags_of(3))])
+
+
+def test_require_qualified_ignores_the_support_flag_rate():
+    loose = {"caught": 418, "missed": 82, "false_alarms": 290, "correct_passes": 210}
+    require([stored(panel=loose)])
+
+
 def test_require_qualified_refuses_a_pilot_record():
     assert raised_codes(lambda: require([stored(pilot=True)])) == {"unqualified"}
 
 
-def test_require_qualified_refuses_a_short_record():
+@pytest.mark.parametrize("keep", [2 * HALF + CONTROLS - 1, 2 * HALF], ids=["1199", "no_controls"])
+def test_require_qualified_refuses_a_short_record(keep):
     short = stored()
-    short["items"] = short["items"][:-1]
+    short["items"] = short["items"][:keep]
     assert raised_codes(lambda: require([short])) == {"unqualified"}
 
 
@@ -1228,6 +1285,8 @@ def test_http_transport_maps_400_to_http_error_and_200_to_the_body(monkeypatch):
 RUN_ENV = {**PANEL_ENV, **ENV}
 RUN_ITEMS = 2  # per component in the small run spec
 RUN_PILOT = 1
+RUN_CONTROLS = 1
+RUN_PILOT_CONTROLS = 1
 
 
 class Responder:
@@ -1266,24 +1325,29 @@ def write_parquet(path: Path, rows: list[dict]) -> None:
 
 @pytest.fixture
 def run_world(tmp_path, monkeypatch) -> dict:
-    """A small pinned parquet (4 rows per component) and a spec copy drawing 2 + 1 per component,
-    pinned to it, served to the run in place of the v2 spec path."""
+    """A small pinned parquet (5 rows per component, each source a control candidate) and a spec
+    copy drawing 2 exam + 1 spent + 1 pilot rows and 1 + 1 controls per component, pinned to it,
+    served to the run in place of the v2 spec path."""
     components = SPEC["judges"]["qualification"]["components"]
     rows = [
         {
             "dataset": component,
             "claim": f"Compound {c}{i} lowers serum urate in adults.",
-            "source": f"In a trial, compound {c}{i} lowered serum urate.",
-            "label": ["SUPPORT", "NEI", "CONTRADICT", "SUPPORT"][i],
+            "source": f"In a trial, compound {c}{i} lowered serum urate in adults.",
+            "label": ["SUPPORT", "NEI", "CONTRADICT", "SUPPORT", "NEI"][i],
         }
         for c, component in enumerate(components)
-        for i in range(4)
+        for i in range(5)
     ]
     parquet = tmp_path / "medfact.parquet"
     write_parquet(parquet, rows)
     spec = copy.deepcopy(SPEC)
-    spec["judges"]["qualification"]["items_per_component"] = RUN_ITEMS
-    spec["judges"]["qualification"]["pilot_items_per_component"] = RUN_PILOT
+    qualification = spec["judges"]["qualification"]
+    qualification["items_per_component"] = RUN_ITEMS
+    qualification["spent_pilot"]["items_per_component"] = 1
+    qualification["pilot_items_per_component"] = RUN_PILOT
+    qualification["controls"]["per_component"] = RUN_CONTROLS
+    qualification["controls"]["pilot_per_component"] = RUN_PILOT_CONTROLS
     [entry] = [entry for entry in spec["inputs"] if entry["name"] == "medfact_bench"]
     entry["pin"]["value"] = hashlib.sha256(parquet.read_bytes()).hexdigest()
     spec_path = tmp_path / "protocol_spec.v2.json"
@@ -1324,12 +1388,13 @@ def run(world: dict, command: str, transport, env: dict = RUN_ENV, out: Path | N
 def test_run_qualify_writes_the_record_from_the_logged_calls(run_world):
     transport = Responder()
     assert run(run_world, "qualify", transport) == 0
-    calls = 2 * RUN_ITEMS * 5
+    calls = 2 * (RUN_ITEMS + RUN_CONTROLS) * 5
     assert len(transport.calls) == calls
     lines = log_lines(run_world["out"])
     assert len(lines) == calls
+    assert sum(line["control"] for line in lines) == 2 * RUN_CONTROLS * 5
     record = json.loads(run_world["out"].read_text(encoding="utf-8"))
-    assert len(record["items"]) == RUN_ITEMS * 5
+    assert len(record["items"]) == (RUN_ITEMS + RUN_CONTROLS) * 5
     logged = sorted(json.dumps(line["call"], sort_keys=True) for line in lines)
     kept = sorted(
         json.dumps(call, sort_keys=True)
@@ -1408,26 +1473,70 @@ def test_cli_plans_calls_before_the_first_call(run_world, monkeypatch):
     assert not log_of(run_world["out"]).exists()
 
 
-@pytest.mark.skipif(not MEDFACT_PATH.exists(), reason="pinned MedFact-Bench parquet not fetched")
-def test_cli_pilot_makes_200_calls_in_seeded_order_and_cannot_qualify(tmp_path):
-    rows = read_medfact(MEDFACT_PATH)
-    pilot = draw_medfact(rows, SPEC)["pilot"]
-    by_index = {row["index"]: row for row in pilot}
-    order = [int(key) for key in own_order(SPEC["seed"], [str(index) for index in by_index])]
-    out = tmp_path / "pilot.json"
+@pytest.mark.parametrize(
+    ("command", "line", "planned"),
+    [
+        ("pilot", "prompt_pilot_medfact", 2 * (RUN_PILOT + RUN_PILOT_CONTROLS) * 5),
+        ("qualify", "qualification", 2 * (RUN_ITEMS + RUN_CONTROLS) * 5),
+    ],
+)
+def test_cli_plans_its_own_budget_line(run_world, monkeypatch, command, line, planned):
+    seen: list[tuple[str, int]] = []
+    real_plan = gate_b_judge.plan_calls
+
+    def plan(manifest: dict, line_name: str, count: int) -> None:
+        seen.append((line_name, count))
+        real_plan(manifest, line_name, count)
+
+    monkeypatch.setattr(gate_b_judge, "plan_calls", plan)
+    transport = Responder()
+    assert run(run_world, command, transport) == 0
+    assert seen == [(line, planned)]
+    assert len(transport.calls) == planned
+
+
+def seeded_run_order(items: list[dict], controls: list[dict]) -> list[tuple[int, bool]]:
+    """A run's items in one seeded order: str(index) for rows, control:<index> for controls."""
+    keys = {str(row["index"]): (row["index"], False) for row in items}
+    keys |= {f"control:{row['index']}": (row["index"], True) for row in controls}
+    return [keys[key] for key in own_order(SPEC["seed"], list(keys))]
+
+
+def run_real(tmp_path: Path, command: str) -> tuple[Path, Responder]:
+    out = tmp_path / f"{command}.json"
     transport = Responder()
     code = _run(
-        "pilot", MEDFACT_PATH, out, transport=transport, env=RUN_ENV, sleep=lambda seconds: None
+        command, MEDFACT_PATH, out, transport=transport, env=RUN_ENV, sleep=lambda seconds: None
     )
     assert code == 0
-    assert len(transport.calls) == 200
-    assert [line["index"] for line in log_lines(out)] == [i for i in order for _ in range(2)]
-    assert [url for url, *_ in transport.calls] == [ANTHROPIC_URL, ZAI_URL] * 100
-    for (_, _, body, _), index in zip(
-        transport.calls, [i for i in order for _ in range(2)], strict=True
+    return out, transport
+
+
+def check_run_order(out: Path, transport: Responder, items: list[dict], controls: list[dict]):
+    order = seeded_run_order(items, controls)
+    calls = 2 * len(order)
+    assert len(transport.calls) == calls
+    assert [url for url, *_ in transport.calls] == [ANTHROPIC_URL, ZAI_URL] * len(order)
+    lines = log_lines(out)
+    assert [(line["index"], line["control"]) for line in lines] == [
+        entry for entry in order for _ in range(2)
+    ]
+    claims = {(row["index"], False): row["claim"] for row in items}
+    claims |= {(row["index"], True): row["claim"] for row in controls}
+    for (_, _, body, _), entry in zip(
+        transport.calls, [entry for entry in order for _ in range(2)], strict=True
     ):
-        assert by_index[index]["claim"] in body["messages"][0]["content"]
+        assert claims[entry] in body["messages"][0]["content"]
+
+
+@pytest.mark.skipif(not MEDFACT_PATH.exists(), reason="pinned MedFact-Bench parquet not fetched")
+def test_cli_pilot_makes_280_calls_in_seeded_order_and_cannot_qualify(tmp_path):
+    drawn = draw_medfact(read_medfact(MEDFACT_PATH), SPEC)
+    out, transport = run_real(tmp_path, "pilot")
+    check_run_order(out, transport, drawn["pilot"], drawn["pilot_controls"])
+    assert len(transport.calls) == 280
     record = json.loads(out.read_text(encoding="utf-8"))
+    assert len(record["items"]) == 140
     assert record["pilot"] is True
     assert record["qualified"] is False
     hashes = prompt_hashes(SPEC)
@@ -1438,45 +1547,20 @@ def test_cli_pilot_makes_200_calls_in_seeded_order_and_cannot_qualify(tmp_path):
     ) == {"unqualified"}
 
 
-# --- Review round 1: correction, kappa, outcome (R10) and deletion survivors -------------------
-
-PERFECT = [(True, True)] * 50 + [(False, False)] * 50
-
-
-@pytest.mark.parametrize(("catch", "false_alarm"), [(0.2, 0.2), (0.1, 0.2)], ids=["equal", "below"])
-def test_correction_with_catch_not_above_false_alarm_is_refused(catch, false_alarm):
-    assert raised_codes(lambda: corrected_rate(0.3, catch, false_alarm)) == {"correction_undefined"}
-
-
-def test_correction_with_catch_not_above_false_alarm_in_a_resample_is_refused():
-    pairs = [
-        (True, True),
-        (True, True),
-        (True, False),
-        (False, True),
-        (False, False),
-        (False, False),
-    ]
-    gate_cases = [[True, False]] * 5
-    assert raised_codes(
-        lambda: corrected_interval(pairs, gate_cases, resamples=200, seed=20261209)
-    ) == {"correction_undefined"}
+@pytest.mark.skipif(not MEDFACT_PATH.exists(), reason="pinned MedFact-Bench parquet not fetched")
+def test_cli_qualify_makes_2400_calls_in_seeded_order(tmp_path):
+    drawn = draw_medfact(read_medfact(MEDFACT_PATH), SPEC)
+    out, transport = run_real(tmp_path, "qualify")
+    check_run_order(out, transport, drawn["qualification"], drawn["controls"])
+    assert len(transport.calls) == 2400
+    record = json.loads(out.read_text(encoding="utf-8"))
+    assert len(record["items"]) == 1200
+    assert record["control_flags"]["panel"] == {"flagged": 0, "n": 200, "upper": wilson(0, 200)[1]}
+    assert record["panel"]["caught"] == 0  # the fake panel says entailed to everything
+    assert record["qualified"] is False
 
 
-@pytest.mark.parametrize(
-    ("pairs", "gate_cases"),
-    [
-        (PERFECT, []),
-        (PERFECT, [[]]),
-        ([(True, True)] * 10, [[True, False]] * 5),
-        ([(False, False)] * 10, [[True, False]] * 5),
-    ],
-    ids=["no_case", "empty_case", "no_expert_entailed", "no_expert_not_entailed"],
-)
-def test_correction_without_gate_items_is_refused(pairs, gate_cases):
-    assert raised_codes(
-        lambda: corrected_interval(pairs, gate_cases, resamples=50, seed=20261209)
-    ) == {"correction_undefined"}
+# --- Review round 1: kappa, outcome (R10) and deletion survivors -------------------------------
 
 
 def test_kappa_of_two_constant_raters_is_none():
@@ -1492,38 +1576,54 @@ def test_gate_outcome_refuses_a_broken_interval(low, high):
         gate_outcome(low=low, high=high, audited=200, minimum=200, limit=0.10, panel_qualified=True)
 
 
-def test_corrected_interval_widens_when_only_qualification_varies():
-    """Every gate case has 7 of 50 flagged, so resampling cases changes nothing: a width above zero
-    can only come from resampling the qualification pairs."""
-    pairs = (
-        [(True, True)] * 90 + [(True, False)] * 10 + [(False, True)] * 10 + [(False, False)] * 90
-    )
-    gate_cases = [[True] * 7 + [False] * 43 for _ in range(10)]
-    point, low, high = corrected_interval(pairs, gate_cases, resamples=500, seed=20261209)
-    assert point == pytest.approx(0.05)
-    assert low < point - 0.005
-    assert high > point + 0.005
+# --- Round 3: strict interval (R17) ------------------------------------------------------------
 
 
-def test_corrected_interval_resamples_whole_cases():
-    """A perfect panel corrects nothing. Half the cases are all flagged: resampling 10 cases gives an
-    upper end near 0.8, resampling 200 claims one near 0.57."""
-    gate_cases = [[True] * 20] * 5 + [[False] * 20] * 5
-    point, low, high = corrected_interval(PERFECT, gate_cases, resamples=2000, seed=20261209)
-    assert point == pytest.approx(0.5)
-    assert high >= 0.7
-    assert low <= 0.3
+def strict(cases: list[list[bool]]) -> tuple[float, float, float]:
+    return strict_interval(cases, spec=SPEC)
 
 
-def test_corrected_interval_ends_are_the_2_5th_and_97_5th():
-    """40 one-claim cases, half flagged, a perfect panel: each resample's rate is Binomial(40, 0.5)/40.
-    Its 2.5th percentile is 14/40 (cdf 1.9% at 13, 4.0% at 14) and its 5th 15/40; the 97.5th is
-    26/40 and the 95th 25/40."""
-    gate_cases = [[True]] * 20 + [[False]] * 20
-    point, low, high = corrected_interval(PERFECT, gate_cases, resamples=10000, seed=20261209)
+def test_strict_interval_point_is_the_pooled_rate():
+    cases = [[True, False, False], [True], [False] * 4]
+    point, low, high = strict(cases)
+    assert point == 2 / 8  # pooled over claims, not the mean of case rates (0.444)
+    assert 0.0 <= low <= point <= high <= 1.0
+
+
+def test_strict_interval_is_deterministic_for_the_spec_seed():
+    gates = SPEC["thresholds"]["judged_error_gates"]
+    assert (gates["resamples"], gates["seed"]) == (10000, 20261209)
+    cases = [[True] * (i % 3) + [False] * 5 for i in range(30)]
+    assert strict(cases) == strict(copy.deepcopy(cases))
+
+
+def test_strict_interval_resamples_whole_cases():
+    """6 of 40 cases are all flagged (6 claims each), 34 clean (15 claims each): 36 of 546 claims.
+    A Wilson interval over the claims ends at 0.090; resampling cases puts the flagged-case count's
+    97.5th percentile at 11 of 40 (cdf 0.970 at 10, 0.988 at 11), a rate of 0.132."""
+    cases = [[True] * 6] * 6 + [[False] * 15] * 34
+    point, _, high = strict(cases)
+    assert point == pytest.approx(36 / 546)
+    assert own_wilson(36, 546)[1] < 0.10
+    assert high > 0.10
+    assert high == pytest.approx(66 / (66 + 29 * 15))
+
+
+def test_strict_interval_ends_are_the_2_5th_and_97_5th():
+    """40 one-claim cases, half flagged: each resample's rate is Binomial(40, 0.5)/40. Its 2.5th
+    percentile is 14/40 (cdf 1.9% at 13, 4.0% at 14) and its 5th 15/40; the 97.5th is 26/40 and the
+    95th 25/40."""
+    point, low, high = strict([[True]] * 20 + [[False]] * 20)
     assert point == pytest.approx(0.5)
     assert low == pytest.approx(14 / 40)
     assert high == pytest.approx(26 / 40)
+
+
+@pytest.mark.parametrize(
+    "cases", [[], [[]], [[], []]], ids=["no_case", "empty_case", "empty_cases"]
+)
+def test_strict_interval_without_items_is_no_items(cases):
+    assert raised_codes(lambda: strict(cases)) == {"no_items"}
 
 
 def test_rubric_matching_the_spec_passes():
@@ -1674,7 +1774,7 @@ def test_consecutive_transport_failures_stop_the_run(run_world):
 
 
 def test_a_reply_resets_the_failure_count(run_world):
-    plan = [True] * 4 + [False] + [True] * 4 + [False]
+    plan = [True] * 4 + [False] + [True] * 4 + [False] * 6  # 15 judge_2 calls: 10 rows, 5 controls
     sleeps, code = run_with_sleeps(run_world, FlakyZai(plan))
     assert code == 0
     record = json.loads(run_world["out"].read_text(encoding="utf-8"))
@@ -1735,22 +1835,29 @@ def test_exam_rows_without_a_reply_leave_the_matrices():
     judge_2 = record["per_judge"]["judge_2"]
     assert (judge_2["caught"], judge_2["missed"]) == (0, 500)
     assert (judge_2["false_alarms"], judge_2["correct_passes"]) == (81, 418)
-    assert record["catch_interval"] == pytest.approx(own_wilson(416, 498))
-    assert record["false_alarm_interval"] == pytest.approx(own_wilson(81, 499))
+    assert as_list(record["catch_interval"]["panel"]) == pytest.approx(list(own_wilson(416, 498)))
+    assert record["support_flag_rate"]["panel"] == pytest.approx(81 / 499)
     assert record["calls"]["judge_1"][0]["outcome"] == "transport_failed"  # still stored
 
 
-@pytest.mark.parametrize(("rows", "qualified"), [(10, True), (11, False)])
-def test_qualification_with_more_than_ten_no_reply_rows_is_unqualified(rows, qualified):
+@pytest.mark.parametrize(("exam_rows", "qualified"), [(5, True), (6, False)])
+def test_no_reply_on_controls_counts_toward_the_limit(exam_rows, qualified):
+    """5 controls and 5 or 6 exam rows without a judge_2 reply: 10 passes, 11 does not."""
     assert SPEC["judges"]["qualification"]["no_reply_rows_max"] == 10
-    items, calls = qualification_inputs(470, 40)  # far inside both bounds
+    items, calls = qualification_inputs(470, 40, 2)  # far inside both bounds
     failed = no_reply_call(GLM, "transport_failed")
-    for i in range(2 * HALF - rows, 2 * HALF):  # entailed rows both judges passed
+    for i in range(2 * HALF - exam_rows, 2 * HALF):  # SUPPORT rows both judges passed
+        calls["judge_2"][i] = copy.deepcopy(failed)
+    for i in range(2 * HALF + CONTROLS - 5, 2 * HALF + CONTROLS):  # controls nobody flagged
         calls["judge_2"][i] = copy.deepcopy(failed)
     record = exam(items, calls)
-    assert sum(record["no_reply"]["judge_2"].values()) == rows
+    assert record["no_reply"]["judge_2"] == {"transport_failed": exam_rows + 5}
+    flags = record["control_flags"]
+    assert (flags["panel"]["flagged"], flags["panel"]["n"]) == (2, CONTROLS - 5)
+    assert (flags["judge_2"]["flagged"], flags["judge_2"]["n"]) == (2, CONTROLS - 5)
+    assert (flags["judge_1"]["flagged"], flags["judge_1"]["n"]) == (0, CONTROLS)
     assert own_wilson(470, HALF)[0] >= 0.8
-    assert own_wilson(40, HALF - rows)[1] <= 0.2
+    assert own_wilson(2, CONTROLS - 5)[1] <= 0.05
     assert record["qualified"] is qualified
 
 
@@ -1814,8 +1921,10 @@ def own_eligible(rows: list[dict], spec: dict) -> dict[str, list[int]]:
 
 def test_draw_medfact_takes_each_claim_and_source_once():
     spec = small_medfact_spec()
-    spec["judges"]["qualification"]["items_per_component"] = 2
-    spec["judges"]["qualification"]["pilot_items_per_component"] = 1
+    qualification = spec["judges"]["qualification"]
+    qualification["items_per_component"] = 1
+    qualification["spent_pilot"]["items_per_component"] = 1
+    qualification["pilot_items_per_component"] = 1
     pairs = [
         ("healthver", "A", "a", "SUPPORT"),  # 0 kept
         ("healthver", "A", "a", "SUPPORT"),  # 1 repeated_pair
@@ -1824,7 +1933,7 @@ def test_draw_medfact_takes_each_claim_and_source_once():
         ("healthver", "C", "c", "NEI"),  # 4 kept
         ("healthver", "C", "c", "CONTRADICT"),  # 5 repeated_pair: both not entailed
         ("healthver", "D", "d", "SUPPORT"),  # 6 kept
-        ("healthver", "E", "e" * 2001, "SUPPORT"),  # 7 over_cap
+        ("healthver", "E", None, "SUPPORT"),  # 7 over_cap
         ("healthver", "A", "a2", "SUPPORT"),  # 8 kept: another source
         ("scifact", "S1", "s1", "NEI"),  # 9 kept
         ("scifact", "S2", "s2", "SUPPORT"),  # 10 kept
@@ -1832,7 +1941,13 @@ def test_draw_medfact_takes_each_claim_and_source_once():
         ("scifact", "S2", "s2", "SUPPORT"),  # 12 repeated_pair
     ]
     rows = [
-        {"index": i, "dataset": d, "claim": c, "source": s, "label": label}
+        {
+            "index": i,
+            "dataset": d,
+            "claim": c,
+            "source": "e" * 2001 if s is None else sentence_of(s),
+            "label": label,
+        }
         for i, (d, c, s, label) in enumerate(pairs)
     ]
     assert own_eligible(rows, spec) == {"healthver": [0, 4, 6, 8], "scifact": [9, 10, 11]}
@@ -1841,10 +1956,259 @@ def test_draw_medfact_takes_each_claim_and_source_once():
     scifact = own_draw(seed, rows, [9, 10, 11])
     for order in (rows, list(reversed(rows))):
         drawn = draw_medfact(order, spec)
-        assert keys_of(drawn["qualification"]) == healthver[:2] + scifact[:2]
+        assert keys_of(drawn["qualification"]) == healthver[:1] + scifact[:1]
+        assert keys_of(drawn["spent_pilot"]) == healthver[1:2] + scifact[1:2]
         assert keys_of(drawn["pilot"]) == healthver[2:3] + scifact[2:3]
         assert drawn["excluded"] == {
             "over_cap": {"healthver": 1, "scifact": 0},
             "labelled_both_ways": {"healthver": 2, "scifact": 0},
             "repeated_pair": {"healthver": 2, "scifact": 1},
         }
+
+
+# --- Round 3: control sentences and the control draw (R15) -------------------------------------
+
+DRAW_KEYS = ("qualification", "spent_pilot", "pilot", "controls", "pilot_controls")
+CONTROL_SKIPS = {
+    "exam": dict.fromkeys(SPEC["judges"]["qualification"]["components"], 0),
+    "pilot": dict.fromkeys(SPEC["judges"]["qualification"]["components"], 0),
+}
+LAST_WORD_NOT = {"al.", "e.g.", "i.e.", "vs.", "Fig.", "cf.", "approx.", "Dr."}
+
+
+def own_candidate(sentence: str, spec: dict) -> bool:
+    """The spec's control candidate, written here."""
+    words = sentence.split()
+    return (
+        8 <= len(words) <= 60
+        and (sentence[:1].isupper() or sentence[:1].isdigit())
+        and sentence[-1:] in {".", "!", "?"}
+        and words[-1] not in LAST_WORD_NOT
+        and utf16_units(sentence) <= spec["judges"]["inputs"]["claim_chars_max"]
+    )
+
+
+def own_control(source: str, prefix: str, spec: dict) -> tuple[int, str] | None:
+    pieces = re.split(r"(?<=[.!?])\s+", source)
+    candidates = {
+        f"{prefix}:{p}": p for p, piece in enumerate(pieces) if own_candidate(piece, spec)
+    }
+    if not candidates:
+        return None
+    position = candidates[own_order(spec["seed"], list(candidates))[0]]
+    return position, pieces[position]
+
+
+def own_control_item(row: dict, spec: dict) -> dict | None:
+    found = own_control(row["source"], str(row["index"]), spec)
+    if found is None:
+        return None
+    return {
+        "index": row["index"],
+        "dataset": row["dataset"],
+        "claim": found[1],
+        "source": row["source"],
+        "label": "CONTROL",
+        "control": True,
+        "sentence_position": found[0],
+    }
+
+
+def own_walk(rows: list[dict], quota: int, spec: dict) -> tuple[list[dict], int]:
+    taken: list[dict] = []
+    skips = 0
+    for row in rows:
+        if len(taken) == quota:
+            break
+        item = own_control_item(row, spec)
+        if item is None:
+            skips += 1
+        else:
+            taken.append(item)
+    assert len(taken) == quota, "the test world is too small"
+    return taken, skips
+
+
+def own_full_draw(rows: list[dict], spec: dict, eligible: dict[str, list[int]]) -> dict:
+    """The round 3 draw, written here: keys for exam/spent/pilot rows, whole items for controls."""
+    q = spec["judges"]["qualification"]
+    exam_n, spent_n = q["items_per_component"], q["spent_pilot"]["items_per_component"]
+    pilot_n = q["pilot_items_per_component"]
+    by_index = {row["index"]: row for row in rows}
+    result: dict = {key: [] for key in DRAW_KEYS}
+    result["control_skips"] = {"exam": {}, "pilot": {}}
+    for component in q["components"]:
+        order = [
+            by_index[int(k)] for k in own_order(spec["seed"], [str(i) for i in eligible[component]])
+        ]
+        spent = order[exam_n : exam_n + spent_n]
+        pilot = order[exam_n + spent_n : exam_n + spent_n + pilot_n]
+        result["qualification"] += keys_of(order[:exam_n])
+        result["spent_pilot"] += keys_of(spent)
+        result["pilot"] += keys_of(pilot)
+        pilot_indexes = {row["index"] for row in spent + pilot}
+        walk = [row for row in order if row["index"] not in pilot_indexes]
+        controls, skips = own_walk(walk, q["controls"]["per_component"], spec)
+        result["controls"] += controls
+        result["control_skips"]["exam"][component] = skips
+        controls, skips = own_walk(pilot, q["controls"]["pilot_per_component"], spec)
+        result["pilot_controls"] += controls
+        result["control_skips"]["pilot"][component] = skips
+    return result
+
+
+def control(source: str, prefix: str = "7") -> tuple[int, str] | None:
+    return control_sentence(source, key_prefix=prefix, spec=SPEC)
+
+
+BASE = "Allopurinol lowered serum urate in most adults with gout."  # 9 words
+
+
+def words(count: int, first: str = "Patients") -> str:
+    return " ".join([first] + ["word"] * (count - 2) + ["end."])
+
+
+@pytest.mark.parametrize(
+    ("sentence", "accepted"),
+    [
+        (BASE, True),
+        ("Allopurinol lowered serum urate in most adults.", False),  # 7 words
+        ("Allopurinol lowered serum urate in most gout adults.", True),  # 8 words
+        (words(60), True),
+        (words(61), False),
+        ("allopurinol lowered serum urate in most adults with gout.", False),
+        ("12 patients on allopurinol had lower serum urate levels.", True),
+        ("This urate lowering effect was first reported by Smith et al.", False),
+        ("Several drugs lowered serum urate in this trial, for instance e.g.", False),
+        ("The serum urate response over twelve weeks is shown in Fig.", False),
+        ("The serum urate level after treatment was considered normal.", True),
+        ("Allopurinol lowered serum urate in most adults with gout", False),
+        ("Did allopurinol lower serum urate in most adults with gout?", True),
+        ("Allopurinol " + " ".join(["x" * 30] * 40) + ".", False),  # 41 words, over 1,000 units
+    ],
+    ids=[
+        "nine_words",
+        "seven_words",
+        "eight_words",
+        "sixty_words",
+        "sixty_one_words",
+        "lowercase_start",
+        "digit_start",
+        "et_al",
+        "e_g",
+        "fig",
+        "ends_in_al_as_part_of_a_word",
+        "no_terminal_punctuation",
+        "question",
+        "over_claim_cap",
+    ],
+)
+def test_control_sentence_rules_one_at_a_time(sentence, accepted):
+    assert own_candidate(sentence, SPEC) is accepted
+    assert control(sentence) == ((0, sentence) if accepted else None)
+
+
+def test_control_sentence_at_the_claim_cap():
+    head = "Allopurinol " + " ".join(["x" * 30] * 31) + " "
+    sentence = head + "y" * (1000 - len(head) - 1) + "."
+    assert utf16_units(sentence) == 1000
+    assert control(sentence) == (0, sentence)
+    assert control(sentence[:-1] + "z.") is None
+
+
+def test_control_sentence_is_the_seeded_choice_among_candidates():
+    pieces = [
+        BASE,
+        "Too short here.",
+        "Febuxostat lowered serum urate in most adults with gout too.",
+        "Probenecid raised urinary urate excretion in most adults with gout.",
+        "lowercase start makes this one not a candidate at all here.",
+        "Pegloticase lowered serum urate in adults with refractory gout quickly!",
+    ]
+    source = " ".join(pieces)
+    chosen = set()
+    for prefix in [str(i) for i in range(12)]:
+        expected = own_control(source, prefix, SPEC)
+        assert expected is not None and expected[0] in {0, 2, 3, 5}
+        assert control(source, prefix) == expected
+        assert pieces[expected[0]] == expected[1]  # verbatim
+        chosen.add(expected[0])
+    assert len(chosen) > 1  # the prefix matters, so the order is tested
+
+
+def test_control_sentence_is_none_without_a_candidate():
+    assert (
+        control("Too short. Also short! lowercase start makes this one not a candidate here.")
+        is None
+    )
+
+
+def control_world() -> tuple[dict, list[dict], dict[str, list[int]]]:
+    """Two components of 260 rows at the frozen sizes (200/20/20, controls 40 and 8). Sources are
+    set by seeded position: exam rows have a control sentence only every 8th position (25 of 200),
+    spent-pilot and pilot rows always (except pilot positions 0 and 3), later rows always. So exam
+    controls take 25 exam rows, skip the 40 pilot rows that would qualify, and take 15 later ones."""
+    spec = copy.deepcopy(SPEC)
+    spec["judges"]["qualification"]["components"] = ["healthver", "scifact"]
+    rows: list[dict] = []
+    eligible: dict[str, list[int]] = {}
+    for c, component in enumerate(["healthver", "scifact"]):
+        indexes = list(range(260 * c, 260 * (c + 1)))
+        eligible[component] = indexes
+        order = [int(k) for k in own_order(spec["seed"], [str(i) for i in indexes])]
+        position = {index: p for p, index in enumerate(order)}
+        for index in indexes:
+            p = position[index]
+            has = (p % 8 == 0) if p < 200 else p not in {220, 223}
+            rows.append(
+                {
+                    "index": index,
+                    "dataset": component,
+                    "claim": f"Claim {index}.",
+                    "source": sentence_of(index) if has else f"Compound {index} failed.",
+                    "label": "SUPPORT" if index % 2 else "NEI",
+                }
+            )
+    return spec, rows, eligible
+
+
+def test_draw_medfact_takes_controls_at_the_frozen_sizes():
+    spec, rows, eligible = control_world()
+    drawn = draw_medfact(rows, spec)
+    expected = own_full_draw(rows, spec, eligible)
+    for component in ("healthver", "scifact"):
+        for key, size in zip(DRAW_KEYS, (200, 20, 20, 40, 8), strict=True):
+            assert sum(row["dataset"] == component for row in drawn[key]) == size
+    for key in ("qualification", "spent_pilot", "pilot"):
+        assert keys_of(drawn[key]) == expected[key]
+        assert all(row["control"] is False for row in drawn[key])
+    assert drawn["controls"] == expected["controls"]
+    assert drawn["pilot_controls"] == expected["pilot_controls"]
+    assert drawn["control_skips"] == {
+        "exam": {"healthver": 175, "scifact": 175},
+        "pilot": {"healthver": 2, "scifact": 2},
+    }
+    exam_keys = set(keys_of(drawn["qualification"]))
+    pilots = set(keys_of(drawn["spent_pilot"])) | set(keys_of(drawn["pilot"]))
+    control_keys = set(keys_of(drawn["controls"]))
+    assert len(control_keys & exam_keys) == 50  # exam rows may be controls
+    assert not control_keys & pilots  # pilot rows never are, though they have sentences
+    assert set(keys_of(drawn["pilot_controls"])) <= set(keys_of(drawn["pilot"]))
+    assert drawn == draw_medfact(list(reversed(rows)), spec)
+
+
+@pytest.mark.parametrize("starve", ["exam", "pilot"])
+def test_draw_medfact_with_too_few_control_rows_is_schema(starve):
+    spec, rows, _ = control_world()
+    order = {
+        int(k): p
+        for c in (0, 1)
+        for p, k in enumerate(
+            own_order(spec["seed"], [str(i) for i in range(260 * c, 260 * (c + 1))])
+        )
+    }
+    for row in rows:
+        p = order[row["index"]]
+        if (starve == "exam" and p >= 240) or (starve == "pilot" and 220 <= p < 240 and p > 226):
+            row["source"] = f"Compound {row['index']} failed."
+    assert raised_codes(lambda: draw_medfact(rows, spec)) == {"schema"}

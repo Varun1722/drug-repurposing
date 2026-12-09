@@ -534,35 +534,121 @@ def _distinct_pairs(rows: list[dict]) -> tuple[list[dict], int, int]:
     return kept, both_ways, repeated
 
 
+# A control sentence, as the spec's judges.qualification.controls.sentence words it (the spec
+# states these in text, not as fields).
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
+CONTROL_WORDS_MIN = 8
+CONTROL_WORDS_MAX = 60
+CONTROL_ENDS = (".", "!", "?")
+# An abbreviation as the last word means the split cut a sentence short ("et al.", "Fig.").
+CONTROL_LAST_WORD_NOT = ("al.", "e.g.", "i.e.", "vs.", "Fig.", "cf.", "approx.", "Dr.")
+CONTROL_LABEL = "CONTROL"  # not a MedFact label: a control is entailed by construction
+
+
+def _is_control(sentence: str, chars_max: int) -> bool:
+    words = sentence.split()
+    if len(words) < CONTROL_WORDS_MIN or len(words) > CONTROL_WORDS_MAX:
+        return False
+    first = sentence[0]
+    if not ((first.isalpha() and first.isupper()) or first in "0123456789"):
+        return False
+    if not sentence.endswith(CONTROL_ENDS) or words[-1] in CONTROL_LAST_WORD_NOT:
+        return False
+    return utf16_units(sentence) <= chars_max
+
+
+def control_sentence(source: str, *, key_prefix: str, spec: dict) -> tuple[int, str] | None:
+    """(position, sentence): the candidate first in seeded order of "<key_prefix>:<position>"."""
+    chars_max = spec["judges"]["inputs"]["claim_chars_max"]
+    candidates = {
+        f"{key_prefix}:{position}": (position, sentence)
+        for position, sentence in enumerate(_SENTENCE_BREAK.split(source))
+        if _is_control(sentence, chars_max)
+    }
+    if not candidates:
+        return None
+    return candidates[seeded_order(spec["seed"], list(candidates))[0]]
+
+
+def _controls(ordered: list[dict], quota: int, spec: dict) -> tuple[list[dict], int]:
+    """The first `quota` rows of `ordered` with a control sentence, and the rows skipped."""
+    controls, skips = [], 0
+    for row in ordered:
+        if len(controls) == quota:
+            break
+        found = control_sentence(row["source"], key_prefix=str(row["index"]), spec=spec)
+        if found is None:
+            skips += 1
+            continue
+        controls.append(
+            {
+                "index": row["index"],
+                "dataset": row["dataset"],
+                "claim": found[1],  # verbatim from the source; the row's claim is never used
+                "source": row["source"],
+                "label": CONTROL_LABEL,
+                "control": True,
+                "sentence_position": found[0],
+            }
+        )
+    if len(controls) < quota:
+        _refuse("schema", f"only {len(controls)} of {quota} controls in {len(ordered)} rows")
+    return controls, skips
+
+
+def _eligible(mine: list[dict], inputs: dict) -> tuple[list[dict], dict]:
+    within = [
+        r
+        for r in mine
+        if utf16_units(r["claim"]) <= inputs["claim_chars_max"]
+        and utf16_units(r["source"]) <= inputs["passage_chars_max"]
+    ]
+    kept, both_ways, repeated = _distinct_pairs(within)
+    assert len(kept) + both_ways + repeated == len(within)
+    dropped = {
+        "over_cap": len(mine) - len(within),
+        "labelled_both_ways": both_ways,
+        "repeated_pair": repeated,
+    }
+    return kept, dropped
+
+
 def draw_medfact(rows: list[dict], spec: dict) -> dict:
-    """Per component, eligible rows in seeded order: qualification first, the pilot next."""
-    rules, inputs = spec["judges"]["qualification"], spec["judges"]["inputs"]
+    """Per component, one seeded order of eligible rows: exam, spent pilot, pilot, then controls."""
+    rules = spec["judges"]["qualification"]
     components = rules["components"]
     unknown = sorted({r["dataset"] for r in rows} - set(components))
     if unknown:
         _refuse("schema", f"MedFact datasets {unknown} are not qualification components")
-    wanted = rules["items_per_component"] + rules["pilot_items_per_component"]
-    excluded = {"over_cap": {}, "labelled_both_ways": {}, "repeated_pair": {}}
-    draw = {"qualification": [], "pilot": [], "excluded": excluded}
+    exam_n = rules["items_per_component"]
+    spent_end = exam_n + rules["spent_pilot"]["items_per_component"]
+    pilot_end = spent_end + rules["pilot_items_per_component"]
+    parts = ("qualification", "spent_pilot", "pilot", "controls", "pilot_controls")
+    draw = {part: [] for part in parts}
+    draw["excluded"] = {"over_cap": {}, "labelled_both_ways": {}, "repeated_pair": {}}
+    draw["control_skips"] = {"exam": {}, "pilot": {}}
     for component in components:
-        mine = [r for r in rows if r["dataset"] == component]
-        within = [
-            r
-            for r in mine
-            if utf16_units(r["claim"]) <= inputs["claim_chars_max"]
-            and utf16_units(r["source"]) <= inputs["passage_chars_max"]
-        ]
-        kept, both_ways, repeated = _distinct_pairs(within)
-        excluded["over_cap"][component] = len(mine) - len(within)
-        excluded["labelled_both_ways"][component] = both_ways
-        excluded["repeated_pair"][component] = repeated
-        assert len(kept) + both_ways + repeated == len(within), component
-        if len(kept) < wanted:
-            _refuse("schema", f"{component} has {len(kept)} eligible rows, needs {wanted}")
-        eligible = {str(r["index"]): r for r in kept}  # the spec's key: the row index
+        kept, dropped = _eligible(
+            [r for r in rows if r["dataset"] == component], spec["judges"]["inputs"]
+        )
+        for reason, count in dropped.items():
+            draw["excluded"][reason][component] = count
+        if len(kept) < pilot_end:
+            _refuse("schema", f"{component} has {len(kept)} eligible rows, needs {pilot_end}")
+        eligible = {str(r["index"]): {**r, "control": False} for r in kept}  # key: the row index
         ordered = [eligible[key] for key in seeded_order(spec["seed"], list(eligible))]
-        draw["qualification"] += ordered[: rules["items_per_component"]]
-        draw["pilot"] += ordered[rules["items_per_component"] : wanted]
+        draw["qualification"] += ordered[:exam_n]
+        draw["spent_pilot"] += ordered[exam_n:spent_end]
+        pilot = ordered[spent_end:pilot_end]
+        draw["pilot"] += pilot
+        piloted = {r["index"] for r in ordered[exam_n:pilot_end]}
+        exam_pool = [r for r in ordered if r["index"] not in piloted]
+        controls, skips = _controls(exam_pool, rules["controls"]["per_component"], spec)
+        draw["controls"] += controls
+        draw["control_skips"]["exam"][component] = skips
+        controls, skips = _controls(pilot, rules["controls"]["pilot_per_component"], spec)
+        draw["pilot_controls"] += controls
+        draw["control_skips"]["pilot"][component] = skips
     return draw
 
 
@@ -620,15 +706,25 @@ def no_reply(call: dict) -> bool:
     return outcome in NO_REPLY_OUTCOMES or outcome.startswith("http_")
 
 
-def _verdict(panel: dict, no_reply_rows: dict[str, int], rules: dict) -> bool:
-    """Catch's Wilson lower and false alarm's upper bound within the spec's, and few no-replies."""
-    catch_low = wilson(panel["caught"], panel["caught"] + panel["missed"])[0]
-    alarms_n = panel["false_alarms"] + panel["correct_passes"]
-    false_alarm_high = wilson(panel["false_alarms"], alarms_n)[1]
+def _verdict(
+    catch_counts: tuple[int, int],
+    control_counts: tuple[int, int],
+    no_reply_rows: dict[str, int],
+    rules: dict,
+) -> bool:
+    """Catch's Wilson lower bound, the controls' flag-rate upper bound, and few no-replies.
+
+    catch_counts = (caught, missed) on expert not-entailed exam rows; control_counts =
+    (flagged, replied) on the controls; both are the panel's."""
     if any(rows > rules["no_reply_rows_max"] for rows in no_reply_rows.values()):
         return False
+    caught, missed = catch_counts
+    flagged, controls_n = control_counts
+    catch_low = wilson(caught, caught + missed)[0]
+    control_high = wilson(flagged, controls_n)[1]
     return (
-        catch_low >= rules["catch_lower_min"] and false_alarm_high <= rules["false_alarm_upper_max"]
+        catch_low >= rules["catch_lower_min"]
+        and control_high <= rules["controls"]["false_alarm_upper_max"]
     )
 
 
@@ -659,6 +755,41 @@ def _check_calls(models: dict, rows: list[dict], calls_by_role: dict) -> None:
             ), (role, call["api_id"])
 
 
+def _flag_count(flags: list[bool]) -> dict:
+    return {"flagged": sum(flags), "n": len(flags), "upper": wilson(sum(flags), len(flags))[1]}
+
+
+def _scores(rows: list[dict], parsed: dict, replied: dict, roles: list[str]) -> dict:
+    """Exam matrices (catch, SUPPORT flag rate) and control flags, per judge and for the panel.
+
+    A row without a reply is out of that judge's numbers, and out of the panel's (which needs
+    every judge's reply)."""
+    exam = [i for i, row in enumerate(rows) if not row["control"]]
+    controls = [i for i, row in enumerate(rows) if row["control"]]
+    assert all(rows[i]["label"] == CONTROL_LABEL for i in controls)
+    expert = {i: expert_not_entailed(rows[i]["label"]) for i in exam}
+    flags = {role: [unsupported(label) for label, _ in parsed[role]] for role in roles}
+    both = [i for i in range(len(rows)) if all(replied[role][i] for role in roles)]
+    panel = {i: panel_flags([parsed[role][i][0] for role in roles]) for i in both}
+    matrices = {"panel": confusion([(expert[i], panel[i]) for i in exam if i in panel])}
+    control_flags = {"panel": _flag_count([panel[i] for i in controls if i in panel])}
+    for role in roles:
+        mine = [(expert[i], flags[role][i]) for i in exam if replied[role][i]]
+        matrices[role] = confusion(mine)
+        control_flags[role] = _flag_count([flags[role][i] for i in controls if replied[role][i]])
+    agreement, kappas = {}, {}
+    for a, b in [(a, b) for n, a in enumerate(roles) for b in roles[n + 1 :]]:
+        fa, fb = [flags[a][i] for i in both], [flags[b][i] for i in both]
+        agreement[f"{a}|{b}"] = _share(sum(x == y for x, y in zip(fa, fb, strict=True)), len(both))
+        kappas[f"{a}|{b}"] = kappa(fa, fb) if both else None
+    return {
+        "matrices": matrices,
+        "control_flags": control_flags,
+        "agreement": agreement,
+        "kappa": kappas,
+    }
+
+
 def qualification_record(
     spec: dict,
     models: dict[str, ModelConfig],
@@ -669,40 +800,30 @@ def qualification_record(
     started_at: str,
     finished_at: str,
 ) -> dict:
-    """`items` is draw_medfact's result; calls_by_role[role][i] is the call for qualification row i."""
+    """`items` holds "qualification" (exam rows), "controls", "excluded" and "control_skips";
+    calls_by_role[role][i] is the call for item i of qualification + controls, in that order."""
     rules = spec["judges"]["qualification"]
-    rows = items["qualification"]
+    rows = items["qualification"] + items["controls"]
     _check_calls(models, rows, calls_by_role)
-    parsed = {
-        role: [parse_support(call) for call in calls] for role, calls in calls_by_role.items()
-    }
-    expert = [expert_not_entailed(row["label"]) for row in rows]
-    flags = {role: [unsupported(label) for label, _ in got] for role, got in parsed.items()}
     roles = sorted(models)
+    parsed = {role: [parse_support(call) for call in calls_by_role[role]] for role in roles}
     replied = {role: [not no_reply(call) for call in calls_by_role[role]] for role in roles}
-    # A row without a reply is out of that judge's matrix, and out of the panel's
-    # (which needs both); it is counted by outcome instead.
-    both = [i for i in range(len(rows)) if all(replied[role][i] for role in roles)]
-    matrix = confusion([(expert[i], panel_flags([parsed[r][i][0] for r in roles])) for i in both])
+    scores = _scores(rows, parsed, replied, roles)
+    matrices, control_flags = scores["matrices"], scores["control_flags"]
     missing = {
         role: dict(
             sorted(Counter(c["outcome"] for c in calls_by_role[role] if no_reply(c)).items())
         )
         for role in roles
     }
-    caught_n = matrix["caught"] + matrix["missed"]
-    passes_n = matrix["false_alarms"] + matrix["correct_passes"]
-    catch_interval = wilson(matrix["caught"], caught_n)
-    false_alarm_interval = wilson(matrix["false_alarms"], passes_n)
-    qualified = _verdict(matrix, {role: sum(got.values()) for role, got in missing.items()}, rules)
-    if qualified:  # the correction's denominator stays far from zero (contract invariant)
-        assert matrix["catch"] - matrix["false_alarm"] >= 0.6, matrix
-    pairs = [(a, b) for i, a in enumerate(roles) for b in roles[i + 1 :]]
-    agreement, kappas = {}, {}
-    for a, b in pairs:
-        fa, fb = [flags[a][i] for i in both], [flags[b][i] for i in both]
-        agreement[f"{a}|{b}"] = _share(sum(x == y for x, y in zip(fa, fb, strict=True)), len(both))
-        kappas[f"{a}|{b}"] = kappa(fa, fb) if both else None
+    panel = matrices["panel"]
+    qualified = _verdict(
+        (panel["caught"], panel["missed"]),
+        (control_flags["panel"]["flagged"], control_flags["panel"]["n"]),
+        {role: sum(got.values()) for role, got in missing.items()},
+        rules,
+    )
+    item_keys = ("index", "dataset", "label", "control")
     return {
         "protocol_id": spec["protocol_id"],
         "protocol_version": spec["protocol_version"],
@@ -711,25 +832,34 @@ def qualification_record(
         "finished_at": finished_at,
         "models": {role: asdict(models[role]) for role in roles},
         "prompt_hashes": dict(prompt_hashes),
-        "items": [{k: row[k] for k in ("index", "dataset", "label")} for row in rows],
+        "items": [
+            {**{k: row[k] for k in item_keys}, "sentence_position": row.get("sentence_position")}
+            for row in rows
+        ],
         "excluded": copy.deepcopy(items["excluded"]),
+        "control_skips": copy.deepcopy(items["control_skips"]),
         "calls": {role: calls_by_role[role] for role in roles},
         "labels": {role: [list(p) for p in parsed[role]] for role in roles},
-        "per_judge": {
-            role: confusion(
-                [(expert[i], flags[role][i]) for i in range(len(rows)) if replied[role][i]]
-            )
-            for role in roles
+        "per_judge": {role: matrices[role] for role in roles},
+        "panel": panel,
+        "catch_interval": {
+            name: list(wilson(m["caught"], m["caught"] + m["missed"]))
+            for name, m in matrices.items()
         },
-        "panel": matrix,
+        "support_flag_rate": {name: m["false_alarm"] for name, m in matrices.items()},
+        "control_flags": control_flags,
         "no_reply": missing,
-        "agreement": agreement,
-        "kappa": kappas,
-        "catch_interval": list(catch_interval),
-        "false_alarm_interval": list(false_alarm_interval),
+        "agreement": scores["agreement"],
+        "kappa": scores["kappa"],
         "qualified": qualified,
         "refused_items": [
-            {"index": rows[i]["index"], "dataset": rows[i]["dataset"], "role": role, "reason": why}
+            {
+                "index": rows[i]["index"],
+                "dataset": rows[i]["dataset"],
+                "control": rows[i]["control"],
+                "role": role,
+                "reason": why,
+            }
             for role in roles
             for i, (_, why) in enumerate(parsed[role])
             if why != "ok"
@@ -764,11 +894,22 @@ def _judge_roles(spec: dict) -> list[str]:
     return list(users["used_by"])
 
 
-def _counts_ok(panel) -> bool:
-    keys = ("caught", "missed", "false_alarms", "correct_passes")
-    if not (isinstance(panel, dict) and all(k in panel for k in keys)):
-        return False
-    return all(type(panel[k]) is int and panel[k] >= 0 for k in keys)
+def _is_count(value) -> bool:
+    return type(value) is int and value >= 0
+
+
+def _stored_counts(record: dict) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """(caught, missed) and the panel's (flagged, n) on controls; None when not our shape."""
+    panel, controls = record.get("panel"), record.get("control_flags")
+    if not (isinstance(panel, dict) and isinstance(controls, dict)):
+        return None
+    control = controls.get("panel")
+    if not isinstance(control, dict):
+        return None
+    counts = (panel.get("caught"), panel.get("missed"), control.get("flagged"), control.get("n"))
+    if not all(_is_count(n) for n in counts) or counts[2] > counts[3]:
+        return None
+    return (counts[0], counts[1]), (counts[2], counts[3])
 
 
 def _no_reply_rows(stored, roles) -> dict[str, int] | None:
@@ -779,7 +920,7 @@ def _no_reply_rows(stored, roles) -> dict[str, int] | None:
     for role, counts in stored.items():
         if not isinstance(counts, dict):
             return None
-        if not all(type(n) is int and n >= 0 for n in counts.values()):
+        if not all(_is_count(n) for n in counts.values()):
             return None
         out[role] = sum(counts.values())
     return out
@@ -788,16 +929,16 @@ def _no_reply_rows(stored, roles) -> dict[str, int] | None:
 def _passing(record: dict, wanted: dict, spec: dict) -> bool:
     """A full, non-pilot exam of exactly this panel whose stored verdict recomputes to qualified."""
     rules = spec["judges"]["qualification"]
-    size = rules["items_per_component"] * len(rules["components"])
+    per_component = rules["items_per_component"] + rules["controls"]["per_component"]
+    size = per_component * len(rules["components"])
     named = {role: (m["api_id"], m["effort"]) for role, m in record["models"].items()}
     if named != wanted or record.get("pilot") is True or len(record["items"]) != size:
         return False
-    if record["qualified"] is not True or not _counts_ok(record["panel"]):
-        return False
+    counts = _stored_counts(record)
     missing = _no_reply_rows(record.get("no_reply"), wanted)
-    if missing is None:
+    if record["qualified"] is not True or counts is None or missing is None:
         return False
-    return _verdict(record["panel"], missing, rules)
+    return _verdict(counts[0], counts[1], missing, rules)
 
 
 def require_qualified(
@@ -827,42 +968,27 @@ def require_qualified(
         _refuse("qualification_late", f"the panel {wanted} qualified after {first.isoformat()}")
 
 
-# --- correction and outcome ------------------------------------------------------------------
+# --- judged error gates and outcome ----------------------------------------------------------
 
 
-def corrected_rate(observed: float, catch: float, false_alarm: float) -> float:
-    """Rogan-Gladen, clipped to [0, 1]."""
-    if not catch > false_alarm:
-        _refuse("correction_undefined", f"catch {catch} is not above false alarm {false_alarm}")
-    return min(1.0, max(0.0, (observed - false_alarm) / (catch - false_alarm)))
+def _strict_rate(cases: list[list[bool]]) -> float:
+    items = sum(len(case) for case in cases)
+    if items == 0:
+        _refuse("no_items", "no judged item in the cases")
+    return sum(sum(case) for case in cases) / items
 
 
-def _corrected(pairs: list[tuple[bool, bool]], cases: list[list[bool]]) -> float:
-    matrix = confusion(pairs)
-    claims = [flag for case in cases for flag in case]
-    if not claims:
-        _refuse("correction_undefined", "no gate item")
-    if matrix["catch"] is None or matrix["false_alarm"] is None:
-        _refuse("correction_undefined", "no expert-entailed or no expert-not-entailed row")
-    return corrected_rate(sum(claims) / len(claims), matrix["catch"], matrix["false_alarm"])
+def strict_interval(cases: list[list[bool]], *, spec: dict) -> tuple[float, float, float]:
+    """(point, 2.5th, 97.5th) of the panel's strict rate; one seeded bootstrap over whole cases.
 
-
-def corrected_interval(
-    qualification_pairs: list[tuple[bool, bool]],
-    gate_cases: list[list[bool]],
-    *,
-    resamples: int,
-    seed: int,
-) -> tuple[float, float, float]:
-    """(point, 2.5th, 97.5th): one bootstrap resampling qualification rows and gate cases together."""
-    assert resamples >= 2, resamples
-    point = _corrected(qualification_pairs, gate_cases)
-    rng = random.Random(seed)
-    values = []
-    for _ in range(resamples):
-        pairs = rng.choices(qualification_pairs, k=len(qualification_pairs))
-        cases = rng.choices(gate_cases, k=len(gate_cases))
-        values.append(_corrected(pairs, cases))
+    Each case is its items' panel flags (True = unsupported); no correction is applied."""
+    rules = spec["thresholds"]["judged_error_gates"]
+    if not cases:
+        _refuse("no_items", "no case")
+    point = _strict_rate(cases)
+    assert rules["resamples"] >= 2, rules["resamples"]
+    rng = random.Random(rules["seed"])
+    values = [_strict_rate(rng.choices(cases, k=len(cases))) for _ in range(rules["resamples"])]
     cuts = statistics.quantiles(values, n=40, method="inclusive")  # 2.5% steps
     return point, cuts[0], cuts[-1]
 
@@ -950,20 +1076,32 @@ def _open_log(path: Path):
         raise ProtocolError([f"schema: cannot create {path}: {error}"]) from error
 
 
-def _append(log, row: dict, call: dict) -> None:
+def _item_key(item: dict) -> str:
+    """An exam row and the control drawn from the same row share an index, never a key."""
+    if item["control"]:
+        return f"control:{item['index']}"
+    return str(item["index"])
+
+
+def _append(log, item: dict, call: dict) -> None:
     """One paid reply, on disk before the next call starts."""
-    entry = {"index": row["index"], "dataset": row["dataset"], "call": call}
+    entry = {
+        "index": item["index"],
+        "dataset": item["dataset"],
+        "control": item["control"],
+        "call": call,
+    }
     log.write(json.dumps(entry, sort_keys=True) + "\n")
     log.flush()
     os.fsync(log.fileno())
 
 
-def _run_calls(spec, models, rows, prompts, *, transport, env, sleep, log) -> None:
-    """Sequential, in one seeded order over the rows, each row to every judge.
+def _run_calls(spec, models, items, prompts, *, transport, env, sleep, log) -> None:
+    """Sequential, in one seeded order over the items, each item to every judge.
 
     A model whose calls end transport_failed so many times in a row is down: the run stops."""
-    position = {str(row["index"]): i for i, row in enumerate(rows)}
-    assert len(position) == len(rows) == len(prompts)
+    position = {_item_key(item): i for i, item in enumerate(items)}
+    assert len(position) == len(items) == len(prompts)
     down_after = spec["judges"]["calls"]["consecutive_transport_failures_max"]
     failures = dict.fromkeys(models, 0)
     for key in seeded_order(spec["seed"], list(position)):
@@ -974,9 +1112,9 @@ def _run_calls(spec, models, rows, prompts, *, transport, env, sleep, log) -> No
                     model, prompts[i], spec=spec, transport=transport, env=env, sleep=sleep
                 )
             except StoppedCall as error:
-                _append(log, rows[i], error.call)
+                _append(log, items[i], error.call)
                 raise
-            _append(log, rows[i], call)
+            _append(log, items[i], call)
             if call["outcome"] == "transport_failed":
                 failures[role] += 1
             else:
@@ -987,15 +1125,15 @@ def _run_calls(spec, models, rows, prompts, *, transport, env, sleep, log) -> No
                 )
 
 
-def _read_log(path: Path, models: dict, rows: list[dict]) -> dict[str, list[dict]]:
+def _read_log(path: Path, models: dict, items: list[dict]) -> dict[str, list[dict]]:
     """The record is built from the stored replies, so it holds exactly what is on disk."""
-    position = {row["index"]: i for i, row in enumerate(rows)}
-    calls: dict[str, list] = {role: [None] * len(rows) for role in models}
+    position = {(item["index"], item["control"]): i for i, item in enumerate(items)}
+    calls: dict[str, list] = {role: [None] * len(items) for role in models}
     with open(path, encoding="utf-8") as handle:
         for line in handle:  # one line per logical call, bounded by plan_calls
             entry = json.loads(line)
-            role, i = entry["call"]["role"], position[entry["index"]]
-            assert calls[role][i] is None, (role, entry["index"])
+            role, i = entry["call"]["role"], position[(entry["index"], entry["control"])]
+            assert calls[role][i] is None, (role, entry["index"], entry["control"])
             calls[role][i] = entry["call"]
     assert all(call is not None for got in calls.values() for call in got), path
     return calls
@@ -1012,8 +1150,24 @@ def _print_judge(role: str, calls: list[dict]) -> None:
     )
 
 
-# command -> (draw part, judge_budget line)
-RUNS = {"qualify": ("qualification", "qualification"), "pilot": ("pilot", "prompt_pilot_medfact")}
+def _print_record(record: dict, roles: list[str]) -> None:
+    for name in (*roles, "panel"):
+        matrix = record["panel"] if name == "panel" else record["per_judge"][name]
+        print(
+            f"{name}: exam {matrix}; catch Wilson {record['catch_interval'][name]}; "
+            f"SUPPORT flag rate {record['support_flag_rate'][name]} (reported only); "
+            f"controls {record['control_flags'][name]}"
+        )
+    print(
+        f"no reply {record['no_reply']}; kappa {record['kappa']}; agreement {record['agreement']}"
+    )
+
+
+# command -> (draw part, its controls, judge_budget line)
+RUNS = {
+    "qualify": ("qualification", "controls", "qualification"),
+    "pilot": ("pilot", "pilot_controls", "prompt_pilot_medfact"),
+}
 
 
 def _prepare(command: str, medfact: Path, out: Path, env: Mapping[str, str]):
@@ -1031,8 +1185,14 @@ def _prepare(command: str, medfact: Path, out: Path, env: Mapping[str, str]):
         _api_key(model.provider, env)
     template = read_prompt(prompt_paths(spec)["claim_support"]).decode()
     draw = draw_medfact(read_medfact(medfact), spec)
-    part, line = RUNS[command]
-    rows = draw[part]
+    part, controls, line = RUNS[command]
+    items = {
+        "qualification": draw[part],
+        "controls": draw[controls],
+        "excluded": draw["excluded"],
+        "control_skips": draw["control_skips"],
+    }
+    rows = items["qualification"] + items["controls"]
     plan_calls(_budget_manifest(spec), line, len(rows) * len(models))
     prompts = [
         render_claim_support(
@@ -1040,7 +1200,7 @@ def _prepare(command: str, medfact: Path, out: Path, env: Mapping[str, str]):
         )
         for row in rows
     ]
-    return spec, models, draw, rows, prompts
+    return spec, models, items, rows, prompts
 
 
 def _run(
@@ -1052,10 +1212,11 @@ def _run(
     env: Mapping[str, str],
     sleep: Callable[[float], None],
 ) -> int:
-    spec, models, draw, rows, prompts = _prepare(command, medfact, out, env)
+    spec, models, items, rows, prompts = _prepare(command, medfact, out, env)
     hashes = prompt_hashes(spec)
-    for reason, counts in draw["excluded"].items():
+    for reason, counts in items["excluded"].items():
         print(f"excluded, {reason}: {counts} (total {sum(counts.values())})")
+    print(f"control skips: {items['control_skips']}")
     started_at = _now()
     log_path = calls_log(out)
     with _open_log(log_path) as log:
@@ -1064,21 +1225,17 @@ def _run(
     record = qualification_record(
         spec,
         models,
-        {**draw, "qualification": rows},
+        items,
         calls,
         prompt_hashes=hashes,
         started_at=started_at,
         finished_at=_now(),
     )
-    if command == "pilot":  # the pilot's matrices only guide the prompt; they qualify nothing
+    if command == "pilot":  # the pilot's numbers only guide the prompt; they qualify nothing
         record.update(qualified=False, pilot=True)
     for role in sorted(models):
         _print_judge(role, calls[role])
-    for name in (*sorted(models), "panel"):
-        matrix = record["per_judge"].get(name, record["panel"])
-        print(f"{name}: {matrix}")
-    print(f"kappa {record['kappa']}, agreement {record['agreement']}")
-    print(f"catch {record['catch_interval']}, false alarm {record['false_alarm_interval']}")
+    _print_record(record, sorted(models))
     print(f"qualified: {record['qualified']}; record sha256 {write_record(record, out)}")
     return 0
 

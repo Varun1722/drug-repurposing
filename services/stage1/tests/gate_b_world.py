@@ -347,22 +347,26 @@ def raised_codes(call) -> set[str]:
 # --- 013q: protocol v2 on the same small world ------------------------------------------------
 #
 # The small v2 spec is the real v2 spec shrunk as the v1 one is, with 2 appended held-out dossier
-# diseases and 3 qualification and 1 pilot MedFact items per component (5 components). The seed is
-# v1's, so the profile split and the dossier walk are v1's: after S2, K4 (held-out) and K5
-# (calibration) the walk meets S1 (related to S2), then K2 and K1, the two appended, then K3, the
-# one disease still `not_drawn`.
+# diseases and, per MedFact component (5), 3 exam rows + 1 control, 2 spent-pilot rows, and 1 pilot
+# row + 1 control. The seed is v1's, so the profile split and the dossier walk are v1's: after S2,
+# K4 (held-out) and K5 (calibration) the walk meets S1 (related to S2), then K2 and K1, the two
+# appended, then K3, the one disease still `not_drawn`.
 
 REAL_SPEC_V2_PATH = REAL_SPEC_PATH.with_name("protocol_spec.v2.json")
 DOSSIER_APPENDED = [K[1], K[0]]  # K2, K1: the next accepted after K5 in seeded order
 DOSSIER_HELD_OUT_V2 = DOSSIER_HELD_OUT | set(DOSSIER_APPENDED)
 QUALIFICATION_ITEMS = 3  # per component
+SPENT_PILOT_ITEMS = 2  # per component
 PILOT_ITEMS = 1  # per component
+CONTROLS = 1  # exam controls per component
+PILOT_CONTROLS = 1  # pilot controls per component
 # Each line cases x arms x items_per_case x models, the cases from the small v2 manifest:
-# 15 qualification items, 5 pilot items, 4 held-out and 1 calibration dossier cases, 2 transfer-audit
-# cases.
+# (3 + 1) x 5 = 20 qualification items, 2 x 5 = 10 spent-pilot items, (1 + 1) x 5 = 10 pilot
+# items, 4 held-out and 1 calibration dossier cases, 2 transfer-audit cases.
 SMALL_JUDGE_LINES = [
-    ("qualification", "judges.qualification", 15, 1, 1, 2, 30),
-    ("prompt_pilot_medfact", "judges.pilot", 5, 1, 1, 2, 10),
+    ("qualification", "judges.qualification", 20, 1, 1, 2, 40),
+    ("prompt_pilot_medfact_1", "judges.spent_pilot", 10, 1, 1, 2, 20),
+    ("prompt_pilot_medfact", "judges.pilot", 10, 1, 1, 2, 20),
     ("d1_claims", "dossier.held_out", 4, 1, 20, 2, 160),
     ("p3_transfer", "profile.transfer_audit", 2, 2, 5, 2, 40),
     ("d2_reference", "dossier.held_out", 4, 1, 10, 2, 80),
@@ -371,7 +375,7 @@ SMALL_JUDGE_LINES = [
     ("calibration_pilot_reference", "dossier.calibration", 1, 1, 10, 2, 20),
     ("calibration_pilot_review", "dossier.calibration", 1, 2, 1, 1, 2),
 ]
-SMALL_JUDGE_TOTAL = 390
+SMALL_JUDGE_TOTAL = 430
 
 
 def real_spec_v2() -> dict:
@@ -388,6 +392,10 @@ def small_spec_v2(predecessor: dict) -> dict:
     spec["thresholds"]["promotion"]["families_min"] = 2
     spec["judges"]["qualification"].update(
         items_per_component=QUALIFICATION_ITEMS, pilot_items_per_component=PILOT_ITEMS
+    )
+    spec["judges"]["qualification"]["spent_pilot"]["items_per_component"] = SPENT_PILOT_ITEMS
+    spec["judges"]["qualification"]["controls"].update(
+        per_component=CONTROLS, pilot_per_component=PILOT_CONTROLS
     )
     # The small v2 supersedes the small v1 (the check does not read it; kept truthful).
     spec["supersedes"]["manifest_hash"] = predecessor["manifest_hash"]

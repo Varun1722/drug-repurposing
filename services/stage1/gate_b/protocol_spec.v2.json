@@ -249,7 +249,7 @@
         "per_component": 40,
         "pilot_per_component": 8,
         "source_rows": "Exam controls: each component's eligible rows, exam rows included, except the rows of both pilots, in seeded order. Pilot controls: the pilot's own rows, in seeded order. A control uses only the row's source, never its claim or label, and is its own call.",
-        "sentence": "The source is split after '.', '!' or '?' followed by whitespace. A candidate has 8 to 60 words, starts with an uppercase letter or a digit, ends in '.', '!' or '?', does not end in 'al.', 'e.g.', 'i.e.', 'vs.', 'Fig.', 'cf.', 'approx.' or 'Dr.', and is at most claim_chars_max UTF-16 code units. The control's claim is the candidate first in seeded order of '<row index>:<sentence position>', copied verbatim; its passage is the whole source. A row with no candidate is replaced by the next row in seeded order, and the skips are counted.",
+        "sentence": "The source is split after '.', '!' or '?' followed by whitespace. A candidate has 8 to 60 words, starts with an uppercase letter or a digit, ends in '.', '!' or '?', whose last whitespace-separated word is not 'al.', 'e.g.', 'i.e.', 'vs.', 'Fig.', 'cf.', 'approx.' or 'Dr.' (so 'et al.' is refused and 'normal.' is not), and is at most claim_chars_max UTF-16 code units. The control's claim is the candidate first in seeded order of '<row index>:<sentence position>', copied verbatim; its passage is the whole source. A row with no candidate is replaced by the next row in seeded order, and the skips are counted.",
         "expected": "entailed by construction",
         "false_alarm_upper_max": 0.05,
         "limit": "Controls catch a panel that flags everything; they do not measure subtle over-strictness on real claims."

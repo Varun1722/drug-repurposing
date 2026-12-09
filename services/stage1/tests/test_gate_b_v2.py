@@ -478,9 +478,10 @@ def test_judge_calls_on_the_small_world(frozen_v2):
     assert manifest["judge_budget"] == expected
 
 
-def test_judge_calls_at_the_real_sizes_is_5990(frozen_v2):
+def test_judge_calls_at_the_real_sizes_is_6670(frozen_v2):
     """40 held-out and 5 calibration dossier cases, 50 transfer-audit cases, 5 components of 200
-    qualification and 20 pilot items: 2,000 + 200 + 1,600 + 1,000 + 800 + 80 + 200 + 100 + 10."""
+    exam rows + 40 controls, 20 spent-pilot rows and 20 pilot rows + 8 controls:
+    2,400 + 200 + 280 + 1,600 + 1,000 + 800 + 80 + 200 + 100 + 10."""
     manifest = copy.deepcopy(frozen_v2[0])
     manifest["rules"] = real_spec_v2()
     rows = [
@@ -507,8 +508,9 @@ def test_judge_calls_at_the_real_sizes_is_5990(frozen_v2):
     manifest["transfer_audit_case_ids"] = [case["case_id"] for case in profile]
     budget = judge_calls(manifest)
     assert {line["name"]: line["calls"] for line in budget["lines"]} == {
-        "qualification": 2_000,
-        "prompt_pilot_medfact": 200,
+        "qualification": 2_400,
+        "prompt_pilot_medfact_1": 200,
+        "prompt_pilot_medfact": 280,
         "d1_claims": 1_600,
         "p3_transfer": 1_000,
         "d2_reference": 800,
@@ -517,9 +519,11 @@ def test_judge_calls_at_the_real_sizes_is_5990(frozen_v2):
         "calibration_pilot_reference": 100,
         "calibration_pilot_review": 10,
     }
-    assert {line["name"]: line["cases"] for line in budget["lines"]}["qualification"] == 1_000
-    assert {line["name"]: line["cases"] for line in budget["lines"]}["prompt_pilot_medfact"] == 100
-    assert budget["total_calls"] == 5_990
+    cases = {line["name"]: line["cases"] for line in budget["lines"]}
+    assert cases["qualification"] == 1_200
+    assert cases["prompt_pilot_medfact_1"] == 100
+    assert cases["prompt_pilot_medfact"] == 140
+    assert budget["total_calls"] == 6_670
 
 
 def total_edited(budget):

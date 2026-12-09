@@ -63,6 +63,7 @@ JUDGE_SOURCES = (
     "dossier.calibration",
     TRANSFER_AUDIT,
     "judges.qualification",
+    "judges.spent_pilot",
     "judges.pilot",
 )
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -268,6 +269,8 @@ _RULES_V2 = Keys(
                         "components": [str],
                         "items_per_component": int,
                         "pilot_items_per_component": int,
+                        "spent_pilot": Keys({"items_per_component": int}),
+                        "controls": Keys({"per_component": int, "pilot_per_component": int}),
                     }
                 )
             }
@@ -467,9 +470,15 @@ def reviewer_minutes(manifest: dict) -> dict:
 def _judge_calls(rules: dict, manifest: dict) -> dict:
     qualification = rules["judges"]["qualification"]
     components = len(qualification["components"])
-    items = {  # the MedFact-Bench draw counts its items as cases
-        "judges.qualification": qualification["items_per_component"] * components,
-        "judges.pilot": qualification["pilot_items_per_component"] * components,
+    controls = qualification["controls"]
+    items = {  # the MedFact-Bench draw counts its rows and controls as cases
+        "judges.qualification": (qualification["items_per_component"] + controls["per_component"])
+        * components,
+        "judges.spent_pilot": qualification["spent_pilot"]["items_per_component"] * components,
+        "judges.pilot": (
+            qualification["pilot_items_per_component"] + controls["pilot_per_component"]
+        )
+        * components,
     }
     lines = []
     for line in rules["judge_budget"]["lines"]:
