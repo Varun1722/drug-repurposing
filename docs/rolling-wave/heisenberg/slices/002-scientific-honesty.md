@@ -102,7 +102,7 @@ Prepared 2026-12-01. Six decisions (D1 to D6, under User-Facing Decisions) are o
 2. W2 data path (TypeScript): rename through `types.ts`, `run-session.ts`, `runs.ts`, `run-view.ts`, `run-expansion.ts`, `display-types.ts` and the four routes; one drizzle migration; delete the dead `Protein.confidence`.
 3. W3 stage classes: widen `classifyCompound`, regroup the report input, add the input to the report prompt.
 4. W4 wording: chat context, analysis payload, the prompts, the `/deck` mock number, the banned-wording tests (and the output scan if D5 says yes).
-5. W5 docs: the five statements and the two problem-statement lines.
+5. W5 docs: the five statements.
 
 ### Execution Fit
 
@@ -119,7 +119,7 @@ Prepared 2026-12-01. Six decisions (D1 to D6, under User-Facing Decisions) are o
 
 ### Scope Boundaries
 
-- Included: `services/docking/gnina_worker.py` and its first test; the 20 TypeScript files that name the docking score (about 47 lines, 8 of them tests); `lib/db-schema.ts` plus one migration; `lib/stage.ts` and the report input; the prompts that mention docking scores, confidence or clinical implications; `app/deck/page.tsx` (public page, mock "Confidence 87%"); `docs/problem-statement.md`, `docs/stage1-spec.md`.
+- Included: `services/docking/gnina_worker.py` and its first test; the 20 TypeScript files that name the docking score (about 47 lines, 8 of them tests); `lib/db-schema.ts` plus one migration; `lib/stage.ts` and the report input; the prompts that mention docking scores, confidence or clinical implications; `app/deck/page.tsx` (public page, mock "Confidence 87%").
 - Excluded: any change to how docking results are ranked (stays by pose score, now labelled; ranking comparison is slice 014); typed evidence and missingness records (007); validating the TxGNN checkpoint (004); checking indications against real data, so "mainstream" stays a literature label until 010; the binder-design pages, whose "structural confidence" means named metrics (pLDDT, ipTM); a Python CI job (see D6).
 
 ### Risks
@@ -153,9 +153,9 @@ Recommended answers first. None is settled until the user says so.
   - `Stage` already has `unknown` and `withdrawn`; `chembl.ts` separates them with care. The collapse is only in `classifyCompound` and the report prompt that calls section C "Novel / Research Compounds".
   - `Protein.confidence` is dead data: the screen that drew it is gone.
   - The score lives in a database column and in saved JSON, so a rename needs a migration.
-  - Of the five stale doc statements, two are narrower in the docs than the plan says. `stage1-spec.md:201` already limits the "does not generalise" claim to five zero-edge diseases; the edit is a rewording, not a retraction. The TxGNN smoke script defaults to `complex_disease`, seed 42, while `similar_diseases.py` and the spec use `full_graph`, seed 1; this slice records that as open.
+  - The TxGNN smoke script defaults to `complex_disease`, seed 42, while `similar_diseases.py` uses `full_graph`, seed 1; this slice records that as open.
   - `/deck` is a public page showing "Confidence 87%" beside a drug name.
-- Ambition check: outcome stated; the judge is a test suite and recorded fixtures, not a model; GNINA's definitions and units are checked against its documentation during W1, not assumed; no replacement of a ranking or report format beyond labels, so a side-by-side of deterministic output is enough.
+- Research-quality check: outcome stated; the judge is a test suite and recorded fixtures, not a model; GNINA's definitions and units are checked against its documentation during W1, not assumed; no replacement of a ranking or report format beyond labels, so a side-by-side of deterministic output is enough.
 
 </details>
 
@@ -214,7 +214,7 @@ Recommended answers first. None is settled until the user says so.
   - **Left alone on purpose.** The literature prompts still say "FDA-approved" (they search a US-centric literature and are not report input); `Drug.fdaStatus` text from the review is shown as the review wrote it; the paper prompts do not name stage groups.
 - **Found, not fixed (002d):**
   - The conclusion still gets only group B in its "repurposing data"; group A (mainstream drugs) is not in it. That was true before and is a report-format question, not a status one.
-  - `README` and `docs/stage1-spec.md` wording about TxGNN (the other stale statements named in the plan) belongs to 004, not here.
+  - `README` wording about TxGNN (the other stale statements named in the plan) belongs to 004, not here.
   - "Mainstream" is still unverified: until 010 checks indications against real data, a drug in group A or B is there on the literature review's word and ChEMBL's approval phase.
 
 ## Test Notes

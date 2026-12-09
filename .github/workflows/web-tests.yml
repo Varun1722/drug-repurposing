@@ -32,6 +32,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: heisenberg/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
       - run: pnpm test
       # The design uses Next's generated PageProps/LayoutProps types, which exist only after typegen.
       - run: npx next typegen

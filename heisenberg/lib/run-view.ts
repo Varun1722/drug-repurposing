@@ -5,7 +5,7 @@
 import type { Drug, Protein } from "./display-types"
 import type { RunStatus, RunSummary } from "./db-schema"
 import { readSavedScores, type StoredScores } from "./saved-scores"
-import type { ChatMessage, DockingResult, DockingTarget, ReasoningDecision, ReviewDrug } from "./types"
+import type { ChatMessage, DockingResult, DockingTarget, DrugWithoutStructure, ReasoningDecision, ReviewDrug } from "./types"
 
 /** One row per drug name: target proteins merged, best pose score kept. */
 export function mergeDuplicateDrugs(drugs: Drug[]): Drug[] {
@@ -118,6 +118,18 @@ export function dockableDrugs(reviewDrugs: ReviewDrug[], targets: DockingTarget[
   )
 }
 
+// Names in one chat line; the rest are counted, not listed.
+const MAX_NAMES_SHOWN = 5
+
+/** The chat note for review drugs PubChem has no structure for, or "" when there were none. */
+export function describeDrugsWithoutStructure(missing: DrugWithoutStructure[]): string {
+  const names = [...new Set(missing.map((m) => m.drug))]
+  if (names.length === 0) return ""
+  const listed = names.slice(0, MAX_NAMES_SHOWN).join(", ")
+  const rest = names.length - MAX_NAMES_SHOWN
+  return `${names.length} drug${names.length === 1 ? "" : "s"} left out: no structure in PubChem: ${listed}${rest > 0 ? ` and ${rest} more` : ""}.`
+}
+
 /** Docked drugs for the table: one row per drug, best score first. */
 export function dockedDrugs(results: DockingResult[]): Drug[] {
   const sorted = [...results].sort((a, b) => b.poseScore - a.poseScore)
@@ -180,6 +192,8 @@ export interface RunView {
   proteins: Protein[]
   drugs: Drug[]
   targets: DockingTarget[]
+  /** Review drugs the structures step found no structure for; empty for runs saved before it recorded them. */
+  drugsWithoutStructure: DrugWithoutStructure[]
   dockingResults: DockingResult[]
   reviewMd: string
   resultsMd: string
@@ -197,7 +211,7 @@ export function runToView(saved: SavedRun): RunView {
   const done = saved.steps.filter((s) => s.status === "done")
   const output = <T>(step: string) => done.find((s) => s.step === step)?.output as Saved<T>
   const review = output<{ proteins: string[]; drugs: ReviewDrug[]; reviewMd: string }>("review")
-  const structures = output<{ targets: DockingTarget[] }>("structures")
+  const structures = output<{ targets: DockingTarget[]; drugsWithoutStructure: DrugWithoutStructure[] }>("structures")
   const byRound = (step: string) => done.filter((s) => s.step === step).sort((a, b) => a.round - b.round)
 
   const proteinNames = review?.proteins ?? []
@@ -238,6 +252,7 @@ export function runToView(saved: SavedRun): RunView {
     proteins: reviewProteinsToDisplay(proteinNames).map((p) => ({ ...p, pdbId: pdbIds.get(p.name) ?? null })),
     drugs: dockingResults.length > 0 ? dockedDrugs(dockingResults) : dockableDrugs(review?.drugs ?? [], targets),
     targets,
+    drugsWithoutStructure: structures?.drugsWithoutStructure ?? [],
     dockingResults,
     reviewMd: review?.reviewMd ?? "",
     resultsMd: output<{ resultsMd: string }>("report")?.resultsMd ?? "",

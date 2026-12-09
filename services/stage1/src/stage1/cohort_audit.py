@@ -88,7 +88,7 @@ def sheet_rows(sample: list[Pair], trials_by_nct: dict[str, Trial], cohort_hash:
 
 def write_sheet(rows: list[dict], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="") as f:
+    with open(path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=SHEET_COLUMNS)
         writer.writeheader()
         writer.writerows({k: csv_safe(v) for k, v in row.items()} for row in rows)
@@ -105,7 +105,7 @@ def wilson(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:
 
 def score_sheet(path: Path, *, judge: str) -> dict:
     """Precision from a filled sheet. A blank or unrecognised verdict is an error, not a pass."""
-    with open(path, newline="") as f:
+    with open(path, encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
     for row in rows:
         for column in JUDGED:

@@ -6,21 +6,14 @@ import {
   FlaskConical,
   ChevronLeft,
   ChevronRight,
-  BookOpen,
   Dna,
   Pill,
   Clock,
-  Zap,
-  Search,
   BarChart3,
-  Target,
-  ArrowRight,
-  ArrowDown,
   CheckCircle2,
   AlertTriangle,
   Eye,
   EyeOff,
-  Microscope,
 } from "lucide-react"
 
 const TOTAL_SLIDES = 7

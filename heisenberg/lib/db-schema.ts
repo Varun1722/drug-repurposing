@@ -5,7 +5,20 @@
 // no row-level security. Not stored on purpose: PDB text (about 1 MB per protein, re-downloaded by
 // PDB id) and SSE progress events.
 
-import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, unique, uuid } from "drizzle-orm/pg-core"
+import {
+  boolean,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core"
 import { STAGES } from "./types"
 
 export const RUN_STATUSES = ["running", "done", "failed"] as const
@@ -15,6 +28,8 @@ export const JOB_STATUSES = ["running", "done", "failed"] as const
 /** Pipeline steps saved as run_steps rows. Docking has its own tables (dock_jobs, docking_results). */
 export const RUN_STEPS = ["review", "structures", "analyze", "expand", "report", "paper"] as const
 export const CHAT_ROLES = ["system", "user", "assistant"] as const
+/** The three tables of a stage 1 result (lib/candidate-types.ts) a saved candidate can come from. */
+export const CANDIDATE_LISTS = ["candidates", "known_controls", "excluded"] as const
 
 export type RunStatus = (typeof RUN_STATUSES)[number]
 export type StepStatus = (typeof STEP_STATUSES)[number]
@@ -53,6 +68,8 @@ export const runs = pgTable(
     model: text("model"),
     /** Paid route calls made for this run, capped by MAX_CALLS_PER_RUN (claimRunCall in lib/runs.ts). */
     calls: integer("calls").notNull().default(0),
+    /** LLM tokens (prompt + completion) spent for this run, capped by MAX_TOKENS_PER_RUN (lib/llm.ts, chargeRunTokens in lib/runs.ts). */
+    tokens: integer("tokens").notNull().default(0),
     /** Creation order. Timestamps can tie, so lists sort on this. */
     seq: integer("seq").generatedAlwaysAsIdentity(),
     createdAt: createdAt(),
@@ -167,4 +184,59 @@ export const lookupCache = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.source, t.key] })]
+)
+
+/**
+ * What a saved candidate was produced from (slice 007a): the request, the result envelope and the
+ * pins, as version-tagged JSON written and read by lib/candidate-records.ts. Runs saved before
+ * migration 0007 have none.
+ */
+export const runManifests = pgTable(
+  "run_manifests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    manifest: jsonb("manifest").$type<unknown>().notNull(),
+    /** sha256 of the manifest's canonical JSON (jsonb reorders keys, so the stored text is not it). */
+    manifestSha256: text("manifest_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // The target of candidate_hypotheses' composite foreign key, so a candidate can only point at a manifest of its own run.
+    unique("run_manifests_id_run_uq").on(t.id, t.runId),
+    // Saving the same manifest again finds the existing row instead of adding a copy.
+    unique("run_manifests_run_sha_uq").on(t.runId, t.manifestSha256),
+  ]
+)
+
+/** One candidate row as stage 1 returned it, linked to the manifest it came from. Read by lib/candidate-records.ts. */
+export const candidateHypotheses = pgTable(
+  "candidate_hypotheses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    manifestId: uuid("manifest_id").notNull(),
+    list: text("list", { enum: CANDIDATE_LISTS }).notNull(),
+    drugEcId: text("drug_ec_id").notNull(),
+    row: jsonb("row").$type<unknown>().notNull(),
+    /** sha256 of the row's canonical JSON. */
+    rowSha256: text("row_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Not null plus (manifest_id, run_id): no candidate can exist without a manifest of its own run.
+    foreignKey({
+      name: "candidate_hypotheses_manifest_run_fk",
+      columns: [t.manifestId, t.runId],
+      foreignColumns: [runManifests.id, runManifests.runId],
+    }).onDelete("cascade"),
+    // Saving the same pick from the same manifest again finds the existing row instead of adding a copy.
+    unique("candidate_hypotheses_manifest_list_drug_uq").on(t.manifestId, t.list, t.drugEcId),
+    // getRunCandidates reads by run.
+    index("candidate_hypotheses_run_idx").on(t.runId),
+  ]
 )

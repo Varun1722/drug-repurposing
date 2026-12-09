@@ -76,7 +76,7 @@ def script_settings(path: Path) -> dict:
     A literal in `prepare_split(...)` wins. A value that comes from the command line is read from
     that option's default. A `prepare_split` call that says nothing gets the library's own default.
     """
-    tree = ast.parse(path.read_text())
+    tree = ast.parse(path.read_text(encoding="utf-8"))
     cli_defaults: dict = {}
     calls: list[ast.Call] = []
     for node in ast.walk(tree):

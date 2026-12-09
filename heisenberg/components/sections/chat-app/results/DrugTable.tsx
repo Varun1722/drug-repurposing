@@ -43,7 +43,7 @@ function BindingSite({ settings }: { settings: DockSettings | null }) {
   );
 }
 
-const RANKED: ResultsPhase[] = ["reasoning", "awaiting-approval", "expanding", "complete"];
+const RANKED = new Set<ResultsPhase>(["reasoning", "awaiting-approval", "expanding", "complete"]);
 
 interface Props {
   drugs: Drug[];
@@ -73,7 +73,7 @@ export function DrugTable({ drugs, phase, readOnly, metrics, statuses, selected,
   const hasMetrics = Object.keys(metrics).length > 0;
   const showStatus = !readOnly && Object.values(statuses).some((s) => s !== "idle");
 
-  const ranked = hasMetrics && (RANKED.includes(phase) || readOnly);
+  const ranked = hasMetrics && (RANKED.has(phase) || readOnly);
   const rows =
     ranked
       ? [...drugs].sort((a, b) => (metrics[b.id]?.poseScore ?? -1) - (metrics[a.id]?.poseScore ?? -1))

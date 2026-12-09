@@ -175,7 +175,7 @@ export function loadPrompt(id: string): PromptTemplate {
   }
   let template = cache.get(id)
   if (!template) {
-    const source = Object.prototype.hasOwnProperty.call(PROMPT_SOURCES, id) ? PROMPT_SOURCES[id] : undefined
+    const source = Object.hasOwn(PROMPT_SOURCES, id) ? PROMPT_SOURCES[id] : undefined
     if (source === undefined) {
       throw new PromptError(`unknown prompt '${id}' (run \`pnpm gen:prompts\` if you just added it)`)
     }

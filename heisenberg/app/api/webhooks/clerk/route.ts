@@ -28,7 +28,8 @@ export async function POST(req: NextRequest) {
 
   try {
     const deleted = await deleteRunsOf(getDb(), evt.data.id)
-    console.info(`[webhooks/clerk] user.deleted: removed ${deleted} run(s)`)
+    // Kept on purpose: the only audit trail of runs deleted on a user's request (warn, since info is not allowed).
+    console.warn(`[webhooks/clerk] user.deleted: removed ${deleted} run(s)`)
     return Response.json({ deleted })
   } catch (error) {
     // 503 makes Clerk retry the delivery later.

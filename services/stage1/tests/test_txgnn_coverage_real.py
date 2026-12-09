@@ -254,7 +254,9 @@ def test_parkinson_is_a_merged_node_and_another_subtype_gets_the_same_scores(
     sibling = txgnn_coverage(sources, scores, other)
     assert sibling.status == "ok" and sibling.disease.mondo_id == other
     assert sibling.node.node_id == parkinson.node.node_id
-    key = lambda r: [(x.drug_ec_id, x.indication, x.rank_native) for x in r.eligible]
+    def key(r):
+        return [(x.drug_ec_id, x.indication, x.rank_native) for x in r.eligible]
+
     assert key(sibling) == key(parkinson)
 
 

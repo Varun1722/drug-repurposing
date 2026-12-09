@@ -46,6 +46,21 @@ export class ExternalCallError extends Error {
   }
 }
 
+/**
+ * A run's LLM token budget refused a model call before it was made (429), or could not be checked
+ * because run storage is unavailable (503). Thrown by lib/llm.ts, never by fetchWithRetry, so nothing
+ * retries it; its message is safe to show the user.
+ */
+export class RunBudgetError extends Error {
+  constructor(
+    readonly status: 429 | 503,
+    message: string
+  ) {
+    super(message)
+    this.name = "RunBudgetError"
+  }
+}
+
 // A 429 whose body carries one of these codes means "no credit / over a spend
 // limit": retrying cannot restore access (OpenAI error-codes guide). The numeric
 // ones are Z.ai (GLM) business codes, which it also returns with HTTP 429: 1113
@@ -359,7 +374,8 @@ export function toWarning(error: unknown, target?: string): FailureWarning {
 /**
  * HTTP status + JSON body for a route's catch block. An upstream failure is a
  * 502 (the caller did nothing wrong, and the body says which dependency and
- * why); anything else is a 500.
+ * why); a run's token budget refusing a call is its own status (429 or 503);
+ * anything else is a 500.
  */
 export function errorPayload(error: unknown): {
   status: number
@@ -370,6 +386,9 @@ export function errorPayload(error: unknown): {
       status: 502,
       body: { error: compactError(error), source: error.source, kind: error.kind },
     }
+  }
+  if (error instanceof RunBudgetError) {
+    return { status: error.status, body: { error: error.message } }
   }
   return {
     status: 500,

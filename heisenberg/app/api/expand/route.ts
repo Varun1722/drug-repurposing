@@ -66,7 +66,7 @@ async function handlePost(req: Request) {
     }
 
     if (decision.action === "expand_3d_similar") {
-      let seedCids = decision.seedCids || []
+      const seedCids = decision.seedCids || []
 
       // Fallback: extract CIDs from top docking results
       if (seedCids.length === 0 && allDockingResults.length > 0) {

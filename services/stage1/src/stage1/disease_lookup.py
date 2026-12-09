@@ -20,7 +20,7 @@ _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 
 def normalise(text: str) -> str:
     """Lowercase, drop apostrophes, and collapse every other symbol run to one space."""
-    lowered = text.lower().replace("'", "").replace("’", "")
+    lowered = text.lower().replace("'", "").replace("\u2019", "")
     return _NON_ALNUM.sub(" ", lowered).strip()
 
 

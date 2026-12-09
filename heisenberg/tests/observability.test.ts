@@ -6,11 +6,14 @@ import assert from "node:assert/strict"
 import { after, afterEach, before, describe, it } from "node:test"
 import { InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan } from "@opentelemetry/sdk-trace-base"
 
+import { setDb } from "../lib/db"
+import { runs } from "../lib/db-schema"
 import { DrugNameListSchema } from "../lib/llm-schemas"
 import { LLMOutputError, queryPrompt, queryPromptStructured } from "../lib/llm"
 import { registerLangfuse, sentryGrouping, setRunContext, traced, unregisterLangfuse } from "../lib/observability"
 import { ExternalCallError } from "../lib/retry"
 import { scrubEvent } from "../lib/sentry-options"
+import { newTestDb } from "./_db"
 import { mockFetch, res } from "./_fetch"
 
 const RUN_ID = "4f9c6a1e-2b3d-4e5f-8a7b-9c0d1e2f3a4b"
@@ -29,16 +32,24 @@ const meta = (span: ReadableSpan, key: string) => {
 describe("Langfuse tracing", () => {
   const exporter = new InMemorySpanExporter()
   const savedKey = process.env.OPENAI_API_KEY
+  // A run in context has its tokens checked and charged (lib/llm.ts), so that run must exist.
+  let closeDb: () => Promise<void>
 
-  before(() => {
+  before(async () => {
     process.env.OPENAI_API_KEY = "test-key"
     registerLangfuse(new SimpleSpanProcessor(exporter))
+    const { db, close } = await newTestDb()
+    closeDb = close
+    setDb(db)
+    await db.insert(runs).values({ id: RUN_ID, ownerId: "user_1", disease: "test disease" })
   })
   afterEach(() => exporter.reset())
-  after(() => {
+  after(async () => {
     unregisterLangfuse()
     if (savedKey === undefined) delete process.env.OPENAI_API_KEY
     else process.env.OPENAI_API_KEY = savedKey
+    setDb(null)
+    await closeDb()
   })
 
   it("traces a route call: one trace, the prompt, and the OpenAI call with tokens, user and run", async () => {

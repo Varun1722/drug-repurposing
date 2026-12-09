@@ -11,10 +11,9 @@
 // Runs automatically before `dev` and `build` (see package.json).
 
 import { readdirSync, readFileSync, writeFileSync, existsSync } from "node:fs"
-import { dirname, join, relative } from "node:path"
-import { fileURLToPath } from "node:url"
+import { join, relative } from "node:path"
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..")
+const root = join(import.meta.dirname, "..")
 const promptsDir = join(root, "prompts")
 const outFile = join(root, "lib", "prompts.generated.ts")
 

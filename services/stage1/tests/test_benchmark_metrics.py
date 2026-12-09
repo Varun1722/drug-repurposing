@@ -130,7 +130,7 @@ def test_groups_that_share_a_trial_are_not_treated_as_independent():
     # Three groups gain 1 and all come from one trial; three gain nothing, one trial each.
     diffs, groups = [1, 1, 1, 0, 0, 0], ["g1", "g2", "g3", "g4", "g5", "g6"]
     by_group = paired_bootstrap(
-        dict(zip(groups, diffs)), {g: 0 for g in groups}, resamples=4000, seed=7
+        dict(zip(groups, diffs, strict=True)), {g: 0 for g in groups}, resamples=4000, seed=7
     )
     by_trial = cluster_bootstrap(
         diffs, groups, ["A", "A", "A", "B", "C", "D"], resamples=4000, seed=7

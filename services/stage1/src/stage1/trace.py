@@ -39,7 +39,7 @@ def trace_candidate(
     matrix_dir: Path = RAW / "matrix_scores",
     manifest_path: Path = RAW / "matrix_manifest.json",
 ) -> Trace:
-    manifest = json.loads(manifest_path.read_text())
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     problems: list[str] = []
     if manifest["revision"] != snapshot_id:
         problems.append(f"result says revision {snapshot_id}, manifest says {manifest['revision']}")

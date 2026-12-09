@@ -1,0 +1,984 @@
+{
+  "provenance": {
+    "what": "One recorded development case (rheumatoid arthritis) as the stage 1 candidate service returned it, cut to three rows. Shared by slices 007a to 009.",
+    "source_file": "services/stage1/data/examples/rheumatoid-arthritis.served.json (git-ignored)",
+    "source_file_sha256": "239c2a9fa6c99d1270a68222a28768fb5305b192984d7423be2a4aab99a662fd",
+    "recorded_by": "services/stage1 serve.py, submitted and polled through heisenberg/lib/candidate-service.ts during slice 003c's live check",
+    "trimmed": "candidates, known_controls and excluded each cut to one row (Teriflunomide, Azathioprine, Chlophedianol); every other field is exactly as recorded. A manifest saved from this fixture hashes the three-row cut (its result_sha256 is not the job's); the job's own result is source_result_sha256 below.",
+    "source_result_sha256": "dcb69d02383e1da0ffa034a743102a3ea28988086fe695eb9525c1f3eba91b8f",
+    "source_result_bytes": 161187,
+    "licence": "MATRIX scores and labels: everycure/matrix-scores revision d6b121bf38112cf28e7c813d0a062651757c52a1 (Hugging Face); the dataset card says research use only and states no licence (checked 2026-12-09). TxGNN scores: frozen table txgnn-dev-scores-ebfafbbee312, checkpoint txgnn-40be1a9c43f3, whose licence is not stated (services/stage1/config/txgnn_checkpoint.json). Drug and disease names, prevalence and deletion reasons: Every Cure drug-list revision 25640b38181d9953566f21aa7d363b13ab4640be and disease-list revision c302a048c4018c94c855635a14849ca4a848e95f (Hugging Face), CC BY 4.0. Reproduced as a three-row research test fixture with attribution; remove on the owner's request.",
+    "science_note": "Teriflunomide is the active metabolite of leflunomide, which is approved for rheumatoid arthritis. The recorded table does not mark it as known because known-use flags match exact drug ids. Stored as recorded; slice 007b traces this."
+  },
+  "request": {
+    "query": "rheumatoid arthritis",
+    "variant": "transformed",
+    "top_k": 100,
+    "matrix_only": false
+  },
+  "job_id": "248e1bd2246c468f96e657f21f867d6e",
+  "recorded_at": "2026-12-03T02:16:52+00:00",
+  "pins": {
+    "stage1_code": {
+      "state": "not_reported",
+      "reason": "the candidate service does not report its code version; this result came from an uncommitted working tree of feat/003c-serve-candidate-table on 2026-12-03"
+    },
+    "policy": {
+      "state": "not_reported",
+      "reason": "the eligibility and known-use rules live in stage 1, which does not report a policy version"
+    },
+    "budget": {
+      "state": "not_applicable",
+      "reason": "a local lookup of pinned data; no paid calls"
+    },
+    "parent_run_id": null
+  },
+  "result": {
+    "query": "rheumatoid arthritis",
+    "status": "ok",
+    "disease": {
+      "mondo_id": "MONDO:0008383",
+      "name": "Rheumatoid arthritis",
+      "match_type": "name",
+      "matched_text": "rheumatoid arthritis",
+      "in_matrix_filter": true,
+      "prevalence_world": "100-999 in 100,000"
+    },
+    "choices": [],
+    "matrix": {
+      "status": "ok",
+      "score_variant": "transformed",
+      "snapshot_id": "d6b121bf38112cf28e7c813d0a062651757c52a1",
+      "reference_revisions": {
+        "disease_list": "c302a048c4018c94c855635a14849ca4a848e95f",
+        "drug_list": "25640b38181d9953566f21aa7d363b13ab4640be"
+      },
+      "n_scored_drugs": 1682,
+      "n_unscored_known_positive": 95,
+      "n_unscored_known_negative": 24
+    },
+    "txgnn": {
+      "status": "ok",
+      "source": {
+        "table_id": "txgnn-dev-scores-ebfafbbee312",
+        "checkpoint_id": "txgnn-40be1a9c43f3",
+        "checkpoint_status": "exploratory",
+        "clean_temporal_comparison": "excluded"
+      },
+      "node": {
+        "node_id": "8383",
+        "node_name": "rheumatoid arthritis",
+        "merged": false,
+        "member_mondo_ids": [
+          "MONDO:0008383"
+        ],
+        "subtype_resolvable": true,
+        "note": null
+      },
+      "evidence": {
+        "known_indications": 68,
+        "known_in_training_graph": 60,
+        "borrow_weight": 0.2,
+        "low_confidence": false,
+        "low_confidence_reasons": []
+      },
+      "n_native_scored": 7957,
+      "n_not_on_curated_list": 6311
+    },
+    "primekg_group": null,
+    "coverage": {
+      "candidates": {
+        "total": 1774,
+        "both": 1466,
+        "matrix_only": 195,
+        "txgnn_only": 113
+      },
+      "known_controls": {
+        "total": 62,
+        "both": 17,
+        "matrix_only": 0,
+        "txgnn_only": 45
+      },
+      "n_excluded": 4,
+      "n_txgnn_withheld": 5,
+      "txgnn_only_matrix_labels": {
+        "known_negative": 21,
+        "known_positive": 45
+      }
+    },
+    "candidates": [
+      {
+        "drug_ec_id": "EC:01600",
+        "drug_name": "Teriflunomide",
+        "drug_curie": "CHEBI:68540",
+        "drugbank_id": "DB08880",
+        "n_models": 2,
+        "matrix": {
+          "score_variant": "transformed",
+          "score": 4.39524256647586,
+          "rank_in_disease": 6,
+          "percentile": 99.7,
+          "rank_among_candidates": 1,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": {
+          "txgnn_name": "Teriflunomide",
+          "drugbank_id": "DB08880",
+          "indication": 0.4071542024612427,
+          "contraindication": 0.00004263835944584571,
+          "rank_native": 2862,
+          "rank_eligible": 477,
+          "percentile": 64.04,
+          "rank_among_candidates": 423,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": null
+      }
+    ],
+    "known_controls": [
+      {
+        "drug_ec_id": "EC:00147",
+        "drug_name": "Azathioprine",
+        "drug_curie": "CHEBI:2948",
+        "drugbank_id": "DB00993",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Azathioprine",
+          "drugbank_id": "DB00993",
+          "indication": 0.9999992847442627,
+          "contraindication": 0.0073763406835496426,
+          "rank_native": 1,
+          "rank_eligible": 1,
+          "percentile": 100.0,
+          "rank_among_candidates": null,
+          "known_indication": true
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive",
+          "primekg:indication"
+        ],
+        "excluded_reason": null
+      }
+    ],
+    "excluded": [
+      {
+        "drug_ec_id": "EC:00369",
+        "drug_name": "Chlophedianol",
+        "drug_curie": "RXCUI:1429358",
+        "drugbank_id": null,
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "transformed",
+          "score": 3.181652522223958,
+          "rank_in_disease": 1456,
+          "percentile": 13.5,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "no_score",
+        "txgnn_reason": "not_eligible",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: Duplicated with clofedanol (replaced by EC:00323)",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: Duplicated with clofedanol (replaced by EC:00323)"
+      }
+    ],
+    "txgnn_withheld": [
+      {
+        "drug_id": "DB11079",
+        "drug_name": "Trolamine salicylate",
+        "rank_native": 263,
+        "reason": "deleted_in_drug_list: cosmetic product",
+        "indication": 0.9930548071861267
+      },
+      {
+        "drug_id": "DB00303",
+        "drug_name": "Ertapenem",
+        "rank_native": 5490,
+        "reason": "deleted_in_drug_list: synonym of EC:00614 ergometrine (replaced by EC:00614)",
+        "indication": 0.01447167620062828
+      },
+      {
+        "drug_id": "DB00151",
+        "drug_name": "Cysteine",
+        "rank_native": 6536,
+        "reason": "ambiguous_drug_mapping: DB00151 is listed for EC:00418, EC:01868",
+        "indication": 0.0023981963749974966
+      },
+      {
+        "drug_id": "DB00848",
+        "drug_name": "Levamisole",
+        "rank_native": 7607,
+        "reason": "deleted_in_drug_list: withdrawn for human use plus complicated legal status given its use in the production of illicit drugs. requested by nick, supported by elliott and matt",
+        "indication": 0.000007256015123857651
+      },
+      {
+        "drug_id": "DB00882",
+        "drug_name": "Clomifene",
+        "rank_native": 7642,
+        "reason": "deleted_in_drug_list: synonym of EC:00323 Clofedanol (replaced by EC:00323)",
+        "indication": 0.000004471929514693329
+      }
+    ],
+    "unscored_known": [
+      {
+        "drug_curie": "CHEBI:135028",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:135340",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:135494",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:15354",
+        "drug_ec_id": "EC:01879",
+        "drug_name": "Choline",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:15365",
+        "drug_ec_id": "EC:00119",
+        "drug_name": "Aspirin",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:15551",
+        "drug_ec_id": "EC:00509",
+        "drug_name": "Dinoprostone",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:16814",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:16914",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:16962",
+        "drug_ec_id": "EC:00400",
+        "drug_name": "Cortisone acetate",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:17650",
+        "drug_ec_id": "EC:00787",
+        "drug_name": "Hydrocortisone",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:27300",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:2930",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:2948",
+        "drug_ec_id": "EC:00147",
+        "drug_name": "Azathioprine",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:3077",
+        "drug_ec_id": "EC:00194",
+        "drug_name": "Betamethasone",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:31159",
+        "drug_ec_id": "EC:00011",
+        "drug_name": "Aceclofenac",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:31183",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:31312",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:31599",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:31689",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:31858",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:32192",
+        "drug_ec_id": "EC:01592",
+        "drug_name": "Tenoxicam",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:32221",
+        "drug_ec_id": "EC:01623",
+        "drug_name": "Tiaprofenic acid",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:32229",
+        "drug_ec_id": "EC:01634",
+        "drug_name": "Tiopronin",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:3380",
+        "drug_ec_id": "EC:00273",
+        "drug_name": "Captopril",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:35847",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:35864",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:38010",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:39669",
+        "drug_ec_id": "EC:00501",
+        "drug_name": "Diflunisal",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:41423",
+        "drug_ec_id": "EC:00309",
+        "drug_name": "Celecoxib",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:41879",
+        "drug_ec_id": "EC:00478",
+        "drug_name": "Dexamethasone",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:42638",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:43415",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:47381",
+        "drug_ec_id": "EC:00491",
+        "drug_name": "Diclofenac",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:4784",
+        "drug_ec_id": "EC:00584",
+        "drug_name": "Enalapril",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:4786",
+        "drug_ec_id": "EC:00585",
+        "drug_name": "Enalaprilat",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:48574",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:4909",
+        "drug_ec_id": "EC:00644",
+        "drug_name": "Etodolac",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:49662",
+        "drug_ec_id": "EC:00827",
+        "drug_name": "Indomethacin",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:5004",
+        "drug_ec_id": "EC:00669",
+        "drug_name": "Fenoprofen",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:5130",
+        "drug_ec_id": "EC:00707",
+        "drug_name": "Flurbiprofen",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:5801",
+        "drug_ec_id": "EC:00792",
+        "drug_name": "Hydroxychloroquine",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:5855",
+        "drug_ec_id": "EC:00803",
+        "drug_name": "Ibuprofen",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:6128",
+        "drug_ec_id": "EC:00868",
+        "drug_name": "Ketoprofen",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:6339",
+        "drug_ec_id": "EC:00647",
+        "drug_name": "Etoricoxib",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:63634",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:63959",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:6432",
+        "drug_ec_id": "EC:00907",
+        "drug_name": "Levamisole",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:6504",
+        "drug_ec_id": "EC:00938",
+        "drug_name": "Lithium carbonate",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:6710",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:6741",
+        "drug_ec_id": "EC:01004",
+        "drug_name": "Meloxicam",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:71200",
+        "drug_ec_id": "EC:01647",
+        "drug_name": "Tofacitinib",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:71941",
+        "drug_ec_id": "EC:01652",
+        "drug_name": "Tolmetin",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:7443",
+        "drug_ec_id": "EC:01092",
+        "drug_name": "Nabumetone",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:7476",
+        "drug_ec_id": "EC:01107",
+        "drug_name": "Naproxen",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:76114",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:76154",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:76162",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:76172",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:76263",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:7822",
+        "drug_ec_id": "EC:01204",
+        "drug_name": "Oxaprozin",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:7959",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:8249",
+        "drug_ec_id": "EC:01295",
+        "drug_name": "Piroxicam",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:8887",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:9014",
+        "drug_ec_id": "EC:01455",
+        "drug_name": "Salsalate",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:9163",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:9352",
+        "drug_ec_id": "EC:01540",
+        "drug_name": "Sulindac",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:95341",
+        "drug_ec_id": "EC:00157",
+        "drug_name": "Baricitinib",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:9667",
+        "drug_ec_id": "EC:01678",
+        "drug_name": "Triamcinolone",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:9747",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHV:0000045683",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHV:0000055864",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "DRUGBANK:DB13961",
+        "drug_ec_id": "EC:01825",
+        "drug_name": "Intravenous fish oil",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "PUBCHEM.COMPOUND:46937068",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0003209",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0003374",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0005522",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0016411",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0040616",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0243042",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0541491",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C1171350",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C1611640",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C3537192",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C3854325",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:4RA0KN46E0",
+        "drug_ec_id": "EC:01708",
+        "drug_name": "Upadacitinib",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:7D0YB67S97",
+        "drug_ec_id": "EC:00003",
+        "drug_name": "Abatacept",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:9013DUQ28K",
+        "drug_ec_id": "EC:00087",
+        "drug_name": "Anakinra",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:91X1KLU43E",
+        "drug_ec_id": "EC:00765",
+        "drug_name": "Golimumab",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:DJJ95FJP1H",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:H68088WVJL",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:I031V2H011",
+        "drug_ec_id": "EC:01646",
+        "drug_name": "Tocilizumab",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:L2N7Z24B30",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:NU90V55F8I",
+        "drug_ec_id": "EC:01461",
+        "drug_name": "Sarilumab",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:PNT6041ST1",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:UMD07X179E",
+        "drug_ec_id": "EC:00317",
+        "drug_name": "Certolizumab pegol",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:135765",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:15640",
+        "drug_ec_id": "EC:00903",
+        "drug_name": "Leucovorin",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:168396",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:18391",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:22652",
+        "drug_ec_id": "EC:00115",
+        "drug_name": "Ascorbic acid",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:240107",
+        "drug_ec_id": "EC:00234",
+        "drug_name": "Bromfenac",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:27470",
+        "drug_ec_id": "EC:00712",
+        "drug_name": "Folic acid",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:39501",
+        "drug_ec_id": "EC:01682",
+        "drug_name": "Trientine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:4027",
+        "drug_ec_id": "EC:00412",
+        "drug_name": "Cyclophosphamide",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:40303",
+        "drug_ec_id": "EC:00956",
+        "drug_name": "Lovastatin",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:46195",
+        "drug_ec_id": "EC:00013",
+        "drug_name": "Acetaminophen",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:4653",
+        "drug_ec_id": "EC:00513",
+        "drug_name": "Dipyridamole",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:52717",
+        "drug_ec_id": "EC:00216",
+        "drug_name": "Bortezomib",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:6129",
+        "drug_ec_id": "EC:00869",
+        "drug_name": "Ketorolac",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:63606",
+        "drug_ec_id": "EC:00917",
+        "drug_name": "Levoleucovorin",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:6538",
+        "drug_ec_id": "EC:00950",
+        "drug_name": "Loratadine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:68478",
+        "drug_ec_id": "EC:00651",
+        "drug_name": "Everolimus",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:75922",
+        "drug_ec_id": "EC:01124",
+        "drug_name": "Nepafenac",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:9168",
+        "drug_ec_id": "EC:01494",
+        "drug_name": "Sirolimus",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:9754",
+        "drug_ec_id": "EC:01698",
+        "drug_name": "Tromethamine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "PUBCHEM.COMPOUND:92043599",
+        "drug_ec_id": "EC:00605",
+        "drug_name": "Epoetin alfa",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "UNII:3A189DH42V",
+        "drug_ec_id": "EC:00041",
+        "drug_name": "Alemtuzumab",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "UNII:3JB47N2Q2P",
+        "drug_ec_id": "EC:01109",
+        "drug_name": "Natalizumab",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "UNII:4EQZ6YO2HI",
+        "drug_ec_id": "EC:00463",
+        "drug_name": "Denosumab",
+        "label": "known_negative"
+      }
+    ]
+  }
+}

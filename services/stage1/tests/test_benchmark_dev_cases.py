@@ -164,7 +164,7 @@ def test_popularity_for_one_disease_matches_a_count_made_another_way():
     crosswalk = sources.crosswalk
     # Distinct disease nodes each live drug is a known positive for, straight from the two tables.
     drugs = sources.drugs
-    curie_to_ec = {c: i for c, i in zip(drugs["translator_id"], drugs["id"]) if i in live}
+    curie_to_ec = {c: i for c, i in zip(drugs["translator_id"], drugs["id"], strict=True) if i in live}
     rows = con.execute(
         "SELECT source, target FROM labels WHERE is_known_positive UNION "
         "SELECT source, target FROM scores WHERE is_known_positive OR ec_indications_list "

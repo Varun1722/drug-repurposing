@@ -2,7 +2,7 @@
 slice: 007-evidence-records
 status: pending
 created: 2026-12-01
-updated: 2026-12-02
+updated: 2026-12-09
 ---
 
 # 007. Add typed evidence and run records
@@ -13,15 +13,65 @@ Give runs a place to keep their evidence, so nothing is lost to truncation or re
 
 ## Planned pull requests
 
-Each ID below is a pending PR. Use the [delivery table](../project.md#delivery-order) for the order across files.
+007a is approved (2026-12-09) and in progress on `feat/007a-save-reproducible-candidate`. The remaining PRs are outlines; prepare each before build. See the [delivery table](../project.md#delivery-order).
 
 ### 007a
 
 **Save one reproducible candidate.** Requires 006.
 
-Store a minimal run manifest and a candidate snapshot for one recorded development case using an additive Postgres migration. Reuse the same example in 007–009.
+**Contract (approved 2026-12-09).** Save one candidate that the existing adapter (`heisenberg/lib/candidate-service.ts`) returned for a recorded development case, and reopen it without consulting any service. The artifact is the linked `RunManifest`, `EntityMapping` and `CandidateHypothesis` snapshot, not a new ranking. Use the existing run owner path (every function takes the caller's owner id and filters on it); add storage without backfilling or changing the meaning of old runs. No new retrieval, workflow, route, UI, benchmark, deployment or paid work.
 
-**Review and test.** Round-trip the record in PGlite. A missing manifest reference fails and older saved runs still open.
+**Fixture** (shared by 007–009): `heisenberg/tests/fixtures/candidate-ra.recorded.json`. Rheumatoid arthritis as the stage 1 service returned it on 2026-12-03 (job `248e1bd2…`, request `transformed`, `top_k` 100, both models), cut to three rows; every other field as recorded; provenance, source-file hash and a licence note inside (MATRIX: research use, no licence stated; TxGNN checkpoint: not stated; Every Cure drug and disease lists: CC BY 4.0). A manifest saved from the fixture hashes the three-row cut; the job's own full result is `provenance.source_result_sha256` (161,187 bytes).
+- Teriflunomide `EC:01600` (candidates): both sources ranked; **the example candidate carried into 007b–009**. It is the active metabolite of leflunomide, which is approved for rheumatoid arthritis, yet the table does not mark it as known (known-use flags match exact drug ids). 007a stores it as recorded; 007b traces that claim.
+- Azathioprine `EC:00147` (known_controls): MATRIX trained on the pair as a known positive, so MATRIX has no score for it (`matrix: null`, `matrix_status: "trained_label"`; a label row carries no score, unlike TxGNN's withheld rows); TxGNN rank 1.
+- Chlophedianol `EC:00369` (excluded): no TxGNN score (`not_eligible`), no DrugBank id, exclusion reason recorded.
+- Not exercised by the fixture: a merged disease node (rheumatoid arthritis is one PrimeKG node). Generated data in the property tests covers it.
+
+**Storage** (migration `0007_candidate_records`: two `CREATE TABLE`s; no existing table, column or row changes):
+- `run_manifests`: `id uuid pk default random` · `run_id uuid not null → runs.id on delete cascade` · `manifest jsonb not null` · `manifest_sha256 text not null` · `created_at timestamptz not null default now()` · `unique (id, run_id)` · `unique (run_id, manifest_sha256)`.
+- `candidate_hypotheses`: `id uuid pk default random` · `run_id uuid not null → runs.id on delete cascade` · `manifest_id uuid not null` · `foreign key (manifest_id, run_id) → run_manifests (id, run_id) on delete cascade` · `list text not null` (`candidates` | `known_controls` | `excluded`) · `drug_ec_id text not null` · `row jsonb not null` · `row_sha256 text not null` · `created_at timestamptz not null default now()` · `unique (manifest_id, list, drug_ec_id)` · index on `run_id`.
+
+**Manifest JSON, version 1** (`run_manifests.manifest`):
+```
+{ schema_version: 1,
+  request: { query, variant, top_k, matrix_only },   // as the service's job record echoes it, all four required
+  job_id, recorded_at,                                // ISO-8601 with offset, as given
+  result_sha256, result_bytes,                        // canonical JSON of the whole result received
+  envelope: <the result without candidates, known_controls and excluded, every other field as received>,
+  code: { web: Pin, stage1: Pin }, policy: Pin, budget: Pin, parent_run_id: <uuid> | null }
+Pin = { state: "pinned", value: string } | { state: "not_reported" | "not_applicable", reason: string }
+```
+- `EntityMapping` = `envelope.{query, status, disease, choices, txgnn.node, primekg_group}`. Source pins = `envelope.matrix.{score_variant, snapshot_id, reference_revisions}` and `envelope.txgnn.source`. `CandidateHypothesis` = `(list, row)` linked to its manifest. Nothing is renamed: wire names from `candidate-types.ts`.
+- **Canonical JSON** (for every hash and every identity comparison): object keys sorted in JavaScript's default string order, arrays in order, no whitespace, values as `JSON.stringify` writes them (so `-0` is `0`); UTF-8 bytes. Postgres `jsonb` reorders keys, so plain `JSON.stringify` output is not stable across a save. `NaN` and `±Infinity` are invalid input, and so is any string containing `\u0000` or a lone surrogate: `jsonb` cannot store either (checked in PGlite), so they are refused as `invalid` before SQL instead of failing inside it.
+
+**Functions** (`heisenberg/lib/candidate-records.ts`):
+```ts
+export const CANDIDATE_RECORD_BYTES_MAX = 256 * 1024
+saveRecordedCandidate(db: Db, ownerId: string, runId: string, input: {
+  request: { query: string; variant: "transformed" | "raw"; top_k: number; matrix_only: boolean }
+  jobId: string; recordedAt: string; result: unknown
+  pick: { list: "candidates" | "known_controls" | "excluded"; drugEcId: string }
+  code: { web: Pin; stage1: Pin }; policy: Pin; budget: Pin; parentRunId: string | null
+}): Promise<{ manifestId: string; candidateId: string } | null>
+getRunCandidates(db: Db, ownerId: string, runId: string): Promise<SavedCandidate[] | null>
+// SavedCandidate = { candidateId, manifestId, runId, list, row: <CombinedRow>, manifest: <RunManifest v1> }
+// CandidateRecordError { kind: "invalid" | "no_such_row" | "over_cap" | "unsupported_version" }
+```
+- Save: validate the whole input first (any failure throws `CandidateRecordError` before SQL; nothing written), then one SQL statement that inserts the manifest only if the run is the caller's and feeds the candidate insert. `null` = the run does not exist, is not the caller's, or `runId` is not a UUID; nothing written. Repeating a save returns the same ids and writes nothing new.
+- Read: `null` = not the caller's run (or not a UUID); `[]` = the caller's run with no records (every run saved before 0007). Rows ordered by `list`, then `drug_ec_id`. One SQL statement.
+
+- Lane: science/security. Models: Opus for the implementer, the independent test author and both reviewers (user, 2026-12-09; overrides the delivery skill's Fable default for this PR).
+- Limits and budgets: per save one run, one manifest, one candidate. Canonical manifest + row at most `CANDIDATE_RECORD_BYTES_MAX` = 256 KiB (fixture: 14.1 KB manifest envelope + at most 1.0 KB row), else `over_cap`; never truncate. One SQL statement (one Neon HTTP request) per save and per read; validation and hashing linear in bytes; no stage 1, model, LLM or paid call. `shortcut:` no cap on candidates per run; 008b adds it with Deep's 100 (roadmap §9.5).
+- Invariants (checked on write; external input, so failures are `invalid`, not asserts): the result parses against a strict zod schema mirroring `candidate-types.ts` (every key required, `null` only where the type allows it, no extra keys, finite numbers, ranks positive integers, counts non-negative integers, percentiles in [0, 100], `MONDO:\d{7}` and `EC:\d+` ids as branded types); `status` is `"ok"` with a non-null `disease`; `request.query = result.query`, `request.variant = result.matrix.score_variant`, `request.matrix_only` implies `result.txgnn.status = "not_run"`; when `txgnn.node` is present, `merged` iff more than one member, `subtype_resolvable = !merged`, and the members include `disease.mondo_id`; the picked drug occurs exactly once in its list (zero is `no_such_row`). Database: `manifest_id not null` and the `(manifest_id, run_id)` foreign key, so no candidate can exist without a manifest of its own run. Read (paired check, `assert` from `lib/assert.ts`): recomputed canonical sha256 of the stored manifest and row equal `manifest_sha256` and `row_sha256`; candidate, manifest and run ids agree; the row's `drug_ec_id` equals the column.
+- Failure cases (each is a test): another user's, a missing or a non-UUID run (save `null`, read `null`, nothing written); a candidate whose manifest is missing, null or another run's (the database rejects it); malformed result or mapping (`invalid`, nothing written); over the cap (`over_cap`, nothing written); a statement aborted after the manifest insert (nothing written); a repeated save (same ids, no duplicates); a run saved before 0007 (opens, `[]`, its run detail unchanged by the migration); an unknown `schema_version` (`unsupported_version`: no crash, nothing dropped); reopening with the candidate service unreachable (identical).
+- Placement: TypeScript only: `lib/db-schema.ts`, migration 0007, new `lib/candidate-records.ts`. The adapter, routes, UI, Python and frozen Stage 1 files are unchanged. Atomicity comes from one statement because drizzle's neon-http driver throws on `transaction()` and its PGlite driver has no `batch()`; one statement behaves the same on both.
+- Explicit options: the request (all four fields, as the service's job record echoes them: it strips whitespace from the query and fills defaults), job id, `recorded_at`, `code.web`, `code.stage1`, `policy`, `budget` and `parent_run_id` are required arguments with no defaults; anything unknown is recorded as `not_reported` or `not_applicable` with a reason. The request must agree with the result: same query and variant, `matrix_only` only with TxGNN `not_run`, and no more candidates than `top_k`.
+- Dropped data: the ranked lists are not stored; `result_sha256`, `result_bytes` and the envelope's `coverage` counts stand for them. Rows TxGNN withheld (`txgnn_withheld`), known drugs MATRIX did not score (`unscored_known`), and the row's statuses, reasons and `known_basis` are stored as received.
+- Formal check: fast-check 4.11.0 (MIT, new dev dependency). **P1, compatibility:** every run shape the app could have saved before 0007 (hand-written generators covering migrations 0000–0006; no zod schema for saved runs exists) reads the same with and without 0007 and has no candidate records. Harm: an old run that no longer opens, or one that gains synthesized evidence. **P2, fidelity:** every valid recorded result (generated from the v1 schema's shape: every nullable field null or set, merged nodes, extreme doubles, Unicode) reopens canonically identical. Harm: a missing score reopened as 0, or a dropped key. Each property has a permanent test that it fails on a deliberately broken variant (a reader that requires a manifest; a writer that turns a null score into 0). A new candidate with no manifest fails separately, in the database.
+
+**Decisions (user, 2026-12-09).** Unknown fields from a newer Stage 1 are refused, not stored: a field enters the record only through a schema change that says what it means (v3 §4: preserve score semantics). No cap on candidates per run yet. The fixture is committed with its licence note: the MATRIX card states research use and no licence; the TxGNN checkpoint licence is unstated. Neon is checked locally only (PGlite with the real migrations, plus drizzle's neon-http session over PGlite); migrations 0006 and 0007 are applied to Neon when the app is next deployed.
+
+**Gate and demo.** Independent tests from this contract; the `heisenberg/` gates (`pnpm lint`, `npx next typegen && npx tsc --noEmit`, `pnpm test`) and the property command `node --import tsx --test tests/candidate-records.property.test.ts`, including its broken-variant tests. Demo: input → stored manifest id → the candidate reopened through a new database connection with the service unreachable, with identical ids, ranks and missing values; one rejected orphan; one run saved before 0007, opened after it. Two reviewers (storage correctness; scientific provenance); the user signs off on the demo. No rerun or reinterpretation of Gate A.
 
 ### 007b
 
@@ -31,22 +81,78 @@ Attach one recorded public observation, raw artifact reference and normalized ev
 
 **Review and test.** Follow the claim to its original field or passage. A dangling reference fails validation. Add stage and decision record fields in the later PR that first writes them.
 
+- Lane: science/security
+- Limits and budgets: one public record, one claim, one immutable artifact reference; no live search. Bound stored passage bytes before parsing.
+- Invariants: evidence/claim links agree at write and read; direct observations cannot be relabelled as predictions, or vice versa.
+- Failure cases: dangling/cross-run evidence, missing field locator or restricted raw copy; reject or explicitly mark unverified with reason.
+- Placement: TS/Postgres; store permitted content by hash, normalized record with source/study, release, first-available/retrieved dates, direction, units, conditions and review state.
+- Explicit options: pin normalizer, source snapshot and redistribution policy. Dropped data: record omitted passages/unknowns with reason. Formal check: none; independent link/rights tests.
+
+### 007c
+
+**Compare one public profile with disease analogues.** Requires 007b and 013p (Gate B protocol frozen before matcher tuning). Use a published [Phenopacket](https://www.ga4gh.org/product/phenopackets) case as development material. Withhold its diagnosis, disease IDs, revealing free text and any causal interpretation from retrieval. Record present and explicitly absent HPO findings, onset/course and what was not assessed. Pin the HPO ontology, disease annotations, mappings and matcher. Use phenotype semantic similarity as the comparator, not known-treatment overlap. Display reported gene/variant evidence separately; do not mix it into the phenotype rank.
+
+Show a comparison card per analogue: source disease and subtype, most informative shared finding, strongest mismatch, unassessed discriminator, and the evidence for each. Offer “confirm identity”, “use as analogue” and “none fits”. Only confirmation uses the existing name path. Otherwise keep the profile ID; a selected analogue can donate a drug hypothesis but not a diagnosis or model score. Show one selected path from the stored evidence, with distinct labels for observed findings, computed resemblance and borrowed claims.
+
+**Review and test.** Confirming a mapped diagnosis yields the same candidate table as entering its ID. Selecting an analogue retains the donor ID; selecting none yields no borrowed drugs. Repeat with the correct disease family withheld: record any plausible analogues, but never claim a replacement diagnosis. Change an explicitly absent finding to unassessed and check that its contradiction disappears. Replay from the pinned records; do not query today's annotations. Carry the same case into [010c](010-evidence-and-counter-evidence-dossier.md#010c) to review whether drug transfer is justified.
+
+- Lane: science/security
+- Limits and budgets: one masked development case, pinned local annotation universe, capped feature and card counts; no live lookup. Explicit options: freeze similarity, family mask, tie-break and thresholds before use.
+- Invariants: check masking at matcher input and explanation output; donor scores stay with donors. Failure cases: ambiguity, held-out family, absent→unassessed and donor-rank leakage (demos above).
+- Placement: Python comparison, typed TS card/decision; shared fixture checks profile and donor IDs across seam. Dropped data: list unmatched terms, masked inputs by category and excluded donors with reasons, without revealing diagnosis to matcher. Formal check: none; independent replay tests.
+
+### 007d
+
+**Serve known-treatment overlap as a separate product retrieval source.** Requires 007a. For an exact disease, compare its pinned known-drug set with each eligible donor set using Jaccard; sum donor similarities for each candidate carried by those donors. Return a separate source rank, native population, donor contributions and common eligible coverage, not a fused score, phenotype match or independent confirmation. Keep known uses as controls.
+
+- Lane: science/security
+- Limits and budgets: one disease per example, bounded read-only snapshot query and top-N response; no GPU/live search. Explicit options: snapshot/cutoff, eligible drug universe, donor exclusions (including self), stable tie-break, DB time/memory and result cap.
+- Invariants: check donor contributions against a hand-computed tiny fixture and saved output; empty query drug set means **no disease-specific signal**, not a zero-valued recommendation.
+- Failure cases: no known treatments, tied candidates, missing mapping, out-of-snapshot association; show contributions and the empty result with reason.
+- Placement: separate Python product query/adapter contract, TS persists ranks and provenance; no change to locked runner, baselines, cohorts or Gate A result. Dropped data: account for ineligible candidates, unmapped inputs and capped rows. Formal check: none; independent arithmetic/coverage and snapshot-replay tests before workflow consumption.
+
 ## Design reference
 
-Carried over from the shaped plan (`docs/house-md-v2-plan.md`, plan id S1a).
+[Canonical v3 §§4, 7–9](../../../house-md-v3-plan.md#4-intake-and-candidate-retrieval).
 
 ## Implementation Notes
 
-- None yet.
+- **007a (branch `feat/007a-save-reproducible-candidate`, from `feat/new-agent` at `3ea9ca4`; commits `f08dc8b` contract and fixture, `0c8f570` code and tests).** TypeScript only; no route, UI, Python or frozen file changed. Opus built, tested and reviewed it (the user's override of the science lane's Fable row); the implementer and the test author worked in parallel and the tests were written without reading the code.
+  - `lib/candidate-records.ts`: strict zod schemas mirror `lib/candidate-types.ts` through `satisfies`, so they fail the type check if they drift apart. Beyond the schema, a save refuses a result that disagrees with its request (query, variant, `matrix_only` without TxGNN `not_run`, more candidates than `top_k`), an inconsistent PrimeKG node, and a pick that is missing or appears twice. The save is one CTE statement; the read is one `LEFT JOIN` statement, which tells "not yours" (`null`) from "none" (`[]`).
+  - Choices the contract left open: empty pins are refused; `__proto__` keys in records are refused (zod drops them silently); a repeat save's no-op `DO UPDATE` keeps the stored values; a stored v1 record that fails its schema is an `AssertionError` (our own data), and only an unknown version is `unsupported_version`; error paths print non-identifier keys as `[…]`, so record keys stay out of logs; `top_k` 0 is valid; the read lower-cases the run id.
+  - Not added: a database `CHECK` on `candidate_hypotheses.list` (the contract says `text`; the read asserts it).
 
 ## Test Notes
 
-- None yet.
+- **007a:** 54 example tests (`tests/candidate-records.test.ts`), 4 property tests (`tests/candidate-records.property.test.ts`, fast-check 4.11.0) and the neon-http stand-in (`tests/_neon-http.ts`: drizzle's neon-http session over PGlite, whose `transaction()` throws and which counts client calls; a save and a read are 1 call each).
+  - Every contract failure case is a test, through PGlite and, for reopen, rollback and repeats, through the stand-in. P1 (100 runs) and P2 (50 runs) each fail on their broken variant, and the tests check that they fail for the right reason.
+  - P2 found a real bug before review: a `__proto__` key in `known_flags` saved without error and reopened without it (seed 1090614975). It is now refused.
+  - Gates at `0c8f570`: `pnpm lint` 0, `next typegen` + `tsc` 0, `pnpm test` 718/718, the property file 4/4 in about 6 s.
+  - Demo (user sign-off 2026-12-09), on a throwaway database: a run saved at 0006 read the same after 0007 and had `[]`; the three fixture rows saved under one manifest; an orphan candidate was refused (23503); a new PGlite on the same files, with `fetch` throwing, reopened all three with the same ids, ranks and nulls (Teriflunomide MATRIX rank 6 and TxGNN 2862; Azathioprine `matrix: null`, `trained_label`; Chlophedianol `txgnn: null`, `no_score`).
+- **Not covered (007a):** two identical saves at once on a multi-connection Postgres; Neon's HTTP encoding and size limits; P2 through the neon-http stand-in (PGlite driver only). Roadmap §9.5 has the Neon check.
 
 ## Review Notes
 
-- None yet.
+### 007a review pass 1 (2026-12-09, uncommitted working tree, 2 Opus reviewers)
+
+Storage correctness and scientific provenance, `ponytail-review` plus tigerstyle §12. The provenance reviewer ran 6,379 rows from 31 diseases, from today's stage 1 code, through the save's validation: none was wrongly refused. The fixture is a byte-equal cut of the recorded job. Every fix has a test; no Must fix touched science, so there was no second pass.
+
+1. Must, fixed `[kind: id-mix]`: reading a run by its upper-case id threw a false `AssertionError` (Postgres matches any case, the read compared strings).
+2. Should, fixed `[kind: missing-test]`: no test deleted a run or an account that had saved candidates; the cascades were untested.
+3. Should, fixed `[kind: missingness-wording]`: Azathioprine's MATRIX score was called "withheld". A MATRIX label row has no score; "withheld" is TxGNN's word for a score held back.
+4. Should, fixed `[kind: id-mix]`: a manifest saved from the fixture hashes the three-row cut, not the job's result. The fixture now records the job's own hash and size.
+5. Should, fixed `[kind: dropped-data]`: the fixture copied Every Cure drug and disease list text without the CC BY 4.0 attribution (checked at both pinned revisions).
+6. Nice, fixed `[kind: missing-test]`: no test told UTF-8 bytes from characters at the cap, or changed a stored manifest by hand.
+7. Nice, fixed `[kind: missing-assert]`: a candidate without its manifest reported `unsupported_version`; it is now an assert.
+8. Nice, fixed `[kind: contract-drift]`: "request as sent" disagreed with the query check (the service strips whitespace); the contract now says "as the service's job record echoes it".
+9. Nice, fixed `[kind: missing-assert]`: `top_k` was the one request field not checked against the result.
+
+The fixes were committed (`0c8f570`) before `ponytail-review` ran on them; it ran after the commit and found nothing.
 
 ## Completion Learnings
 
-- None yet.
+- Strict schemas plus a property test caught what example tests missed: zod drops a `__proto__` record key without an error. Generate record keys from the whole string space, not only identifiers.
+- One SQL statement (a data-modifying CTE) gives atomicity on neon-http, which has no transactions, and PGlite alike; drizzle's neon-http session over PGlite proves it locally. Real Neon is still needed for HTTP limits and concurrency.
+- Run `ponytail-review` on the final diff, review fixes included, before the commit. 007a ran it on the fixes only after committing.
+- Promoted: missingness-wording → tigerstyle §8 (it recurred: 004 review item 4 said "no TxGNN score exists" for a withheld score; 007a said "withheld" for a missing one).
+- Not promoted, first occurrence and each locked by a test: id-mix, missing-test, missing-assert, contract-drift, dropped-data.
