@@ -20,7 +20,7 @@ CREATE TABLE "stage_jobs" (
 	CONSTRAINT "stage_jobs_round_ck" CHECK ("stage_jobs"."round" > 0),
 	CONSTRAINT "stage_jobs_state_ck" CHECK ("stage_jobs"."state" IN ('reserved', 'submitted', 'done', 'failed')),
 	CONSTRAINT "stage_jobs_reason_ck" CHECK (("stage_jobs"."state" = 'failed') = ("stage_jobs"."reason" IS NOT NULL) AND ("stage_jobs"."reason" IS NULL OR "stage_jobs"."reason" IN ('epoch_changed', 'job_failed', 'job_forgotten', 'poll_deadline', 'service_unavailable', 'bad_response', 'invalid_request', 'internal_error'))),
-	CONSTRAINT "stage_jobs_done_ck" CHECK (("stage_jobs"."state" = 'done') = ("stage_jobs"."result_sha256" IS NOT NULL AND "stage_jobs"."result_bytes" IS NOT NULL) AND ("stage_jobs"."state" = 'done') = ("stage_jobs"."charge_units" = 1) AND "stage_jobs"."charge_units" IN (0, 1)),
+	CONSTRAINT "stage_jobs_done_ck" CHECK (("stage_jobs"."state" = 'done') = ("stage_jobs"."result_sha256" IS NOT NULL) AND ("stage_jobs"."state" = 'done') = ("stage_jobs"."result_bytes" IS NOT NULL) AND ("stage_jobs"."state" = 'done') = ("stage_jobs"."charge_units" = 1) AND "stage_jobs"."charge_units" IN (0, 1)),
 	CONSTRAINT "stage_jobs_job_id_ck" CHECK (("stage_jobs"."state" NOT IN ('submitted', 'done') OR "stage_jobs"."remote_job_id" IS NOT NULL) AND ("stage_jobs"."submitted_at" IS NULL) = ("stage_jobs"."remote_job_id" IS NULL)),
 	CONSTRAINT "stage_jobs_remote_error_ck" CHECK ("stage_jobs"."remote_error" IS NULL OR "stage_jobs"."reason" = 'job_failed'),
 	CONSTRAINT "stage_jobs_finished_ck" CHECK (("stage_jobs"."finished_at" IS NOT NULL) = ("stage_jobs"."state" IN ('done', 'failed'))),

@@ -102,7 +102,8 @@ function openRow(row: StoredRow): StageJob {
   assert(reason === null || STAGE_JOB_REASONS.includes(reason), `${at}: unknown reason`)
   assert((state === "failed") === (reason !== null), `${at}: failed iff reason set`)
   const done = state === "done"
-  assert(done === (row.result_sha256 !== null && row.result_bytes !== null), `${at}: done iff result hash and bytes`)
+  assert(done === (row.result_sha256 !== null), `${at}: done iff result_sha256 set`)
+  assert(done === (row.result_bytes !== null), `${at}: done iff result_bytes set`)
   assert(row.charge_units === (done ? 1 : 0), `${at}: charge_units is 1 iff done`)
   assert(!(state === "submitted" || done) || row.remote_job_id !== null, `${at}: no job id from submitted on`)
   assert((row.submitted_at === null) === (row.remote_job_id === null), `${at}: submitted_at iff job id`)
@@ -174,7 +175,9 @@ export async function recordSubmitted(db: Db, key: StageJobKey, reply: SubmitRep
           setIf(reserved, "submitted_at", sql`now()`),
         ]
       : // shortcut: remote work of a job that ends failed (lost acceptance, epoch_changed, retries exhausted,
-        // poll_deadline) is never charged or cancelled; 008c reconciles charges with spend.
+        // poll_deadline, job_failed, job_forgotten after the job finished (evicted at MAX_KEPT or restart), and a
+        // submit by a second run after another run failed the row) is never charged or cancelled; 008c reconciles
+        // charges with spend.
         [
           setIf(reserved, "state", sql`'failed'`),
           setIf(reserved, "reason", sql`'epoch_changed'`),
@@ -263,7 +266,9 @@ export async function failStageJob(db: Db, key: StageJobKey, reason: StageJobRea
   checkKey(key)
   assert(STAGE_JOB_REASONS.includes(reason), "unknown failure reason")
   // shortcut: remote work of a job that ends failed (lost acceptance, epoch_changed, retries exhausted,
-  // poll_deadline) is never charged or cancelled; 008c reconciles charges with spend.
+  // poll_deadline, job_failed, job_forgotten after the job finished (evicted at MAX_KEPT or restart), and a
+  // submit by a second run after another run failed the row) is never charged or cancelled; 008c reconciles
+  // charges with spend.
   return one(
     db,
     sql`UPDATE stage_jobs SET ${setIf(NON_TERMINAL, "state", sql`'failed'`)},

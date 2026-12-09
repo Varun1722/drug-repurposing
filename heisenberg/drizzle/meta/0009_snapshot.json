@@ -1,5 +1,5 @@
 {
-  "id": "7f94300d-64cd-48f5-aff0-2cd68247d6e0",
+  "id": "e265a722-e164-4d6d-aa75-649fad7ab5bb",
   "prevId": "1ec702b7-871f-47b8-afb9-75fb2a72f571",
   "version": "7",
   "dialect": "postgresql",
@@ -1218,7 +1218,7 @@
         },
         "stage_jobs_done_ck": {
           "name": "stage_jobs_done_ck",
-          "value": "(\"stage_jobs\".\"state\" = 'done') = (\"stage_jobs\".\"result_sha256\" IS NOT NULL AND \"stage_jobs\".\"result_bytes\" IS NOT NULL) AND (\"stage_jobs\".\"state\" = 'done') = (\"stage_jobs\".\"charge_units\" = 1) AND \"stage_jobs\".\"charge_units\" IN (0, 1)"
+          "value": "(\"stage_jobs\".\"state\" = 'done') = (\"stage_jobs\".\"result_sha256\" IS NOT NULL) AND (\"stage_jobs\".\"state\" = 'done') = (\"stage_jobs\".\"result_bytes\" IS NOT NULL) AND (\"stage_jobs\".\"state\" = 'done') = (\"stage_jobs\".\"charge_units\" = 1) AND \"stage_jobs\".\"charge_units\" IN (0, 1)"
         },
         "stage_jobs_job_id_ck": {
           "name": "stage_jobs_job_id_ck",

@@ -11,6 +11,9 @@
 // with the same saved inputs; reconciliation by key returns the same job. The ledger of every job the
 // double accepted is printed next to the stored row. Variant A shows the second job a replay causes
 // without reconciliation, which proves the replay happened.
+//
+// inngest-cli also listens for gRPC on :50053 on every interface (no 1.53.0 flag binds it to
+// loopback); run this on a trusted network.
 
 import { PGlite } from "@electric-sql/pglite"
 import { drizzle } from "drizzle-orm/pglite"
@@ -45,6 +48,8 @@ const WORKER_URL = `http://127.0.0.1:${WORKER_PORT}/api/inngest`
 const RUN_WAIT_MS_MAX = 120_000 // POLL_DEADLINE_MS is 120 s; a 1 s job ends far sooner
 const READY_WAIT_MS_MAX = 60_000 // the first `npx` run downloads the Dev Server
 const JOB_FINISH_MS = 1_000
+const HTTP_TIMEOUT_MS = 5_000 // each call to the local Dev Server or worker
+const EXIT_WAIT_MS = 10_000 // then SIGKILL: npx may not pass SIGTERM on
 const t0 = Date.now()
 const log = (line: string) => console.log(`[+${String(Date.now() - t0).padStart(6)} ms] ${line}`)
 
@@ -92,7 +97,8 @@ function killAndWait(child: ChildProcess, signal: NodeJS.Signals): Promise<void>
   const { promise, resolve } = Promise.withResolvers<void>()
   child.once("exit", () => resolve())
   child.kill(signal)
-  return promise
+  const force = setTimeout(() => child.kill("SIGKILL"), EXIT_WAIT_MS)
+  return promise.finally(() => clearTimeout(force))
 }
 
 const RunsReply = z.object({
@@ -102,7 +108,7 @@ type DevServerRun = z.infer<typeof RunsReply>["data"][number]
 
 /** Dev Server REST API: the first run the event started. */
 async function runOf(eventId: string): Promise<DevServerRun | undefined> {
-  const res = await fetch(`${DEV_URL}/v1/events/${eventId}/runs`)
+  const res = await fetch(`${DEV_URL}/v1/events/${eventId}/runs`, { signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })
   return RunsReply.parse(await res.json()).data[0]
 }
 
@@ -148,6 +154,7 @@ function printEvidence(double: Stage1Double, row: StageJob | null, devLogPath: s
 
 function verdict(variant: Variant, double: Stage1Double, row: StageJob | null, runStatus: string): boolean {
   const submits = double.calls().filter((c) => c.method === "POST" && c.path === "/submit").length
+  const epochs = double.calls().filter((c) => c.path === "/epoch").length
   const jobs = double.ledger().length
   const result = canonicalJson(fixture.result)
   const checks: [string, boolean][] = []
@@ -156,6 +163,7 @@ function verdict(variant: Variant, double: Stage1Double, row: StageJob | null, r
       checks.push(
         [`run Completed (${runStatus})`, runStatus === "Completed"],
         [`submit replayed (${submits} POST /submit)`, submits >= 2],
+        [`recorded step not re-run (${epochs} GET /epoch)`, epochs === 1],
         [`one remote job (${jobs})`, jobs === 1],
         [`row done (${row?.state})`, row?.state === "done"],
         [`one charge (${row?.chargeUnits})`, row?.chargeUnits === 1],
@@ -189,6 +197,7 @@ function startServices(dir: string, doubleUrl: string): { env: NodeJS.ProcessEnv
     NODE_ENV: "development",
     PATH: process.env.PATH,
     HOME: process.env.HOME,
+    DO_NOT_TRACK: "1", // inngest-cli usage events stay off
     INNGEST_DEV: "1",
     INNGEST_BASE_URL: DEV_URL,
     RECOVER_DB_DIR: join(dir, "pg"),
@@ -217,8 +226,8 @@ async function harness(variant: Variant): Promise<boolean> {
   let current = startWorker(env)
   let runStatus = "not sent"
   try {
-    await waitFor("Dev Server", async () => (await fetch(DEV_URL)).ok)
-    await waitFor("worker", async () => (await fetch(WORKER_URL, { method: "PUT" })).ok)
+    await waitFor("Dev Server", async () => (await fetch(DEV_URL, { signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })).ok)
+    await waitFor("worker", async () => (await fetch(WORKER_URL, { method: "PUT", signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })).ok)
     log(`Dev Server and worker ready; app synced (Dev Server log: ${join(dir, "dev-server.log")})`)
     let interrupted = false
     double.onAccept = async (entry) => {

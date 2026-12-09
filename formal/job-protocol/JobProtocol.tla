@@ -27,6 +27,8 @@
 (*    that write succeeds (GiveUp is atomic). Inngest gives onFailure two  *)
 (*    attempts; a row it could not fail stays non-terminal until the same  *)
 (*    event is sent again (roadmap 9.6: a sweeper with 008b).              *)
+(*  - Not modelled: cancelling a run. Inngest runs no onFailure on cancel, *)
+(*    so a cancelled run leaves its row non-terminal (same sweeper).      *)
 (*  - Each statement returns the row as it is after the statement; the    *)
 (*    code uses one UPDATE ... RETURNING that locks the row (READ          *)
 (*    COMMITTED would otherwise return a stale row from a fallback SELECT).*)
@@ -228,10 +230,11 @@ Crash(r) ==
     /\ crashes' = crashes + 1
     /\ UNCHANGED <<Service, row, Ghosts, memo>>
 
-\* A step runs out of retries; onFailure fails the row (one statement).
+\* A step runs out of retries; onFailure fails the row (one UPDATE). Before reserve has
+\* inserted the row there is nothing to fail: the reason stays only in the Inngest run.
 GiveUp(r) ==
     /\ pc[r] # "end"
-    /\ row' = FailRow("step_failed")
+    /\ row' = IF row.state = NONE THEN row ELSE FailRow("step_failed")
     /\ pc' = [pc EXCEPT ![r] = "end"]
     /\ local' = [local EXCEPT ![r] = Nil]
     /\ UNCHANGED <<Service, Ghosts, memo, crashes>>
@@ -294,8 +297,8 @@ FailedHasReason == (row.state = "failed") <=> (row.reason # NONE)
 \* A terminal row never changes again.
 TerminalIsFinal == [][row.state \in Terminal => row' = row]_row
 
-\* P2: the row ends done or failed, and every run ends.
+\* P2: a row that exists ends done or failed, and every run ends.
 Ends ==
-    /\ <>(row.state \in Terminal)
+    /\ (row.state # NONE) ~> (row.state \in Terminal)
     /\ \A r \in Runs : <>(pc[r] = "end")
 =============================================================================

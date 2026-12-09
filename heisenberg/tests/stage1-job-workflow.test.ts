@@ -515,10 +515,14 @@ describe("stage 1 job workflow: failure cases", () => {
       assert.deepEqual(await row(), committed)
     }))
 
-  for (const [name, reply] of [
-    ["a submit reply with no job_id", { submit: { status: 202, body: JSON.stringify({ state: "queued", created: true }) } }],
-    ["a submit reply that is not JSON", { submit: { status: 202, body: "<html>ok</html>" } }],
-  ] as const) {
+  for (const [name, reply, nonRetriable] of [
+    ["a submit reply with no job_id", { submit: { status: 202, body: JSON.stringify({ state: "queued", created: true }) } }, false],
+    ["a submit reply that is not JSON", { submit: { status: 202, body: "<html>ok</html>" } }, false],
+    ["a 409 whose body is not epoch_changed", { submit: { status: 409, body: JSON.stringify({ detail: "conflict" }) } }, false],
+    ["a submit answering 200 instead of 202", { submit: { status: 200, body: JSON.stringify({ job_id: "malformed-job", state: "queued", created: true }) } }, false],
+    // A 400 cannot be fixed by waiting: not retried.
+    ["a 400 from submit", { submit: { status: 400, body: JSON.stringify({ detail: "bad request" }) } }, true],
+  ] as [string, Parameters<typeof malformedService>[0], boolean][]) {
     it(`(15) ${name}: bad_response, nothing submitted`, () =>
       scenario(async ({ deps, data, step, row }) => {
         const bad = await malformedService(reply)
@@ -533,6 +537,7 @@ describe("stage 1 job workflow: failure cases", () => {
             }),
             failsAs("bad_response", "bad_response")
           )
+          if (nonRetriable) assert.ok(caught instanceof NonRetriableError, `not retried: NonRetriableError, got ${String(caught)}`)
           assert.equal((await row()).state, "reserved")
           assert.equal((await step(() => failStep(badDeps, data, caught)))?.reason, "bad_response")
           const stored = await row()
@@ -544,11 +549,15 @@ describe("stage 1 job workflow: failure cases", () => {
       }))
   }
 
-  for (const [name, patch] of [
-    ["a status reply with an unknown state", { state: "paused" }],
-    ["a status reply of the wrong kind", { kind: "treatment_overlap" }],
-    ["a status reply with no job_id", { job_id: undefined }],
-  ] as [string, Record<string, unknown>][]) {
+  for (const [name, reply] of [
+    ["a status reply with an unknown state", (id) => ({ status: 200, body: statusView(id, { state: "paused" }) })],
+    ["a status reply of the wrong kind", (id) => ({ status: 200, body: statusView(id, { kind: "treatment_overlap" }) })],
+    ["a status reply with no job_id", (id) => ({ status: 200, body: statusView(id, { job_id: undefined }) })],
+    ["a status reply naming another job_id", (id) => ({ status: 200, body: statusView(id, { job_id: "other" }) })],
+    ["a done status reply with result null", (id) => ({ status: 200, body: statusView(id, { state: "done", finished_at: "2026-12-09T00:00:01Z" }) })],
+    ["a failed status reply with error null", (id) => ({ status: 200, body: statusView(id, { state: "failed", finished_at: "2026-12-09T00:00:01Z" }) })],
+    ["a 404 unknown naming another job_id", () => ({ status: 404, body: { job_id: "other", state: "unknown" } })],
+  ] as [string, (jobId: string) => { status: number; body: unknown }][]) {
     it(`(15) ${name}: bad_response, nothing committed`, () =>
       scenario(async ({ deps, data, step, row }) => {
         const bad = await malformedService({ status: { status: 200, body: "" } })
@@ -556,18 +565,9 @@ describe("stage 1 job workflow: failure cases", () => {
           const badDeps = { ...deps, baseUrl: bad.url }
           const { epoch } = await step(() => reserveStep(badDeps, data))
           const { jobId } = await step(() => submitStep(badDeps, data, epoch))
-          bad.statusBody = JSON.stringify({
-            job_id: jobId,
-            kind: "candidates",
-            state: "running",
-            submitted_at: "2026-12-09T00:00:00Z",
-            started_at: "2026-12-09T00:00:00Z",
-            finished_at: null,
-            request: data.request,
-            result: null,
-            error: null,
-            ...patch,
-          })
+          const { status, body } = reply(jobId!)
+          bad.statusCode = status
+          bad.statusBody = JSON.stringify(body)
           let caught: unknown
           await assert.rejects(
             step(() => pollStep(badDeps, data, jobId!)).catch((err: unknown) => {
@@ -579,6 +579,8 @@ describe("stage 1 job workflow: failure cases", () => {
           const unchanged = await row()
           assert.equal(unchanged.state, "submitted")
           assert.equal(unchanged.polls, 0)
+          assert.equal(unchanged.chargeUnits, 0)
+          assert.equal(unchanged.resultSha256, null)
           assert.equal((await step(() => failStep(badDeps, data, caught)))?.reason, "bad_response")
           assertFailed(await row(), "bad_response")
         } finally {
@@ -586,6 +588,65 @@ describe("stage 1 job workflow: failure cases", () => {
         }
       }))
   }
+
+  it("(13) two runs whose run ids differ only in letter case: one key, one row, one job, one commit", () =>
+    scenario(async ({ pglite, double, deps, data, step, row, key }) => {
+      const lower = { ...data, runId: data.runId.toLowerCase() }
+      const upper = { ...data, runId: data.runId.toUpperCase() }
+      assert.notEqual(lower.runId, upper.runId)
+      assert.equal(idempotencyKey({ ...key, runId: upper.runId }), idempotencyKey({ ...key, runId: lower.runId }))
+      const a = await step(() => reserveStep(deps, upper))
+      const b = await step(() => reserveStep(deps, lower))
+      const sa = await step(() => submitStep(deps, upper, a.epoch))
+      const sb = await step(() => submitStep(deps, lower, b.epoch))
+      assert.equal(double.ledger().length, 1)
+      assert.equal(sa.jobId, double.ledger()[0].jobId)
+      assert.equal(sb.jobId, sa.jobId)
+      double.finish(sa.jobId!, { state: "done" })
+      assert.equal((await step(() => pollStep(deps, upper, sa.jobId!))).state, "done")
+      assert.equal((await step(() => pollStep(deps, lower, sb.jobId!))).state, "done")
+      const { rows } = await pglite.query<{ n: number }>("select count(*)::int as n from stage_jobs")
+      assert.equal(rows[0].n, 1)
+      assertDone(await row(), sa.jobId!)
+    }))
+
+  it("a transport error leaving a step names the service as <stage1>, never its host and port", () =>
+    scenario(async ({ double, deps, data, step }) => {
+      const gone = await startStage1Double()
+      const deadUrl = gone.url
+      await gone.close()
+      const { epoch } = await step(() => reserveStep(deps, data))
+      const err = await step(() => submitStep({ ...deps, baseUrl: deadUrl }, data, epoch)).then(
+        () => assert.fail("the submit did not throw"),
+        (e: unknown) => e
+      )
+      const wire = JSON.stringify(serializeError(err))
+      assert.ok(wire.includes("<stage1>"), wire)
+      assert.ok(!wire.includes(new URL(deadUrl).host), `dead host:port leaked: ${wire}`)
+      assert.ok(!wire.includes(new URL(double.url).host), `double host:port leaked: ${wire}`)
+    }))
+
+  it("result_bytes counts UTF-8 bytes of the canonical result, not characters", () =>
+    scenario(async ({ deps, data, step, row }) => {
+      const result = structuredClone(FIXTURE.result)
+      result.candidates[0].drug_name = "Léflunomide – 日本語 ✓"
+      const json = canonicalJson(result)
+      assert.notEqual(Buffer.byteLength(json, "utf8"), json.length)
+      const tamper = await malformedService({ status: { status: 200, body: "" } })
+      try {
+        const tamperDeps = { ...deps, baseUrl: tamper.url }
+        const { epoch } = await step(() => reserveStep(tamperDeps, data))
+        const { jobId } = await step(() => submitStep(tamperDeps, data, epoch))
+        tamper.statusBody = JSON.stringify(statusView(jobId!, { state: "done", finished_at: "2026-12-09T00:00:01Z", result }))
+        assert.equal((await step(() => pollStep(tamperDeps, data, jobId!))).state, "done")
+      } finally {
+        await tamper.close()
+      }
+      const stored = await row()
+      assert.equal(stored.resultSha256, sha256(json))
+      assert.equal(stored.resultBytes, Buffer.byteLength(json, "utf8"))
+      assert.notEqual(stored.resultBytes, json.length)
+    }))
 
   it("(16) every step body costs exactly one statement, replays included", () =>
     scenario(async ({ double, deps, data, jobs, calls }) => {
@@ -676,7 +737,7 @@ describe("stage 1 job workflow: failStep on the error Inngest hands onFailure (s
 /** A stand-in for Inngest's step tools: runs each body at once (outputs JSON round-tripped, as Inngest stores them). */
 function stubStep(
   calls: () => number,
-  hooks: { onSleep?: (id: string) => void; replay?: (id: string) => boolean } = {}
+  hooks: { onSleep?: (id: string) => void; replay?: (id: string) => boolean; afterRun?: (id: string) => void } = {}
 ) {
   const ids: string[] = []
   const sleeps: number[] = []
@@ -698,7 +759,9 @@ function stubStep(
           // The first attempt is interrupted (its side effects stay); the engine runs the step again.
           await runOnce(id, fn).catch(() => undefined)
         }
-        return runOnce(id, fn)
+        const out = await runOnce(id, fn)
+        hooks.afterRun?.(id)
+        return out
       },
       sleep: async (id: string, ms: number) => {
         ids.push(id)
@@ -710,6 +773,18 @@ function stubStep(
 }
 
 describe("stage 1 job workflow: runStage1Job, the function body, with stub step tools", () => {
+  it("(4) the service restarts between reserve and submit: the run returns failed epoch_changed, no job", () =>
+    scenario(async ({ double, deps, data, row, calls }) => {
+      const stub = stubStep(calls, { afterRun: (id) => id === "reserve" && double.restart() })
+      const { state, jobId, reason } = await runStage1Job(stub.step, deps, data)
+      assert.deepEqual({ state, jobId, reason }, { state: "failed", jobId: null, reason: "epoch_changed" })
+      assert.deepEqual(stub.ids, ["reserve", "submit"])
+      assert.equal(submits(double).length, 1)
+      assert.equal(submits(double)[0].status, 409)
+      assert.equal(double.ledger().length, 0)
+      assertFailed(await row(), "epoch_changed")
+    }))
+
   it("a normal run: reserve, submit, poll-0, wait-0, poll-1, wait-1, poll-2 → done with one charge", () =>
     scenario(async ({ double, deps, data, row, jobs, calls }) => {
       const stub = stubStep(calls, { onSleep: (id) => id === "wait-1" && double.finish(jobs()[0], { state: "done" }) })
@@ -891,11 +966,28 @@ describe("the service double", () => {
   })
 })
 
+/** A status reply as serve.py shapes it (a running candidates job), with `patch` applied. */
+function statusView(jobId: string, patch: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    job_id: jobId,
+    kind: "candidates",
+    state: "running",
+    submitted_at: "2026-12-09T00:00:00Z",
+    started_at: "2026-12-09T00:00:00Z",
+    finished_at: null,
+    request: FIXTURE.request,
+    result: null,
+    error: null,
+    ...patch,
+  }
+}
+
 /** A service that breaks the protocol on purpose: a valid /epoch and /submit, and the replies given here. */
 async function malformedService(replies: { submit?: { status: number; body: string }; status?: { status: number; body: string } }) {
   const epoch = "malformed-epoch"
   const state = {
     statusBody: replies.status?.body ?? "",
+    statusCode: replies.status?.status ?? 200,
     url: "",
     close: async () => {},
   }
@@ -909,7 +1001,7 @@ async function malformedService(replies: { submit?: { status: number; body: stri
           ? send(replies.submit.status, replies.submit.body)
           : send(202, JSON.stringify({ job_id: "malformed-job", state: "queued", created: true }))
       }
-      if (req.method === "GET" && req.url?.startsWith("/status/")) return send(replies.status?.status ?? 200, state.statusBody)
+      if (req.method === "GET" && req.url?.startsWith("/status/")) return send(state.statusCode, state.statusBody)
       send(404, JSON.stringify({ detail: "Not Found" }))
     })
   })

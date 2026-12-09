@@ -57,7 +57,8 @@ export type StepOutcome = { state: StageJobState; jobId: string | null; reason: 
 const SOURCE = "stage1-job"
 
 export function idempotencyKey(key: StageJobKey): string {
-  return `${key.runId}:${key.step}:${key.round}`
+  // Postgres compares uuids in any case; the service compares keys as text, so one case for every run id.
+  return `${key.runId.toLowerCase()}:${key.step}:${key.round}`
 }
 
 const keyOf = (data: Stage1JobEventData): StageJobKey => ({
@@ -143,6 +144,8 @@ async function guarded<T>(body: () => Promise<T>): Promise<T> {
     if (error instanceof AssertionError) throw nonRetriable("internal_error", error.message, error)
     const message = error instanceof Error ? error.message : String(error)
     if (REASON_PREFIX.test(message)) throw error
+    // A permanent HTTP failure (400, 401, 403, 404, 413 …) is not retried; transient ones stay plain Errors.
+    if (error instanceof ExternalCallError && !error.retryable) throw nonRetriable(failureReason(error), message, error)
     throw new Error(`${failureReason(error)}: ${message}`, { cause: error })
   }
 }

@@ -378,7 +378,7 @@ export const stageJobs = pgTable(
     ),
     check(
       "stage_jobs_done_ck",
-      sql`(${t.state} = 'done') = (${t.resultSha256} IS NOT NULL AND ${t.resultBytes} IS NOT NULL) AND (${t.state} = 'done') = (${t.chargeUnits} = 1) AND ${t.chargeUnits} IN (0, 1)`
+      sql`(${t.state} = 'done') = (${t.resultSha256} IS NOT NULL) AND (${t.state} = 'done') = (${t.resultBytes} IS NOT NULL) AND (${t.state} = 'done') = (${t.chargeUnits} = 1) AND ${t.chargeUnits} IN (0, 1)`
     ),
     check(
       "stage_jobs_job_id_ck",

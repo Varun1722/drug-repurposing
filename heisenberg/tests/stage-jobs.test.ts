@@ -320,9 +320,14 @@ async function prepare(db: Db, key: StageJobKey, setup: Setup): Promise<void> {
 // Each break violates exactly one storage rule, and the message must name that rule.
 const BREAKS: { name: string; setup: Setup; set: string; names: RegExp; writeOnly?: true }[] = [
   { name: "done with charge_units 2", setup: "done", set: "charge_units = 2", names: /charge/i },
-  { name: "done without a hash", setup: "done", set: "result_sha256 = null", names: /sha256|hash/i },
-  { name: "done without result bytes", setup: "done", set: "result_bytes = null", names: /bytes/i },
-  { name: "done with an upper-case hash", setup: "done", set: "result_sha256 = upper(result_sha256)", names: /sha256|hash|hex/i },
+  { name: "done without a hash", setup: "done", set: "result_sha256 = null", names: /done iff result_sha256 set/ },
+  { name: "done without result bytes", setup: "done", set: "result_bytes = null", names: /done iff result_bytes set/ },
+  { name: "failed with a hash", setup: "epoch_changed", set: `result_sha256 = '${"a".repeat(64)}'`, names: /done iff result_sha256 set/ },
+  { name: "failed with result bytes", setup: "epoch_changed", set: "result_bytes = 1", names: /done iff result_bytes set/ },
+  { name: "submitted with a hash and bytes", setup: "submitted", set: `result_sha256 = '${"a".repeat(64)}', result_bytes = 1`, names: /done iff result_sha256 set/ },
+  // Both job id and submitted_at go, so the submitted_at pair still holds: only the job-id-from-submitted rule breaks.
+  { name: "done without a job id", setup: "done", set: "remote_job_id = null, submitted_at = null", names: /job.?id/i },
+  { name: "done with an upper-case hash", setup: "done", set: "result_sha256 = upper(result_sha256)", names: /^(?!.*done iff).*(sha256|hash|hex)/i },
   { name: "done without finished_at", setup: "done", set: "finished_at = null", names: /finished/i },
   { name: "failed without a reason", setup: "epoch_changed", set: "reason = null", names: /reason/i },
   { name: "failed with a reason word not in the list", setup: "epoch_changed", set: "reason = 'oops'", names: /reason/i },
