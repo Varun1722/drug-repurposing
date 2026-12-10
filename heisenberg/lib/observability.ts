@@ -83,6 +83,8 @@ interface RequestTrace {
   root?: LangfuseSpan
   userId?: string
   runId?: string
+  /** The pipeline step claimRunCall named (lib/runs.ts); the spend ledger attributes a run's reservations to it. */
+  runStep?: string
 }
 
 type Observation = LangfuseSpan | LangfuseGeneration
@@ -149,7 +151,7 @@ function rootSpan(state: RequestTrace): LangfuseSpan {
  * Record who and which run this request is for, once the route knows (after
  * claimRunCall). Tags the Sentry scope and the Langfuse trace.
  */
-export function setRunContext(userId: string, runId: string): void {
+export function setRunContext(userId: string, runId: string, step?: string): void {
   Sentry.setUser({ id: userId })
   Sentry.setTag("run_id", runId)
   const state = requestTrace.getStore()
@@ -157,12 +159,19 @@ export function setRunContext(userId: string, runId: string): void {
   Sentry.setTag("step", state.step)
   state.userId = userId
   state.runId = runId
+  if (step) state.runStep = step
   if (state.root) stampTraceAttributes(state.root)
 }
 
 /** The run this request is for, once setRunContext has recorded it (lib/llm.ts charges its tokens to it). */
 export function currentRunId(): string | undefined {
   return requestTrace.getStore()?.runId
+}
+
+/** The pipeline step this request is for: the one claimRunCall named, else the route's trace name. */
+export function currentStep(): string | undefined {
+  const state = requestTrace.getStore()
+  return state?.runStep ?? state?.step
 }
 
 /** Every span of a trace carries user and session, so Langfuse can group them. */

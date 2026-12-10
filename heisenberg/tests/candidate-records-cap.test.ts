@@ -55,7 +55,7 @@ const prepareInput = (n: number, topK = 1000): Obj => {
 async function withFullRun(fn: (db: Db, runId: string) => Promise<void>): Promise<void> {
   const { db, close } = await newTestDb()
   try {
-    const runId = await createRun(db, OWNER, "rheumatoid arthritis")
+    const runId = await createRun(db, OWNER, "rheumatoid arthritis", undefined, { approve: true })
     const input = bulk(100, 100)
     await doneJob(db, keyFor(runId, "candidates"), input.request, input.result, input.jobId)
     const saved = await saveStageOutput(db, OWNER, keyFor(runId, "candidates"), input as never)
@@ -195,7 +195,7 @@ describe("the per-run cap in storage", () => {
   it("(7) a 101-row bulk save writes no record: not_saved with record_refused, no row, no manifest", async () => {
     const { db, close } = await newTestDb()
     try {
-      const runId = await createRun(db, OWNER, "rheumatoid arthritis")
+      const runId = await createRun(db, OWNER, "rheumatoid arthritis", undefined, { approve: true })
       const input = bulk(101)
       const key = keyFor(runId, "candidates")
       await doneJob(db, key, input.request, input.result, input.jobId)
@@ -245,7 +245,7 @@ describe("the per-run cap in storage", () => {
 
   it("(7) the cap is per run: another run of the same owner saves its own 100", async () => {
     await withFullRun(async (db) => {
-      const other = await createRun(db, OWNER, "another disease")
+      const other = await createRun(db, OWNER, "another disease", undefined, { approve: true })
       const input = bulk(100, 100)
       const key = keyFor(other, "candidates")
       await doneJob(db, key, input.request, input.result, input.jobId)
@@ -258,7 +258,7 @@ describe("the per-run cap in storage", () => {
   it("(7) another owner's run and a missing run: null, nothing written", async () => {
     const { db, close } = await newTestDb()
     try {
-      const runId = await createRun(db, OWNER, "rheumatoid arthritis")
+      const runId = await createRun(db, OWNER, "rheumatoid arthritis", undefined, { approve: true })
       const input = bulk(3, 100)
       const key = keyFor(runId, "candidates")
       await doneJob(db, key, input.request, input.result, input.jobId)

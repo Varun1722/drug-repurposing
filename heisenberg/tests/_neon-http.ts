@@ -2,6 +2,9 @@
 // Each client call stands for one Neon HTTP request, so a test can count what a save costs, and the client
 // has no transactions. `counter.statements` keeps every statement and its parameters, so a test can scan what a
 // code path wrote (Neon's HTTP `transaction` is a batch; drizzle's neon-http throws on `transaction()`).
+// `hook.before` runs just before a statement reaches Postgres (not for the statements it issues itself), so a
+// test can let another request commit between two statements of one code path (008c: a cancel between reserve
+// and dispatch), the one interleaving PGlite's single connection otherwise hides.
 // Not a test file.
 
 import { PGlite } from "@electric-sql/pglite"
@@ -13,11 +16,25 @@ import { fileURLToPath } from "node:url"
 import type { Db } from "../lib/db"
 import * as schema from "../lib/db-schema"
 
-export async function newNeonHttpTestDb(): Promise<{ db: Db; pglite: PGlite; counter: { calls: number; statements: { sql: string; params: unknown[] }[] }; close: () => Promise<void> }> {
+export interface NeonHttpHook {
+  before: ((sql: string, params: unknown[]) => void | Promise<void>) | null
+}
+
+export async function newNeonHttpTestDb(): Promise<{ db: Db; pglite: PGlite; counter: { calls: number; statements: { sql: string; params: unknown[] }[] }; hook: NeonHttpHook; close: () => Promise<void> }> {
   const pglite = new PGlite()
   await migrate(pgliteDrizzle(pglite, { schema }), { migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) })
   const counter = { calls: 0, statements: [] as { sql: string; params: unknown[] }[] }
+  const hook: NeonHttpHook = { before: null }
+  let inHook = false
   const query = async (sql: string, params: unknown[] = [], opts?: { arrayMode?: boolean }) => {
+    if (hook.before && !inHook) {
+      inHook = true
+      try {
+        await hook.before(sql, params)
+      } finally {
+        inHook = false
+      }
+    }
     counter.calls++
     counter.statements.push({ sql, params })
     const r = await pglite.query(sql, params, { rowMode: opts?.arrayMode ? "array" : "object" })
@@ -29,5 +46,5 @@ export async function newNeonHttpTestDb(): Promise<{ db: Db; pglite: PGlite; cou
     },
   })
   const db = drizzle({ client: client as unknown as NeonQueryFunction<false, false>, schema })
-  return { db: db as unknown as Db, pglite, counter, close: () => pglite.close() }
+  return { db: db as unknown as Db, pglite, counter, hook, close: () => pglite.close() }
 }

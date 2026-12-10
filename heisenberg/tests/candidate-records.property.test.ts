@@ -14,6 +14,7 @@ import { after, before, describe, it } from "node:test"
 import { PGlite } from "@electric-sql/pglite"
 import { drizzle } from "drizzle-orm/pglite"
 import fc from "fast-check"
+import { addRunColumnsOf0012 } from "./_legacy-runs"
 
 import { getRunCandidates, saveRecordedCandidate } from "../lib/candidate-records"
 import type { Db } from "../lib/db"
@@ -47,6 +48,8 @@ async function migratedStore(upTo?: string): Promise<Store> {
   for (const file of files.filter((f) => upTo === undefined || f < upTo)) {
     for (const statement of readFileSync(join(MIGRATIONS, file), "utf8").split("--> statement-breakpoint")) await pg.exec(statement)
   }
+  // 008c: the reader selects every column of `runs`; a database from before 0007 carries 0012's at their defaults
+  if (upTo !== undefined) await addRunColumnsOf0012(pg)
   return { pg, db: drizzle(pg, { schema }) as unknown as Db }
 }
 
@@ -322,7 +325,7 @@ const p1 = (reader: Reader) =>
 const p2 = (writer: Writer) =>
   fc.asyncProperty(recordedArb, async (input) => {
     await clean(B)
-    const runId = await createRun(B.db, OWNER, "property")
+    const runId = await createRun(B.db, OWNER, "property", undefined, { approve: true })
     const ids = await writer(B.db, OWNER, runId, structuredClone(input))
     assert.ok(ids)
     const c = (await getRunCandidates(B.db, OWNER, runId))?.find((x) => x.candidateId === ids.candidateId)

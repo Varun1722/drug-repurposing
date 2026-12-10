@@ -10,6 +10,7 @@ import type { Db } from "./db"
 import { reportError } from "./observability"
 import { getRunOverlapRecord } from "./overlap-records"
 import { isRunId, ownsRun } from "./runs"
+import { readRunHalt } from "./spend"
 import { countStage1JobsInFlight, getStageJob } from "./stage-jobs"
 import { getRunStageOutcomes, getStageResult } from "./stage-results"
 import {
@@ -42,17 +43,21 @@ export interface RouteReply {
 
 const notFound = (): RouteReply => ({ status: 404, body: { error: "Run not found." } })
 
-/** The request body as text, counted in bytes while read: each chunk is cut at the remaining allowance of ROUTE_BODY_BYTES_MAX + 1 bytes and reading stops there, so a longer body is known to be too long without being held. */
-export async function readRouteBody(req: Request): Promise<string> {
+/**
+ * The request body as text, counted in bytes while read: each chunk is cut at the remaining allowance of `maxBytes` + 1
+ * bytes and reading stops there, so a longer body is known to be too long without being held. `maxBytes` defaults to
+ * ROUTE_BODY_BYTES_MAX; the run routes pass their own smaller caps (008c).
+ */
+export async function readRouteBody(req: Request, maxBytes: number = ROUTE_BODY_BYTES_MAX): Promise<string> {
   const reader = req.body?.getReader()
   if (reader === undefined) return ""
   const chunks: Uint8Array[] = []
   let size = 0
-  // Ends at the body's end or once ROUTE_BODY_BYTES_MAX + 1 bytes are held.
-  while (size <= ROUTE_BODY_BYTES_MAX) {
+  // Ends at the body's end or once maxBytes + 1 bytes are held.
+  while (size <= maxBytes) {
     const { done, value } = await reader.read()
     if (done) break
-    const piece = value.subarray(0, ROUTE_BODY_BYTES_MAX + 1 - size)
+    const piece = value.subarray(0, maxBytes + 1 - size)
     size += piece.byteLength
     chunks.push(piece)
   }
@@ -64,12 +69,20 @@ export async function readRouteBody(req: Request): Promise<string> {
  * Start one stage. 404 when the run is not the caller's or not a uuid; 413 over ROUTE_BODY_BYTES_MAX; 400 for
  * a body that is not `{kind, request}` (strict, `top_k` at most 100); 409 `key_conflict` when the stage has a
  * row for another request, and 200 with that row's state, no event, for the same one; 503 `capacity` when
- * the in-flight cap is reached; else the event is sent and the answer is 202, never waiting for the job. A stage
+ * the in-flight cap is reached; 409 `run_cancelled` or `approval_required` and 429 `deadline` or `budget_exhausted` when the
+ * run is cancelled, unapproved or stopped (008c: no event is sent for a run that may not start paid work); else the event is sent and the answer is 202, never waiting for the job. A stage
  * with a result row but no job row (reserve never reached the service) is closed: 409 `stage_closed` with its
  * save reason, no event, so a second POST never starts a run behind the first one's failure.
  */
 export async function handleStartStage1(deps: RouteDeps, ownerId: string, runId: string, rawBody: string): Promise<RouteReply> {
   if (!isRunId(runId) || !(await ownsRun(deps.db, ownerId, runId))) return notFound()
+  const halt = await readRunHalt(deps.db, runId)
+  if (halt?.state === "cancelled") return { status: 409, body: { error: "run_cancelled" } }
+  if (halt?.state === "stopped") {
+    return halt.reason === "approval_required"
+      ? { status: 409, body: { error: "approval_required" } }
+      : { status: 429, body: { error: halt.reason } }
+  }
   if (Buffer.byteLength(rawBody, "utf8") > ROUTE_BODY_BYTES_MAX) return { status: 413, body: { error: "request_too_large" } }
   let json: unknown
   try {

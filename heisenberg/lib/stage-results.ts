@@ -45,6 +45,7 @@ import {
   type StageJob,
   type StageJobKey,
   type StageJobReason,
+  type StageJobStopReason,
   type StoredStageJobRow,
 } from "./stage-jobs"
 
@@ -692,8 +693,8 @@ export async function saveStageOutput(
 export type ExecutionView =
   | { state: "not_started" }
   | {
-      state: "reserved" | "submitted" | "done" | "failed"
-      reason: StageJobReason | null
+      state: "reserved" | "submitted" | "done" | "failed" | "cancelled" | "stopped"
+      reason: StageJobReason | StageJobStopReason | null
       remoteJobId: string | null
       submitAttempts: number
       polls: number

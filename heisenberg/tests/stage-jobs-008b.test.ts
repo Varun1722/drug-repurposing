@@ -52,7 +52,7 @@ const MIN = 60_000
 async function withDb(fn: (db: Db, runId: string) => Promise<void>): Promise<void> {
   const { db, close } = await newTestDb()
   try {
-    await fn(db, await createRun(db, OWNER, "rheumatoid arthritis"))
+    await fn(db, await createRun(db, OWNER, "rheumatoid arthritis", undefined, { approve: true }))
   } finally {
     await close()
   }
@@ -116,7 +116,7 @@ describe("(8) the in-flight cap in the reserve insert", () => {
   it("counts reserved and submitted rows of every run and kind, and nothing else", () =>
     withDb(async (db, runId) => {
       assert.equal(await countStage1JobsInFlight(db), 0)
-      const other = await createRun(db, OWNER, "another")
+      const other = await createRun(db, OWNER, "another", undefined, { approve: true })
       await reserved(db, keyFor(runId, "candidates"))
       await submitted(db, keyFor(runId, "treatment_overlap"))
       await reserved(db, keyFor(other, "candidates"))
@@ -280,7 +280,7 @@ describe("(9) the sweeper", () => {
     const { db, pglite, counter, close } = await newNeonHttpTestDb()
     try {
       void pglite
-      const runId = await createRun(db, OWNER, "rheumatoid arthritis")
+      const runId = await createRun(db, OWNER, "rheumatoid arthritis", undefined, { approve: true })
       const total = SWEEP_BATCH_MAX + 1
       for (let round = 1; round <= total; round++) await reserved(db, keyFor(runId, "candidates", round))
       // round 1 is the oldest, round 101 the youngest, all past 30 minutes.

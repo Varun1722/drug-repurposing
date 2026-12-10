@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth"
 import { claimRunCall, saveRunStep } from "@/lib/runs"
 import { queryPrompt } from "@/lib/llm"
 import { promptVersions } from "@/lib/prompts"
-import { errorPayload, routeBudget } from "@/lib/retry"
+import { errorPayload, routeBudget, RunStoppedError } from "@/lib/retry"
 import { readDockingResults, type WorkerResult } from "@/lib/saved-scores"
 import { STAGE_LABELS, groupForReport } from "@/lib/stage"
 import type { DockingResult, DockingTarget } from "@/lib/types"
@@ -71,7 +71,7 @@ async function handlePost(req: Request) {
     }
 
     // Spends one call of the caller's run before any paid work (lib/runs.ts).
-    const run = await claimRunCall(user.userId, runId)
+    const run = await claimRunCall(user.userId, runId, "report")
     if (run instanceof Response) return run
 
     // Build overview per target
@@ -151,7 +151,7 @@ async function handlePost(req: Request) {
     })
     return NextResponse.json({ resultsMd, promptVersions: versions, ...(saved ? { warnings: [saved] } : {}) })
   } catch (error) {
-    reportError("report", error)
+    if (!(error instanceof RunStoppedError)) reportError("report", error)
     const { status, body } = errorPayload(error)
     return NextResponse.json(body, { status })
   }

@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth"
 import { claimRunCall, saveRunStep } from "@/lib/runs"
 import { queryPromptStructured, LLMOutputError } from "@/lib/llm"
 import { ReasoningDecisionSchema } from "@/lib/llm-schemas"
-import { errorPayload } from "@/lib/retry"
+import { errorPayload, RunStoppedError } from "@/lib/retry"
 import { MAX_DOCKING_ROUND, mayExpandAfter } from "@/lib/rounds"
 import { readDockingResults, type WorkerResult } from "@/lib/saved-scores"
 import type { ReasoningDecision } from "@/lib/types"
@@ -42,7 +42,7 @@ async function handlePost(req: Request) {
     }
 
     // Spends one call of the caller's run before any paid work (lib/runs.ts).
-    const run = await claimRunCall(user.userId, runId)
+    const run = await claimRunCall(user.userId, runId, "analyze")
     if (run instanceof Response) return run
 
     const respond = async (decision: ReasoningDecision) => {
@@ -117,7 +117,7 @@ async function handlePost(req: Request) {
 
     return await respond(decision)
   } catch (error) {
-    reportError("analyze", error)
+    if (!(error instanceof RunStoppedError)) reportError("analyze", error)
     const { status, body } = errorPayload(error)
     return NextResponse.json(body, { status })
   }

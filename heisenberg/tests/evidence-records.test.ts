@@ -564,8 +564,10 @@ describe("saving and reading claims", () => {
         meta: { last_updated: CLAIMS.source.source_last_updated, license: CLAIMS.terms.url },
         results: [{ set_id: randomUUID(), id: randomUUID(), version: CLAIMS.source.spl_version, effective_time: LABEL.effective_time, description: ["hello world"] }],
       }
-      Buffer.from("x") // so the next small Buffer does not start a fresh pool
-      const pooled = Buffer.from(JSON.stringify(second))
+      // A small Buffer comes from Node's shared 8 KiB pool; one that starts a fresh pool sits at offset 0, so allocate until one does not
+      // (what ran before this test, e.g. other tests' hashing, decides where the pool stands).
+      let pooled = Buffer.from(JSON.stringify(second))
+      while (pooled.byteOffset === 0) pooled = Buffer.from(JSON.stringify(second))
       assert.notEqual(pooled.byteOffset, 0, "the Buffer starts partway into its memory")
       assert.ok(pooled.buffer.byteLength > pooled.length)
 

@@ -24,10 +24,23 @@ import {
 import { sql } from "drizzle-orm"
 import { STAGES } from "./types"
 
-export const RUN_STATUSES = ["running", "done", "failed"] as const
+/** `cancelled` is final: a cancel sets it where the run was running, and a later step save never changes it (lib/runs.ts). */
+export const RUN_STATUSES = ["running", "done", "failed", "cancelled"] as const
 /** A step row is written when the step ends, so a step that never finished has no row. */
 export const STEP_STATUSES = ["done", "failed"] as const
-export const JOB_STATUSES = ["running", "done", "failed"] as const
+export const JOB_STATUSES = ["running", "done", "failed", "cancelled"] as const
+/** Where a cancel asked the docking worker to stop a job: it did, it has no cancel (404), or the call failed. */
+export const DOCK_REMOTE_CANCELS = ["cancelled", "unavailable", "failed"] as const
+export const RUN_MODES_DB = ["fast", "deep"] as const
+/** `request`: POST /api/runs carried approve: true; `approve_route`: POST /api/runs/{id}/approve. */
+export const APPROVAL_BASES = ["request", "approve_route"] as const
+/** Why a run's paid work ended, first writer wins (lib/spend.ts). `cancelled` is the researcher's choice; the others are the run's own limits. */
+export const RUN_STOP_REASONS = ["cancelled", "budget_exhausted", "deadline", "overrun"] as const
+export const SPEND_KINDS = ["llm", "exa", "dock", "stage1"] as const
+export const SPEND_STATES = ["reserved", "dispatched", "settled", "released"] as const
+/** How a reservation ended: the four charge words (a settlement) or `released` (never sent, not charged). */
+export const SPEND_CHARGE_BASES = ["measured", "refused", "estimated", "estimate_unconfirmed"] as const
+export const SPEND_BASES = [...SPEND_CHARGE_BASES, "released"] as const
 /** Pipeline steps saved as run_steps rows. Docking has its own tables (dock_jobs, docking_results). */
 export const RUN_STEPS = ["review", "structures", "analyze", "expand", "report", "paper"] as const
 export const CHAT_ROLES = ["system", "user", "assistant"] as const
@@ -71,14 +84,68 @@ export const runs = pgTable(
     model: text("model"),
     /** Paid route calls made for this run, capped by MAX_CALLS_PER_RUN (claimRunCall in lib/runs.ts). */
     calls: integer("calls").notNull().default(0),
-    /** LLM tokens (prompt + completion) spent for this run, capped by MAX_TOKENS_PER_RUN (lib/llm.ts, chargeRunTokens in lib/runs.ts). */
+    /** LLM tokens (prompt + completion) spent for this run: written only by lib/spend.ts when an attempt settles. */
     tokens: integer("tokens").notNull().default(0),
+    // ---- slice 008c: the estimate, its approval and the spend ledger's counters (lib/spend.ts) ----
+    mode: text("mode", { enum: RUN_MODES_DB }).notNull().default("deep"),
+    /** What the run is expected to cost (lib/estimates.ts), written once at creation and never edited. */
+    estimate: jsonb("estimate").$type<unknown>(),
+    estimateSha256: text("estimate_sha256"),
+    /** The hash the researcher approved; no paid attempt starts unless it equals estimate_sha256. */
+    approvedEstimateSha256: text("approved_estimate_sha256"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    approvalBasis: text("approval_basis", { enum: APPROVAL_BASES }),
+    /** approved_at plus the mode's deadline: the last moment a paid attempt may start (database clock). */
+    deadlineAt: timestamp("deadline_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    stopReason: text("stop_reason", { enum: RUN_STOP_REASONS }),
+    stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+    // Counters, never sums: the ceiling check reads these, because a sum() reads the statement's snapshot and two parallel reserves would both pass.
+    /** µUSD held by reservations in state reserved or dispatched. */
+    reservedMicrousd: integer("reserved_microusd").notNull().default(0),
+    /** µUSD charged by settled reservations. */
+    spentMicrousd: integer("spent_microusd").notNull().default(0),
+    reservedTokens: integer("reserved_tokens").notNull().default(0),
+    /** LLM and Exa reservations in state reserved or dispatched. */
+    inFlight: integer("in_flight").notNull().default(0),
+    /** µUSD by which settled actuals exceeded their reservations; any number above 0 is a broken provider assumption. */
+    overrunMicrousd: integer("overrun_microusd").notNull().default(0),
     /** Creation order. Timestamps can tie, so lists sort on this. */
     seq: integer("seq").generatedAlwaysAsIdentity(),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("runs_owner_seq_idx").on(t.ownerId, t.seq.desc())]
+  (t) => [
+    index("runs_owner_seq_idx").on(t.ownerId, t.seq.desc()),
+    check("runs_mode_ck", sql`${t.mode} IN ('fast', 'deep')`),
+    check(
+      "runs_counters_ck",
+      sql`${t.calls} >= 0 AND ${t.tokens} >= 0 AND ${t.reservedMicrousd} >= 0 AND ${t.spentMicrousd} >= 0 AND ${t.reservedTokens} >= 0 AND ${t.inFlight} >= 0 AND ${t.overrunMicrousd} >= 0`
+    ),
+    // I5: an approval names exactly the stored estimate (a NULL comparison would pass a CHECK, so both are tested for NULL).
+    check(
+      "runs_approval_ck",
+      sql`(${t.approvedEstimateSha256} IS NULL AND ${t.approvedAt} IS NULL AND ${t.approvalBasis} IS NULL AND ${t.deadlineAt} IS NULL)
+        OR (${t.approvedEstimateSha256} IS NOT NULL AND ${t.approvedEstimateSha256} = ${t.estimateSha256}
+          AND ${t.approvedAt} IS NOT NULL AND ${t.deadlineAt} IS NOT NULL AND ${t.approvalBasis} IS NOT NULL AND ${t.approvalBasis} IN ('request', 'approve_route'))`
+    ),
+    // I7: stop_reason and stopped_at are set together, and a cancel always leaves a reason.
+    check(
+      "runs_stop_ck",
+      sql`(${t.stopReason} IS NULL) = (${t.stoppedAt} IS NULL) AND (${t.cancelledAt} IS NULL OR ${t.stopReason} IS NOT NULL)
+        AND (${t.stopReason} IS NULL OR ${t.stopReason} IN ('cancelled', 'budget_exhausted', 'deadline', 'overrun'))`
+    ),
+    // No approval without an estimate either: with a NULL hash the equality in runs_approval_ck is NULL and passes, so this check holds it.
+    check(
+      "runs_estimate_ck",
+      sql`(${t.estimate} IS NULL) = (${t.estimateSha256} IS NULL) AND (${t.approvedEstimateSha256} IS NULL OR ${t.estimateSha256} IS NOT NULL)`
+    ),
+    // I2: spent plus reserved stays inside the pinned ceiling (the environment only lowers it) unless an overrun was recorded.
+    check(
+      "runs_ceiling_ck",
+      sql`${t.overrunMicrousd} > 0 OR ${t.spentMicrousd} + ${t.reservedMicrousd} <= CASE ${t.mode} WHEN 'fast' THEN 2500000 ELSE 10000000 END`
+    ),
+  ]
 )
 
 export const runSteps = pgTable(
@@ -111,10 +178,64 @@ export const dockJobs = pgTable(
       .references(() => runs.id, { onDelete: "cascade" }),
     round: integer("round").notNull(),
     status: text("status", { enum: JOB_STATUSES }).notNull().default("running"),
+    /** Set when a cancel asked the worker to stop this job (slice 008c); null otherwise. */
+    remoteCancel: text("remote_cancel", { enum: DOCK_REMOTE_CANCELS }),
     createdAt: createdAt(),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (t) => [index("dock_jobs_run_idx").on(t.runId)]
+)
+
+/**
+ * The spend ledger (slice 008c, written and read by lib/spend.ts): one row per paid attempt, the worst
+ * case reserved before it is sent and the charge settled after. The run row's counters are the sums of
+ * these rows (invariant I3); getRunBudget re-sums them and asserts it.
+ */
+export const spendReservations = pgTable(
+  "spend_reservations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    kind: text("kind", { enum: SPEND_KINDS }).notNull(),
+    state: text("state", { enum: SPEND_STATES }).notNull().default("reserved"),
+    basis: text("basis", { enum: SPEND_BASES }),
+    estimateMicrousd: integer("estimate_microusd").notNull(),
+    estimateTokens: integer("estimate_tokens").notNull(),
+    actualMicrousd: integer("actual_microusd"),
+    actualTokens: integer("actual_tokens"),
+    /** The measured actual exceeded the reservation: a provider broke an assumption. */
+    overrun: boolean("overrun").notNull().default(false),
+    createdAt: createdAt(),
+    dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("spend_reservations_run_key_uq").on(t.runId, t.key),
+    check("spend_kind_ck", sql`${t.kind} IN ('llm', 'exa', 'dock', 'stage1')`),
+    // I4: reserved -> dispatched -> settled, or reserved -> released; the basis and the actual say which.
+    check(
+      "spend_state_ck",
+      // coalesce: a NULL basis would make a comparison NULL, and a CHECK passes on NULL.
+      sql`${t.state} IN ('reserved', 'dispatched', 'settled', 'released')
+        AND (${t.state} = 'settled') = coalesce(${t.actualMicrousd} IS NOT NULL AND ${t.actualTokens} IS NOT NULL
+          AND ${t.basis} IN ('measured', 'refused', 'estimated', 'estimate_unconfirmed'), false)
+        AND (${t.state} = 'released') = coalesce(${t.basis} = 'released' AND ${t.actualMicrousd} IS NULL AND ${t.actualTokens} IS NULL, false)
+        AND (${t.state} IN ('reserved', 'dispatched')) = (${t.basis} IS NULL AND ${t.actualMicrousd} IS NULL AND ${t.actualTokens} IS NULL)
+        AND (${t.state} NOT IN ('dispatched', 'settled') OR ${t.dispatchedAt} IS NOT NULL) AND (${t.state} <> 'reserved' OR ${t.dispatchedAt} IS NULL)
+        AND (${t.state} IN ('settled', 'released')) = (${t.settledAt} IS NOT NULL)`
+    ),
+    check(
+      "spend_actual_ck",
+      sql`${t.overrun} OR ${t.actualMicrousd} IS NULL OR ${t.actualTokens} IS NULL OR (${t.actualMicrousd} <= ${t.estimateMicrousd} AND ${t.actualTokens} <= ${t.estimateTokens})`
+    ),
+    check(
+      "spend_nonneg_ck",
+      sql`${t.estimateMicrousd} >= 0 AND ${t.estimateTokens} >= 0 AND coalesce(${t.actualMicrousd}, 0) >= 0 AND coalesce(${t.actualTokens}, 0) >= 0`
+    ),
+  ]
 )
 
 export const dockingResults = pgTable(
@@ -327,7 +448,8 @@ export const evidenceRecords = pgTable(
   ]
 )
 
-export const STAGE_JOB_STATES = ["reserved", "submitted", "done", "failed"] as const
+/** `cancelled`: the researcher stopped the run; `stopped`: the run's own limits ended it; `failed` means something broke. */
+export const STAGE_JOB_STATES = ["reserved", "submitted", "done", "failed", "cancelled", "stopped"] as const
 export const STAGE_JOB_REASONS = [
   "epoch_changed",
   "job_failed",
@@ -345,6 +467,9 @@ export const STAGE_JOB_REASONS = [
   // 008b: the sweeper fails a row nobody finished.
   "abandoned",
 ] as const
+
+/** The reasons a `stopped` row carries (a `cancelled` row has none). */
+export const STAGE_JOB_STOP_REASONS = ["deadline", "budget_exhausted", "approval_required"] as const
 
 /**
  * One remote stage 1 job per idempotency key (run, step, round), written and read by lib/stage-jobs.ts
@@ -364,7 +489,7 @@ export const stageJobs = pgTable(
     requestSha256: text("request_sha256").notNull(),
     remoteJobId: text("remote_job_id"),
     state: text("state", { enum: STAGE_JOB_STATES }).notNull().default("reserved"),
-    reason: text("reason", { enum: STAGE_JOB_REASONS }),
+    reason: text("reason", { enum: [...STAGE_JOB_REASONS, ...STAGE_JOB_STOP_REASONS] }),
     remoteError: jsonb("remote_error").$type<unknown>(),
     resultSha256: text("result_sha256"),
     resultBytes: integer("result_bytes"),
@@ -378,12 +503,12 @@ export const stageJobs = pgTable(
   (t) => [
     unique("stage_jobs_key_uq").on(t.runId, t.step, t.round),
     check("stage_jobs_round_ck", sql`${t.round} > 0`),
-    check("stage_jobs_state_ck", sql`${t.state} IN ('reserved', 'submitted', 'done', 'failed')`),
+    check("stage_jobs_state_ck", sql`${t.state} IN ('reserved', 'submitted', 'done', 'failed', 'cancelled', 'stopped')`),
     check(
       "stage_jobs_reason_ck",
-      sql`(${t.state} = 'failed') = (${t.reason} IS NOT NULL) AND (${t.reason} IS NULL OR ${t.reason} IN (${sql.raw(
-        STAGE_JOB_REASONS.map((r) => `'${r}'`).join(", ")
-      )}))`
+      sql`(${t.state} IN ('failed', 'stopped')) = (${t.reason} IS NOT NULL) AND (${t.reason} IS NULL
+        OR (${t.state} = 'failed' AND ${t.reason} IN (${sql.raw(STAGE_JOB_REASONS.map((r) => `'${r}'`).join(", "))}))
+        OR (${t.state} = 'stopped' AND ${t.reason} IN (${sql.raw(STAGE_JOB_STOP_REASONS.map((r) => `'${r}'`).join(", "))})))`
     ),
     check(
       "stage_jobs_done_ck",
@@ -394,7 +519,7 @@ export const stageJobs = pgTable(
       sql`(${t.state} NOT IN ('submitted', 'done') OR ${t.remoteJobId} IS NOT NULL) AND (${t.submittedAt} IS NULL) = (${t.remoteJobId} IS NULL)`
     ),
     check("stage_jobs_remote_error_ck", sql`${t.remoteError} IS NULL OR ${t.reason} = 'job_failed'`),
-    check("stage_jobs_finished_ck", sql`(${t.finishedAt} IS NOT NULL) = (${t.state} IN ('done', 'failed'))`),
+    check("stage_jobs_finished_ck", sql`(${t.finishedAt} IS NOT NULL) = (${t.state} IN ('done', 'failed', 'cancelled', 'stopped'))`),
     check("stage_jobs_request_ck", sql`${t.requestSha256} ~ '^[0-9a-f]{64}$'`),
     check(
       "stage_jobs_result_ck",

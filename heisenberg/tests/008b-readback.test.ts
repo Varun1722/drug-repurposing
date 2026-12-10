@@ -56,7 +56,7 @@ async function build(name: string): Promise<Built> {
   const client = new PGlite(join(dir, "pg"))
   const db = drizzle(client, { schema }) as unknown as Db
   await migrate(drizzle(client, { schema }), { migrationsFolder: MIGRATIONS })
-  const runId = await createRun(db, OWNER, "rheumatoid arthritis")
+  const runId = await createRun(db, OWNER, "rheumatoid arthritis", undefined, { approve: true })
   const candidates = resultWithRows(ROWS)
   const request = { ...candidatesRequest(), top_k: 100 }
   const cand = candidatesInput(candidates, request)

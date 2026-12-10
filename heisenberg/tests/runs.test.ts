@@ -28,7 +28,10 @@ import {
   withoutPdbText,
 } from "../lib/runs"
 import type { DockingResult } from "../lib/types"
+import { CEILINGS, estimateRun, estimateSha256 } from "../lib/estimates"
+import { cancelRun } from "../lib/spend"
 import { newTestDb } from "./_db"
+import { rowsOf } from "./_stage1-results"
 
 let db: Db
 let close: () => Promise<void>
@@ -274,5 +277,39 @@ describe("withoutPdbText", () => {
   it("drops the PDB text and keeps everything else", () => {
     const out = withoutPdbText([{ protein: "EGFR", pdbId: "1ABC", pdbContentB64: "AAAA", ligands: [1] }])
     assert.deepEqual(out, [{ protein: "EGFR", pdbId: "1ABC", ligands: [1] }])
+  })
+})
+
+describe("008c: a run's estimate, approval and final cancel", () => {
+  const row = async (id: string) => (await rowsOf(db, sql`select * from runs where id = ${id}`))[0]
+
+  it("createRun with no options is a Deep run with its estimate and hash recorded and no approval: nothing paid can start", async () => {
+    const id = await createRun(db, "user_a", "asthma")
+    const r = await row(id)
+    assert.equal(r.mode, "deep")
+    assert.equal(r.estimate_sha256, estimateSha256(estimateRun("deep", process.env)))
+    assert.deepEqual(r.estimate.ceilings, CEILINGS.deep)
+    assert.equal(r.approved_at, null)
+    assert.equal(r.approved_estimate_sha256, null)
+    assert.equal(r.deadline_at, null, "the deadline starts at approval")
+  })
+
+  it("createRun with approve records basis `request`, the stored hash, and a deadline of approval + the mode's deadline", async () => {
+    const id = await createRun(db, "user_a", "asthma", undefined, { mode: "fast", approve: true })
+    const r = await row(id)
+    assert.equal(r.mode, "fast")
+    assert.equal(r.approval_basis, "request")
+    assert.equal(r.approved_estimate_sha256, r.estimate_sha256)
+    assert.equal(new Date(r.deadline_at).getTime() - new Date(r.approved_at).getTime(), CEILINGS.fast.deadlineMs)
+  })
+
+  it("a saved step never changes a cancelled run's status: cancelled is final, whether the step is done or failed", async () => {
+    const id = await createRun(db, "user_a", "asthma", undefined, { approve: true })
+    await cancelRun(db, "user_a", id)
+    await saveStep(db, id, { step: "paper", output: { paperMd: "x" } })
+    assert.equal((await row(id)).status, "cancelled", "a finished paper does not turn a cancelled run into done")
+    await saveStep(db, id, { step: "review", status: "failed", error: "late failure" })
+    assert.equal((await row(id)).status, "cancelled")
+    assert.equal((await getRunDetail(db, "user_a", id))!.steps.length, 2, "the steps themselves are still saved: nothing a stop finished is thrown away")
   })
 })

@@ -9,7 +9,7 @@ import { search3dSimilar } from "@/lib/pubchem"
 import { readDockingResults, type WorkerResult } from "@/lib/saved-scores"
 import type { ReasoningDecision, DockingTarget, Ligand, Stage } from "@/lib/types"
 import { shortenDrugName } from "@/lib/types"
-import { errorPayload, toWarning, type FailureWarning } from "@/lib/retry"
+import { errorPayload, toWarning, type FailureWarning, RunStoppedError } from "@/lib/retry"
 import { reportError, traced } from "@/lib/observability"
 
 export const maxDuration = 120
@@ -45,7 +45,7 @@ async function handlePost(req: Request) {
     }
 
     // Spends one call of the caller's run before any paid work (lib/runs.ts).
-    const run = await claimRunCall(user.userId, runId)
+    const run = await claimRunCall(user.userId, runId, "expand")
     if (run instanceof Response) return run
 
     const newLigandsByProtein: Record<string, Ligand[]> = {}
@@ -210,7 +210,7 @@ async function handlePost(req: Request) {
 
     return NextResponse.json({ newTargets, warnings })
   } catch (error) {
-    reportError("expand", error)
+    if (!(error instanceof RunStoppedError)) reportError("expand", error)
     const { status, body } = errorPayload(error)
     return NextResponse.json(body, { status })
   }

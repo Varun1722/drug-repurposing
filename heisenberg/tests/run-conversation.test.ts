@@ -80,6 +80,24 @@ describe("runProgress", () => {
   })
 })
 
+describe("008c: a cancelled run", () => {
+  const now = Date.parse("2026-11-30T12:00:00.000Z")
+  it("reads as cancelled however recently it was touched (the researcher's choice, not a quiet run)", () => {
+    assert.equal(runProgress({ status: "cancelled", updatedAt: now }, now), "cancelled")
+  })
+
+  it("has a label of its own in the read-only results panel, distinct from the other three (no `undefined` badge)", () => {
+    const labels = (["done", "failed", "running", "cancelled"] as const).map((status) => {
+      const label = savedRunToPanelProps(saved({}, status)).savedRun?.label
+      assert.equal(typeof label, "string", status)
+      assert.ok(label!.length > 0, status)
+      return label
+    })
+    assert.equal(new Set(labels).size, 4)
+    assert.match(savedRunToPanelProps(saved({}, "cancelled")).savedRun!.label, /cancel/i)
+  })
+})
+
 describe("savedRunToMessages", () => {
   it("asks the disease, then answers with the paper when there is one", () => {
     const [q, a] = savedRunToMessages(saved())

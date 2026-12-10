@@ -18,6 +18,7 @@ import { AssertionError } from "../lib/assert"
 import { getRunCandidates } from "../lib/candidate-records"
 import type { Db } from "../lib/db"
 import { getRunOverlapRecord } from "../lib/overlap-records"
+import { STAGE1_JOB_MICROUSD } from "../lib/estimates"
 import { createRun } from "../lib/runs"
 import {
   POLLS_MAX,
@@ -62,8 +63,12 @@ import {
 
 const NOW = new Date("2026-12-10T12:00:00.000Z")
 const REQUESTS = { candidates: candidatesRequest, treatment_overlap: overlapRequest } as const
-/** The statements one step body may cost: one, but `save` reads the job row, writes, reads the rows back and reads the manifest by id (each of those is one statement). */
-const STATEMENTS_MAX: Record<string, number> = { save: 4 }
+/**
+ * The statements one step body may cost, each one round trip. 008a: one, but `save` reads the job row, writes, reads the rows back and
+ * reads the manifest by id (4). 008c adds the spend gate: reserve (the cancel read folded in), submit (reserve, dispatch, record),
+ * poll (the cancel read, the record, the settlement). A bound, never a loop.
+ */
+const statementsMax = (id: string): number => (id === "save" ? 4 : id === "submit" ? 5 : id.startsWith("poll") ? 3 : 2)
 
 class Died extends Error {}
 
@@ -118,7 +123,8 @@ async function scenario(
   const { db, pglite, counter, close } = await newNeonHttpTestDb()
   const double = await startStage1Double(opts.double)
   try {
-    const runId = await createRun(db, OWNER, "rheumatoid arthritis")
+    // 008c: a paid step needs an approved run (the browser approves on the researcher's behalf).
+    const runId = await createRun(db, OWNER, "rheumatoid arthritis", undefined, { approve: true })
     const request = opts.request ?? REQUESTS[kind]()
     const data = { ownerId: OWNER, runId, round: 1, kind, request: structuredClone(request) } as unknown as Stage1JobEventData
     const deps: WorkflowDeps = {
@@ -131,6 +137,7 @@ async function scenario(
       budget: CAND_FIXTURE.pins.budget,
       pins: STAGE1_SOURCE_PINS,
       now: () => NOW,
+      stage1PriceMicrousd: STAGE1_JOB_MICROUSD,
     } as WorkflowDeps
     const key = keyFor(runId, kind)
     const violations: string[] = []
@@ -149,7 +156,7 @@ async function scenario(
             try {
               const out = clone(await body())
               const used = counter.calls - before
-              if (used > (STATEMENTS_MAX[id] ?? 1)) violations.push(`step ${id} ran ${used} SQL statements`)
+              if (used > statementsMax(id)) violations.push(`step ${id} ran ${used} SQL statements`)
               if (hooks.dieBeforeRecord?.includes(id) && !died.has(`b${id}`)) {
                 died.add(`b${id}`)
                 throw new Died(id)
@@ -721,7 +728,7 @@ describe("(6) a corrupt artifact", () => {
 
 describe("(8) the in-flight cap in reserve", () => {
   const fill = async (w: World, n: number) => {
-    const other = await createRun(w.db, OWNER, "another")
+    const other = await createRun(w.db, OWNER, "another", undefined, { approve: true })
     for (let round = 1; round <= n; round++) await reserveStageJob(w.db, keyFor(other, "candidates", round), EPOCH, digestOf("candidates", candidatesRequest()), 100)
     return other
   }
@@ -1052,7 +1059,7 @@ const stopBeforeSave = (w: World, result?: unknown) =>
 describe("S1 a stale first writer: a stage closed by a not_saved row with no job is not started again", () => {
   it("reserve refused (the cap), onFailure writes the no-job row; a second POST of the same key answers 409 stage_closed, sends nothing; GET works", () =>
     scenario(async (w) => {
-      const other = await createRun(w.db, OWNER, "another")
+      const other = await createRun(w.db, OWNER, "another", undefined, { approve: true })
       for (let round = 1; round <= 4; round++) await reserveStageJob(w.db, keyFor(other, "candidates", round), EPOCH, digestOf("candidates", candidatesRequest()), 100)
       const run = await w.drive()
       assert.ok(run.err instanceof Error)

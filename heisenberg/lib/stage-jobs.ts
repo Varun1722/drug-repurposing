@@ -8,12 +8,18 @@
 import { sql, type SQL } from "drizzle-orm"
 import { assert } from "./assert"
 import type { Db } from "./db"
-import { STAGE_JOB_REASONS, STAGE_JOB_STATES } from "./db-schema"
+import { STAGE_JOB_REASONS, STAGE_JOB_STATES, STAGE_JOB_STOP_REASONS } from "./db-schema"
 import { isRunId } from "./runs"
+import { closeStatement, openReservation, runHaltedSql, type Reservation } from "./spend"
 
-export { STAGE_JOB_REASONS, STAGE_JOB_STATES } from "./db-schema"
+export { STAGE_JOB_REASONS, STAGE_JOB_STATES, STAGE_JOB_STOP_REASONS } from "./db-schema"
 export type StageJobState = (typeof STAGE_JOB_STATES)[number]
+/** Why a `failed` row failed: something broke. */
 export type StageJobReason = (typeof STAGE_JOB_REASONS)[number]
+/** Why a `stopped` row stopped: the run's own limits. */
+export type StageJobStopReason = (typeof STAGE_JOB_STOP_REASONS)[number]
+/** What halts a stage at a step boundary: the researcher's cancel, or a limit. */
+export type StageHalt = { state: "cancelled" } | { state: "stopped"; reason: StageJobStopReason }
 export const STAGE1_CANDIDATES_STEP = "stage1_candidates"
 export const STAGE1_TREATMENT_OVERLAP_STEP = "stage1_treatment_overlap"
 /** Submits per key, every outcome counted; Inngest's 4 tries per run make this at most 2 runs' worth. */
@@ -43,7 +49,7 @@ export interface StageJob {
   requestSha256: string
   remoteJobId: string | null
   state: StageJobState
-  reason: StageJobReason | null
+  reason: StageJobReason | StageJobStopReason | null
   remoteError: unknown | null
   resultSha256: string | null
   resultBytes: number | null
@@ -125,10 +131,15 @@ const toDateOrNull = (value: Date | string | null) => (value === null ? null : t
 export function openStageJobRow(row: StoredStageJobRow): StageJob {
   const at = `stage job ${row.id}`
   const state = row.state as StageJobState
-  const reason = row.reason as StageJobReason | null
+  const reason = row.reason as StageJobReason | StageJobStopReason | null
   assert(STAGE_JOB_STATES.includes(state), `${at}: unknown state`)
-  assert(reason === null || STAGE_JOB_REASONS.includes(reason), `${at}: unknown reason`)
-  assert((state === "failed") === (reason !== null), `${at}: failed iff reason set`)
+  assert((state === "failed" || state === "stopped") === (reason !== null), `${at}: failed or stopped iff reason set`)
+  assert(
+    reason === null ||
+      (state === "failed" && (STAGE_JOB_REASONS as readonly string[]).includes(reason)) ||
+      (state === "stopped" && (STAGE_JOB_STOP_REASONS as readonly string[]).includes(reason)),
+    `${at}: unknown reason`
+  )
   const done = state === "done"
   assert(done === (row.result_sha256 !== null), `${at}: done iff result_sha256 set`)
   assert(done === (row.result_bytes !== null), `${at}: done iff result_bytes set`)
@@ -137,7 +148,7 @@ export function openStageJobRow(row: StoredStageJobRow): StageJob {
   assert((row.submitted_at === null) === (row.remote_job_id === null), `${at}: submitted_at iff job id`)
   assert(row.remote_error === null || reason === "job_failed", `${at}: remote_error without job_failed`)
   assert(row.remote_error === null || isJobError(row.remote_error), `${at}: remote_error is not {code, exception}`)
-  assert((row.finished_at === null) === !(done || state === "failed"), `${at}: finished_at iff terminal`)
+  assert((row.finished_at === null) === (state === "reserved" || state === "submitted"), `${at}: finished_at iff terminal`)
   assert(row.result_sha256 === null || SHA256_HEX.test(row.result_sha256), `${at}: result_sha256 not hex`)
   assert(SHA256_HEX.test(row.request_sha256), `${at}: request_sha256 not hex`)
   assert(row.result_bytes === null || row.result_bytes >= 0, `${at}: negative result_bytes`)
@@ -180,7 +191,8 @@ async function mustExist(db: Db, query: SQL): Promise<StageJob> {
 /**
  * Insert the row for this key with this epoch and request digest; an existing row is returned unchanged
  * (the first epoch and digest win; the caller compares the digest). When the key has no row and
- * `inFlightMax` rows (all keys) are `reserved` or `submitted`, nothing is inserted and the result is null.
+ * `inFlightMax` rows (all keys) are `reserved` or `submitted`, or the run is cancelled, unapproved, stopped or past its
+ * deadline (008c: a stage that never began writes no row), nothing is inserted and the result is null.
  * The count and the insert are one statement, which is exact only while one reserve runs at a time (the
  * workflow's global concurrency limit of 1); raising that limit needs a lock on the count first.
  */
@@ -200,8 +212,9 @@ export async function reserveStageJob(
     db,
     sql`INSERT INTO stage_jobs (run_id, step, round, service_epoch, request_sha256)
       SELECT ${key.runId}::uuid, ${key.step}::text, ${key.round}::integer, ${epoch}::text, ${requestSha256}::text
-      WHERE EXISTS (SELECT 1 FROM stage_jobs WHERE ${where(key)})
-        OR (SELECT count(*) FROM stage_jobs WHERE ${NON_TERMINAL}) < ${inFlightMax}
+      WHERE NOT ${runHaltedSql(key.runId)}
+        AND (EXISTS (SELECT 1 FROM stage_jobs WHERE ${where(key)})
+          OR (SELECT count(*) FROM stage_jobs WHERE ${NON_TERMINAL}) < ${inFlightMax})
       ON CONFLICT (run_id, step, round) DO UPDATE SET service_epoch = stage_jobs.service_epoch
       RETURNING *`
   )
@@ -254,11 +267,6 @@ export async function sweepStageJobs(
   )) as unknown as { rows: unknown[] }
   return { failedRows: failed.rows.length, unsavedResults: unsaved.rows.length }
 }
-
-// shortcut: remote work of a job that ends failed (lost acceptance, epoch_changed, retries exhausted,
-// poll_deadline, job_failed, job_forgotten after the job finished (evicted at MAX_KEPT or restart), a
-// submit by a second run after another run failed the row, artifact_mismatch, key_conflict and
-// limit_exceeded) is never charged or cancelled; 008c reconciles charges with spend.
 
 /** The column writes for one submit outcome on a `reserved` row. */
 function submitWrites(reply: SubmitReply): SQL[] {
@@ -374,11 +382,11 @@ export async function recordPoll(
   return job
 }
 
-/** A non-terminal row → failed with this reason; a terminal row is unchanged; null when there is no row. */
+/** A non-terminal row → failed with this reason (something broke); a terminal row is unchanged; null when there is no row. */
 export async function failStageJob(db: Db, key: StageJobKey, reason: StageJobReason): Promise<StageJob | null> {
   checkKey(key)
   assert(STAGE_JOB_REASONS.includes(reason), "unknown failure reason")
-  // Uncharged: see the shortcut above submitWrites.
+  // The money is settled by settleStageSpend, which the caller runs after a terminal row.
   return one(
     db,
     sql`UPDATE stage_jobs SET ${setIf(NON_TERMINAL, "state", sql`'failed'`)},
@@ -392,4 +400,57 @@ export async function failStageJob(db: Db, key: StageJobKey, reason: StageJobRea
 export async function getStageJob(db: Db, key: StageJobKey): Promise<StageJob | null> {
   checkKey(key)
   return one(db, sql`SELECT * FROM stage_jobs WHERE ${where(key)}`)
+}
+
+/**
+ * A non-terminal row → `cancelled` (the researcher stopped the run) or `stopped` with the limit's word (the run's own
+ * limits ended it); a terminal row is unchanged; null when there is no row. Never `failed`: nothing broke.
+ */
+export async function haltStageJob(db: Db, key: StageJobKey, halt: StageHalt): Promise<StageJob | null> {
+  checkKey(key)
+  if (halt.state === "stopped") assert(STAGE_JOB_STOP_REASONS.includes(halt.reason), "unknown stop reason")
+  const reason = halt.state === "stopped" ? sql`${halt.reason}::text` : sql`NULL::text`
+  return one(
+    db,
+    sql`UPDATE stage_jobs SET state = ${halt.state}::text, reason = ${reason}, finished_at = now()
+      WHERE ${where(key)} AND ${NON_TERMINAL} RETURNING *`
+  )
+}
+
+/**
+ * The reservations of terminal stage rows, closed by what the row ended as (the key of a submit is
+ * `<step>:<round>:submit`): `done` settles `measured` at the price (the estimate when no price is given: the
+ * sweeper); `epoch_changed` is `released` at 0 (the worker refused the request, so no job exists and nothing was
+ * billed); any other terminal row whose submit was dispatched settles `estimate_unconfirmed` at the estimate, whatever
+ * the reason, because the service may hold a job nobody committed; a reservation never dispatched is `released`.
+ */
+function stagePick(target: SQL, price: number | null, tail: SQL): SQL {
+  const unsent = sql`(sr.state = 'reserved' OR j.reason = 'epoch_changed')`
+  const measured = price === null ? sql`sr.estimate_microusd` : sql`${price}::integer`
+  return sql`SELECT sr.id, (CASE WHEN ${unsent} THEN 'released' ELSE 'settled' END)::text AS state,
+      (CASE WHEN ${unsent} THEN 'released' WHEN j.state = 'done' THEN 'measured' ELSE 'estimate_unconfirmed' END)::text AS basis,
+      (CASE WHEN ${unsent} THEN NULL WHEN j.state = 'done' THEN ${measured} ELSE sr.estimate_microusd END)::integer AS actual_microusd,
+      (CASE WHEN ${unsent} THEN NULL WHEN j.state = 'done' THEN 0 ELSE sr.estimate_tokens END)::integer AS actual_tokens,
+      (j.state = 'done' AND ${measured} > sr.estimate_microusd) AS overrun
+    FROM spend_reservations sr JOIN stage_jobs j ON j.run_id = sr.run_id AND sr.key = j.step || ':' || j.round || ':submit'
+    WHERE j.state IN ('done', 'failed', 'cancelled', 'stopped') AND sr.state IN ('reserved', 'dispatched') AND ${target} ${tail}`
+}
+
+/** Settle one terminal row's reservation (one statement); null when it has no open reservation (a replay, or no row yet). */
+export async function settleStageSpend(db: Db, key: StageJobKey, price: number): Promise<Reservation | null> {
+  checkKey(key)
+  assert(Number.isSafeInteger(price) && price >= 0, "stage job: price is not a non-negative integer")
+  const target = sql`sr.run_id = ${key.runId}::uuid AND j.step = ${key.step} AND j.round = ${key.round}`
+  const { rows } = (await db.execute(closeStatement(stagePick(target, price, sql`FOR UPDATE OF sr`)))) as unknown as {
+    rows: Parameters<typeof openReservation>[0][]
+  }
+  return rows.length === 0 ? null : openReservation(rows[0])
+}
+
+/** The sweeper's half: every terminal stage row's open reservation is closed as settleStageSpend would, in one statement (I8). */
+export async function sweepStageSettlements(db: Db, batchMax: number): Promise<number> {
+  assert(Number.isSafeInteger(batchMax) && batchMax > 0, "sweep: batchMax is not a positive integer")
+  const tail = sql`ORDER BY sr.created_at, sr.id LIMIT ${batchMax} FOR UPDATE OF sr SKIP LOCKED`
+  const { rows } = (await db.execute(closeStatement(stagePick(sql`true`, null, tail)))) as unknown as { rows: unknown[] }
+  return rows.length
 }

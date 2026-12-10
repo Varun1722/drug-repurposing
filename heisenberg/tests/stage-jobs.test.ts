@@ -59,7 +59,7 @@ const REMOTE_ERROR = { code: "runner_error", exception: "ValueError" }
 async function withDb(fn: (db: Db, key: StageJobKey) => Promise<void>): Promise<void> {
   const { db, close } = await newTestDb()
   try {
-    const runId = await createRun(db, "user_test", "rheumatoid arthritis")
+    const runId = await createRun(db, "user_test", "rheumatoid arthritis", undefined, { approve: true })
     await fn(db, { runId, step: STAGE1_CANDIDATES_STEP, round: 1 })
   } finally {
     await close()
@@ -307,7 +307,7 @@ describe("stage_jobs: (16) each write and read is one statement (one neon-http c
   it("(16) reserve, submit, poll, fail and read each cost exactly one client call, replays too", async () => {
     const { db, counter, close } = await newNeonHttpTestDb()
     try {
-      const runId = await createRun(db, "user_test", "rheumatoid arthritis")
+      const runId = await createRun(db, "user_test", "rheumatoid arthritis", undefined, { approve: true })
       const key: StageJobKey = { runId, step: STAGE1_CANDIDATES_STEP, round: 1 }
       const other: StageJobKey = { ...key, round: 2 }
       const once = async <T>(what: string, call: () => Promise<T>): Promise<T> => {

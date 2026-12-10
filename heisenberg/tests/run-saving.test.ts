@@ -19,11 +19,14 @@ import { POST as structures } from "../app/api/structures/route"
 import { setAuthResolver } from "../lib/auth"
 import { setDb, type Db } from "../lib/db"
 import { MAX_DOCKING_ROUND } from "../lib/rounds"
-import { createDockJob, createRun, getRunDetail } from "../lib/runs"
+import { createDockJob, createRun as createRunRaw, getRunDetail } from "../lib/runs"
 import { readSSEStream } from "../lib/sse"
 import type { DockingResult } from "../lib/types"
 import { newTestDb } from "./_db"
 import { instantTimers, mockFetch, res } from "./_fetch"
+
+// 008c: a paid route needs an approved run; every run these tests create is approved, as the browser's is (run-session.ts).
+const createRun = (d: Db, owner: string, disease: string) => createRunRaw(d, owner, disease, undefined, { approve: true })
 
 let db: Db
 let close: () => Promise<void>
@@ -176,7 +179,7 @@ describe("saving from the pipeline routes", () => {
 
   it("chat: saves the question and the answer, in that order", async () => {
     http.restore()
-    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "metformin" } }] }) })
+    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "metformin" } }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } }) })
     const runId = await createRun(db, "user_a", "asthma")
     const out = await chat(post("/api/chat", { question: "which drug?", context: {}, runId }))
     assert.equal(((await out.json()) as { answer: string }).answer, "metformin")
@@ -188,7 +191,7 @@ describe("saving from the pipeline routes", () => {
 
   it("paper: saves the paper, finishes the run, and records the prompt versions", async () => {
     http.restore()
-    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "text" } }] }) })
+    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "text" } }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } }) })
     const runId = await createRun(db, "user_a", "asthma")
     const out = await paper(post("/api/paper", { reviewMd: "review", resultsMd: "results", runId }))
     const body = (await out.json()) as { paperMd: string; promptVersions: Record<string, string> }
@@ -202,7 +205,7 @@ describe("saving from the pipeline routes", () => {
 
   it("report: saves the results text", async () => {
     http.restore()
-    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "text" } }] }) })
+    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "text" } }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } }) })
     const runId = await createRun(db, "user_a", "asthma")
     const result: DockingResult = {
       name: "a", poseScore: 0.5, vinaAffinity: -7, cnnAffinity: null, mechanism: "m", fdaStatus: "", source: "", proteinTarget: "EGFR", pdbId: "1ABC", round: 1, stage: "approved", category: "mainstream",
@@ -487,11 +490,17 @@ describe("paid routes need a run of the caller's, and spend its budget", () => {
 
   it("a database error's own text never reaches the browser when the claim fails (it can name the host)", async () => {
     const runId = await createRun(db, "user_a", "asthma")
-    setDb({
-      update() {
-        throw new Error("connect ECONNREFUSED ep-cool-1234.us-east-2.aws.neon.tech:5432")
-      },
-    } as unknown as Db)
+    // Whatever statement the claim issues (008c reads and updates in one), the driver fails with the host in its text.
+    setDb(
+      new Proxy(
+        {},
+        {
+          get: () => () => {
+            throw new Error("connect ECONNREFUSED ep-cool-1234.us-east-2.aws.neon.tech:5432")
+          },
+        }
+      ) as unknown as Db
+    )
     const out = await analyze(post("/api/analyze", analyzeLike(runId)))
     assert.equal(out.status, 503)
     assert.doesNotMatch(await out.text(), /neon\.tech|ECONNREFUSED/)
@@ -537,7 +546,7 @@ describe("size limits: one call cannot buy unbounded outside work", () => {
 
   it("chat: exactly 4,000 characters of question is accepted", async () => {
     http.restore()
-    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "ok" } }] }) })
+    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "ok" } }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } }) })
     const runId = await createRun(db, "user_a", "asthma")
     const out = await chat(post("/api/chat", { question: "q".repeat(4_000), context: { disease: "asthma" }, runId }))
     assert.equal(out.status, 200)

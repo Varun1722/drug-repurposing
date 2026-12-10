@@ -1,9 +1,15 @@
 import { submitDockJob } from "@/lib/dock-jobs"
 import { DOCK_LIMITS, chunkDockTargets } from "@/lib/dock-batches"
 import { requireUser } from "@/lib/auth"
+import { DOCK_SUBMIT_MICROUSD } from "@/lib/estimates"
+import { attemptKey, paidOnce } from "@/lib/spend"
+import { ROUND_MAX } from "@/lib/stage-jobs"
 import { getDb } from "@/lib/db"
-import { claimRunCall, createDockJob } from "@/lib/runs"
-import { errorPayload } from "@/lib/retry"
+import { claimRunCall, createDockJob, markDockJobCancelled } from "@/lib/runs"
+import { cancelDockJob } from "@/lib/dock-jobs"
+import { runs } from "@/lib/db-schema"
+import { eq } from "drizzle-orm"
+import { errorPayload, RunStoppedError } from "@/lib/retry"
 import type { DockingTarget } from "@/lib/types"
 import { reportError, traced } from "@/lib/observability"
 
@@ -36,11 +42,20 @@ async function handlePost(req: Request) {
       )
     }
 
+    // A docking round is a small positive integer: it is in the reservation key and the job row (never 1.5 or 1e21).
+    if (!Number.isSafeInteger(round) || round < 1 || round > ROUND_MAX) {
+      return Response.json({ error: `round must be an integer from 1 to ${ROUND_MAX}` }, { status: 400 })
+    }
+
     // Spends one call of the caller's run before any paid work (lib/runs.ts).
-    const run = await claimRunCall(user.userId, runId)
+    const run = await claimRunCall(user.userId, runId, "dock")
     if (run instanceof Response) return run
 
-    const { jobId } = await submitDockJob(targets, round)
+    // Reserves the submit's worst case, checks the cancel again, sends, and settles at the reservation (Modal reports no cost).
+    const key = attemptKey("dock", String(round))
+    const { jobId } = await paidOnce(getDb(), { runId: run.runId, key, kind: "dock", microusd: DOCK_SUBMIT_MICROUSD, tokens: 0 }, () =>
+      submitDockJob(targets, round)
+    )
     // Status polls only answer for a recorded job of the caller's, so an unrecorded job's results could
     // never be collected: say so now rather than let every poll fail. (The Modal job itself keeps running.)
     try {
@@ -52,8 +67,16 @@ async function handlePost(req: Request) {
         { status: 503 }
       )
     }
+    // A cancel that committed while the submit was in flight did not see this job (its row did not exist yet): stop it here.
+    const [state] = await getDb().select({ at: runs.cancelledAt }).from(runs).where(eq(runs.id, run.runId))
+    if (state?.at) {
+      await markDockJobCancelled(getDb(), jobId, await cancelDockJob(jobId))
+      return Response.json({ error: "run_cancelled" }, { status: 409 })
+    }
     return Response.json({ jobId })
   } catch (error) {
+    // The submits cap is its own word, not a stop reason: the run goes on with everything but docking.
+    if (error instanceof RunStoppedError && error.reason === "dock_limit") return Response.json({ error: "dock_limit" }, { status: 429 })
     const { status, body } = errorPayload(error)
     return Response.json(body, { status })
   }

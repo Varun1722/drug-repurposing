@@ -47,9 +47,9 @@ export class ExternalCallError extends Error {
 }
 
 /**
- * A run's LLM token budget refused a model call before it was made (429), or could not be checked
- * because run storage is unavailable (503). Thrown by lib/llm.ts, never by fetchWithRetry, so nothing
- * retries it; its message is safe to show the user.
+ * A paid attempt waited for a slot of its run and none came (429), or could not be reserved because run
+ * storage is unavailable (503). Thrown by the spend gate, so nothing retries it; its message is safe to show the user.
+ * A cancel or a limit is RunStoppedError instead.
  */
 export class RunBudgetError extends Error {
   constructor(
@@ -59,6 +59,44 @@ export class RunBudgetError extends Error {
     super(message)
     this.name = "RunBudgetError"
   }
+}
+
+const STOP_MESSAGES = {
+  cancelled: "This run was cancelled.",
+  budget_exhausted: "This run has used its approved budget. Start a new run.",
+  overrun: "This run was stopped: a provider charged more than was reserved. Start a new run.",
+  deadline: "This run has passed its time limit. Start a new run.",
+  approval_required: "This run has no approved estimate. Approve it first.",
+  mode_forbids: "This run's mode does not allow this step.",
+  dock_limit: "This run has used all its docking submits.",
+} as const
+
+/**
+ * A run's own stop ended a paid attempt before it was sent (slice 008c): the researcher cancelled it
+ * (409) or one of its limits ended it (429: budget, deadline, overrun, no approval). Not a failure:
+ * never retried, never reported as an error, shown to the researcher as a stop. Its message is safe to show.
+ */
+export class RunStoppedError extends Error {
+  readonly status: 409 | 429
+  constructor(readonly reason: keyof typeof STOP_MESSAGES) {
+    super(STOP_MESSAGES[reason])
+    this.name = "RunStoppedError"
+    this.status = reason === "cancelled" ? 409 : 429
+  }
+}
+
+/** What happened to one outbound attempt, as the per-attempt gate sees it. */
+export type AttemptOutcome = { kind: "response"; response: Response } | { kind: "error"; error: unknown }
+
+/**
+ * A per-attempt hook (slice 008c's spend gate): `before` runs ahead of every HTTP attempt and may throw
+ * to stop the call (nothing is retried then), `after` runs once for every attempt `before` let through,
+ * `more` says whether the call may make another attempt after a failed one.
+ */
+export interface AttemptGate {
+  before(attempt: number): Promise<void>
+  after(attempt: number, outcome: AttemptOutcome): Promise<void>
+  more(): boolean
 }
 
 // A 429 whose body carries one of these codes means "no credit / over a spend
@@ -115,6 +153,8 @@ export interface FetchRetryOptions {
   sleep?: (ms: number) => Promise<void>
   random?: () => number
   now?: () => number
+  /** Spend gate around every attempt (lib/spend.ts). */
+  gate?: AttemptGate
 }
 
 interface Failure {
@@ -245,11 +285,36 @@ export function backoffDelayMs(
   return delay
 }
 
-const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+/** A sleep that a caller's abort wakes at once: a cancelled run must not wait out a backoff. */
+function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    // `finish` never reads `timer`: a timer that fires synchronously (a test's fake) runs it before `timer` exists.
+    const finish = () => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }
+    const onAbort = () => {
+      clearTimeout(timer)
+      finish()
+    }
+    const timer = setTimeout(finish, ms)
+    if (signal?.aborted) onAbort()
+    else signal?.addEventListener("abort", onAbort, { once: true })
+  })
+}
 
 function describeRequest(url: string, init: RequestInit): string {
   // Strip the query string: it can carry API keys.
   return `${(init.method ?? "GET").toUpperCase()} ${url.split("?")[0]}`
+}
+
+/** `slept`, or earlier if `signal` aborts (an injected sleep cannot be cut short itself). */
+function sleepUnlessAborted(slept: Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (!signal) return slept
+  return Promise.race([
+    slept,
+    new Promise<void>((resolve) => (signal.aborted ? resolve() : signal.addEventListener("abort", () => resolve(), { once: true }))),
+  ])
 }
 
 /**
@@ -267,7 +332,6 @@ export async function fetchWithRetry(
   // timeout: leave room for one full-length attempt plus fast-failing retries.
   const defaultTotal = Math.max(DEFAULT_POLICY.maxTotalMs, (opts.timeoutMs ?? 0) + 10_000)
   const policy: RetryPolicy = { ...DEFAULT_POLICY, maxTotalMs: defaultTotal, ...opts.policy }
-  const sleep = opts.sleep ?? defaultSleep
   const random = opts.random ?? Math.random
   const now = opts.now ?? Date.now
   const allowed = new Set(opts.allowStatus ?? [])
@@ -275,6 +339,13 @@ export async function fetchWithRetry(
   const started = now()
 
   for (let attempt = 1; ; attempt++) {
+    // The gate first (it may wait for a slot): the attempt's clock starts when its request can leave, and a signal that
+    // aborted during the wait is never handed to fetch.
+    await opts.gate?.before(attempt)
+    if (opts.gate && init.signal?.aborted) {
+      await opts.gate?.after(attempt, { kind: "error", error: init.signal.reason })
+      throw init.signal.reason
+    }
     const remaining = policy.maxTotalMs - (now() - started)
     const timeoutMs = Math.max(1, Math.min(opts.timeoutMs ?? remaining, remaining))
     const timeout = AbortSignal.timeout(timeoutMs)
@@ -287,12 +358,14 @@ export async function fetchWithRetry(
     try {
       res = await fetch(url, { ...init, signal })
     } catch (err) {
+      await opts.gate?.after(attempt, { kind: "error", error: err })
       // The caller cancelled: that is their decision, not a failure to retry.
       if (init.signal?.aborted) throw err
       failure = classifyThrown(err) ?? undefined
       if (!failure) throw err
     }
     if (res) {
+      await opts.gate?.after(attempt, { kind: "response", response: res })
       if (res.status < 400 || allowed.has(res.status)) return res
       const body = await res.text().catch(() => "")
       const { kind, retryable } = classifyStatus(res.status, body)
@@ -312,7 +385,7 @@ export async function fetchWithRetry(
       scrub(`${what}: ${failure.kind} (${failure.detail}) after ${attempt} attempt(s)`),
       { status: failure.status, attempts: attempt, retryable: failure.retryable }
     )
-    if (!failure.retryable || attempt >= policy.maxAttempts) throw error
+    if (!failure.retryable || attempt >= policy.maxAttempts || opts.gate?.more() === false) throw error
     const delay = backoffDelayMs(attempt, policy, failure.retryAfterMs, random)
     if (delay === null || now() - started + delay >= policy.maxTotalMs) throw error
     console.warn(
@@ -321,7 +394,9 @@ export async function fetchWithRetry(
           `retrying in ${(delay / 1000).toFixed(1)}s`
       )
     )
-    await sleep(delay)
+    await (opts.sleep ? sleepUnlessAborted(opts.sleep(delay), init.signal ?? undefined) : defaultSleep(delay, init.signal ?? undefined))
+    // A cancel during the backoff ends the call with the caller's reason: the next attempt is never sent.
+    init.signal?.throwIfAborted()
   }
 }
 
@@ -368,6 +443,8 @@ export function toWarning(error: unknown, target?: string): FailureWarning {
   if (error instanceof ExternalCallError) {
     return { source: error.source, kind: error.kind, message: compactError(error), target }
   }
+  // A stop is shown as a stop: the run's own cancel or limit, not a server fault.
+  if (error instanceof RunStoppedError) return { source: "run", kind: error.reason, message: error.message, target }
   return { source: "server", kind: "unexpected", message: compactError(error), target }
 }
 
@@ -379,7 +456,7 @@ export function toWarning(error: unknown, target?: string): FailureWarning {
  */
 export function errorPayload(error: unknown): {
   status: number
-  body: { error: string; source?: string; kind?: string }
+  body: { error: string; source?: string; kind?: string; reason?: string }
 } {
   if (error instanceof ExternalCallError) {
     return {
@@ -389,6 +466,9 @@ export function errorPayload(error: unknown): {
   }
   if (error instanceof RunBudgetError) {
     return { status: error.status, body: { error: error.message } }
+  }
+  if (error instanceof RunStoppedError) {
+    return { status: error.status, body: { error: error.message, reason: error.reason } }
   }
   return {
     status: 500,
