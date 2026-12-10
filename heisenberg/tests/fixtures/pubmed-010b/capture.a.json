@@ -1,0 +1,126 @@
+{
+  "what": "PubMed literature trace for 010b, claim A",
+  "recorded_by": "heisenberg/scripts/record-010b.ts",
+  "claim": {
+    "text": "In one randomized, double-blind trial in rheumatoid arthritis refractory to initial DMARDs, ACR20 at week 24 was 84% with leflunomide plus methotrexate and 85% with low-dose rituximab plus methotrexate (p = 0.93); with leflunomide there were no significant changes in B cells or T cells (P > 0.05).",
+    "subject": {
+      "drug_name": "Leflunomide",
+      "relation": "analogue",
+      "basis": "Teriflunomide is an active metabolite of leflunomide (007b's linked claim, the US ARAVA label)."
+    },
+    "disease": {
+      "mondo_id": "MONDO:0008383",
+      "name": "Rheumatoid arthritis"
+    }
+  },
+  "options": {
+    "cutoff": "2026-12-09",
+    "search_ids_max": 20,
+    "sort": "pub_date",
+    "discovery_results_max": 10,
+    "records_max": 20,
+    "passages_per_record_max": 24,
+    "passage_chars_max": 10000,
+    "attempts_max": 3,
+    "attempt_timeout_ms": 10000,
+    "pace_ms": 400,
+    "deadline_ms": 60000,
+    "xml_bytes_max": 1048576,
+    "json_bytes_max": 262144,
+    "trace_artifact_bytes_max": 4194304,
+    "query": {
+      "pubmed": "leflunomide[tiab] AND rituximab[tiab] AND \"arthritis, rheumatoid\"[mh] AND randomized controlled trial[pt]",
+      "discovery": null
+    },
+    "discovery_request": null
+  },
+  "terms": [
+    {
+      "source": "ncbi_eutils",
+      "licence": "NLM-terms-2019-05-21",
+      "url": "https://www.nlm.nih.gov/databases/download/terms_and_conditions.html",
+      "attribution": "Courtesy of the U.S. National Library of Medicine. Search, identifier and record responses unmodified, byte for byte; a PubMed record's abstract is stored only under its article's CC BY or CC0 licence. A dated snapshot, which may not be current."
+    },
+    {
+      "source": "pmc_cloud",
+      "licence": "NLM-terms-2019-05-21",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/README.txt",
+      "attribution": "Courtesy of the U.S. National Library of Medicine (PMC Article Datasets metadata), unmodified. A dated snapshot, which may not be current."
+    },
+    {
+      "source": "exa",
+      "licence": "Exa-terms-of-service",
+      "url": "https://exa.ai/terms",
+      "attribution": "Exa search results: only the query, result ranks, URLs and the response's sha256 are kept (Terms of Service 4.2(a)); no response byte, title or text."
+    }
+  ],
+  "requests": [
+    {
+      "kind": "esearch",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=leflunomide%5Btiab%5D+AND+rituximab%5Btiab%5D+AND+%22arthritis%2C+rheumatoid%22%5Bmh%5D+AND+randomized+controlled+trial%5Bpt%5D&retmax=20&sort=pub_date&datetype=edat&mindate=1800%2F01%2F01&maxdate=2026%2F12%2F09&retmode=json&tool=drug-repurposing-pipeline",
+      "ids": [],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:11.378Z",
+      "bytes": 369,
+      "sha256": "b8f590be0e29e0c786d7777249573b5561258bf2ef309a9a287601eeffd1e5b1",
+      "file": "esearch.a.json"
+    },
+    {
+      "kind": "idconv",
+      "url": "https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/?ids=28724365&idtype=pmid&versions=yes&format=json&tool=drug-repurposing-pipeline",
+      "ids": [
+        "28724365"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:11.819Z",
+      "bytes": 519,
+      "sha256": "81fd113e3848fc31f9f73a49af7a4c4906592ffa3ed0706ff17e722b23ef973e",
+      "file": "idconv.a.pmid.json"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC5518147.1.json",
+      "ids": [
+        "PMC5518147.1"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:12.578Z",
+      "bytes": 1185,
+      "sha256": "b3418c58ee1e60f474765a73c167675188d17eb12fbd919194864cc53c2e8f8b",
+      "file": "pmc.PMC5518147.1.json"
+    },
+    {
+      "kind": "efetch",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=28724365&retmode=xml&tool=drug-repurposing-pipeline",
+      "ids": [
+        "28724365"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:13.257Z",
+      "bytes": 26700,
+      "sha256": "a25447e049562d27e949511e33451c7adc5ba4c1e263ac168abfd637c6d4a1e0",
+      "file": "pubmed.28724365.xml"
+    }
+  ],
+  "discovery": {
+    "query": null,
+    "retrieved_at": null,
+    "response_sha256": null,
+    "attempts": 0,
+    "results": [],
+    "state": "not_needed",
+    "reason": null
+  }
+}

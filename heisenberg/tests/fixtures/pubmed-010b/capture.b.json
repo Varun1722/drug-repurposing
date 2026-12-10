@@ -1,0 +1,212 @@
+{
+  "what": "PubMed literature trace for 010b, claim B",
+  "recorded_by": "heisenberg/scripts/record-010b.ts",
+  "claim": {
+    "text": "Teriflunomide given as itself has been tested in a randomized trial in people with rheumatoid arthritis.",
+    "subject": {
+      "drug_name": "Teriflunomide",
+      "relation": "candidate",
+      "basis": null
+    },
+    "disease": {
+      "mondo_id": "MONDO:0008383",
+      "name": "Rheumatoid arthritis"
+    }
+  },
+  "options": {
+    "cutoff": "2026-12-09",
+    "search_ids_max": 20,
+    "sort": "pub_date",
+    "discovery_results_max": 10,
+    "records_max": 20,
+    "passages_per_record_max": 24,
+    "passage_chars_max": 10000,
+    "attempts_max": 3,
+    "attempt_timeout_ms": 10000,
+    "pace_ms": 400,
+    "deadline_ms": 60000,
+    "xml_bytes_max": 1048576,
+    "json_bytes_max": 262144,
+    "trace_artifact_bytes_max": 4194304,
+    "query": {
+      "pubmed": "teriflunomide[tiab] AND \"arthritis, rheumatoid\"[mh] AND randomized controlled trial[pt]",
+      "discovery": "randomized trial of teriflunomide in rheumatoid arthritis"
+    },
+    "discovery_request": {
+      "type": "auto",
+      "category": "publication",
+      "contents": {
+        "text": false,
+        "highlights": false
+      }
+    }
+  },
+  "terms": [
+    {
+      "source": "ncbi_eutils",
+      "licence": "NLM-terms-2019-05-21",
+      "url": "https://www.nlm.nih.gov/databases/download/terms_and_conditions.html",
+      "attribution": "Courtesy of the U.S. National Library of Medicine. Search, identifier and record responses unmodified, byte for byte; a PubMed record's abstract is stored only under its article's CC BY or CC0 licence. A dated snapshot, which may not be current."
+    },
+    {
+      "source": "pmc_cloud",
+      "licence": "NLM-terms-2019-05-21",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/README.txt",
+      "attribution": "Courtesy of the U.S. National Library of Medicine (PMC Article Datasets metadata), unmodified. A dated snapshot, which may not be current."
+    },
+    {
+      "source": "exa",
+      "licence": "Exa-terms-of-service",
+      "url": "https://exa.ai/terms",
+      "attribution": "Exa search results: only the query, result ranks, URLs and the response's sha256 are kept (Terms of Service 4.2(a)); no response byte, title or text."
+    }
+  ],
+  "requests": [
+    {
+      "kind": "esearch",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=teriflunomide%5Btiab%5D+AND+%22arthritis%2C+rheumatoid%22%5Bmh%5D+AND+randomized+controlled+trial%5Bpt%5D&retmax=20&sort=pub_date&datetype=edat&mindate=1800%2F01%2F01&maxdate=2026%2F12%2F09&retmode=json&tool=drug-repurposing-pipeline",
+      "ids": [],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:13.635Z",
+      "bytes": 337,
+      "sha256": "ceb6ef670fa0a30e660d225aec11a91d9601a9eda9b9f7baf305605db9d8c501",
+      "file": "esearch.b.json"
+    },
+    {
+      "kind": "idconv",
+      "url": "https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/?ids=31621054&idtype=pmid&versions=yes&format=json&tool=drug-repurposing-pipeline",
+      "ids": [
+        "31621054"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:13.999Z",
+      "bytes": 597,
+      "sha256": "f37a6382758c1efc8f47358348f545ebb57c40286535b6379d28bd1ee24c5a0d",
+      "file": "idconv.b.pmid.json"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC6890621.2.json",
+      "ids": [
+        "PMC6890621.2"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:14.345Z",
+      "bytes": 999,
+      "sha256": "b60657a70a44163954c0e6b8062f7075c5e365d73a47eade9dd4496a6c049835",
+      "file": "pmc.PMC6890621.2.json"
+    },
+    {
+      "kind": "idconv",
+      "url": "https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/?ids=10728741&idtype=pmid&versions=yes&format=json&tool=drug-repurposing-pipeline",
+      "ids": [
+        "10728741"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:16.107Z",
+      "bytes": 433,
+      "sha256": "59f64d553224dd491b157874d7376c68cd76c95fb2b185bf9ae78480b38a133b",
+      "file": "idconv.b.discovery.pmid.json"
+    },
+    {
+      "kind": "idconv",
+      "url": "https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/?ids=10.1016%2Fs0140-6736%2898%2909403-3%2C10.1093%2Frheumatology%2F39.6.655%2C10.1093%2Frheumatology%2Fkeh168%2C10.1002%2F1529-0131%28200109%2944%3A9%2C10.1001%2Farchinte.159.21.2542%2C10.1136%2Fard.60.10.913%2C10.1111%2F1756-185x.12677%2C10.1002%2Fart.1780381111%2C10.1093%2Foxfordjournals.rheumatology.a031495&idtype=doi&versions=yes&format=json&tool=drug-repurposing-pipeline",
+      "ids": [
+        "10.1016/s0140-6736(98)09403-3",
+        "10.1093/rheumatology/39.6.655",
+        "10.1093/rheumatology/keh168",
+        "10.1002/1529-0131(200109)44:9",
+        "10.1001/archinte.159.21.2542",
+        "10.1136/ard.60.10.913",
+        "10.1111/1756-185x.12677",
+        "10.1002/art.1780381111",
+        "10.1093/oxfordjournals.rheumatology.a031495"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:16.681Z",
+      "bytes": 2228,
+      "sha256": "6bb3303560b4540e1b58852ba121028f6241243c4a468ddf437843a5b1e6b86b",
+      "file": "idconv.b.discovery.doi.json"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC1753377.1.json",
+      "ids": [
+        "PMC1753377.1"
+      ],
+      "attempts": 1,
+      "http_status": 404,
+      "state": "inaccessible",
+      "reason": "http 404",
+      "retrieved_at": null,
+      "bytes": null,
+      "sha256": null,
+      "file": null
+    }
+  ],
+  "discovery": {
+    "state": "used",
+    "reason": null,
+    "query": "randomized trial of teriflunomide in rheumatoid arthritis",
+    "retrieved_at": "2026-12-10T21:08:15.734Z",
+    "response_sha256": "fda5f4ad0942e891555eb3b59573660e091872ffdaea973a9e071a83bb6b2713",
+    "attempts": 1,
+    "results": [
+      {
+        "rank": 1,
+        "url": "https://doi.org/10.1016/s0140-6736(98)09403-3"
+      },
+      {
+        "rank": 2,
+        "url": "https://doi.org/10.1093/rheumatology/39.6.655"
+      },
+      {
+        "rank": 3,
+        "url": "https://pubmed.ncbi.nlm.nih.gov/10728741/"
+      },
+      {
+        "rank": 4,
+        "url": "https://doi.org/10.1093/rheumatology/keh168"
+      },
+      {
+        "rank": 5,
+        "url": "https://doi.org/10.1002/1529-0131(200109)44:9"
+      },
+      {
+        "rank": 6,
+        "url": "https://doi.org/10.1001/archinte.159.21.2542"
+      },
+      {
+        "rank": 7,
+        "url": "https://doi.org/10.1136/ard.60.10.913"
+      },
+      {
+        "rank": 8,
+        "url": "https://doi.org/10.1111/1756-185x.12677"
+      },
+      {
+        "rank": 9,
+        "url": "https://doi.org/10.1002/art.1780381111"
+      },
+      {
+        "rank": 10,
+        "url": "https://doi.org/10.1093/oxfordjournals.rheumatology.a031495"
+      }
+    ]
+  }
+}
