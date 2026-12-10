@@ -2,7 +2,7 @@
 slice: 010-evidence-and-counter-evidence-dossier
 status: pending
 created: 2026-12-01
-updated: 2026-12-02
+updated: 2026-12-11
 ---
 
 # 010. Show evidence and counter-evidence for the top candidates, without docking
@@ -190,16 +190,41 @@ For the 007c public profile, trace one drug from its donor disease. State whethe
 
 ## Implementation Notes
 
-- None yet.
+- 010a (branch `feat/010a-trace-trial-finding` from `feat/new-agent` at `e665b50`; commits: the contract with the recorded fixture `1d0b6ab`, then code, tests and review fixes `c612dde`). TypeScript only; no Python, protocol (008a/008c), `retry.ts`, `spend.ts`, `runs.ts` or frozen file changed. Opus 5.5 built, tested and reviewed it; the test author never read the implementation.
+  - `lib/ctgov.ts`: one bounded search (version, id pages, one record per listed id) with its own retry loop, a streamed byte cap, a per-search byte budget and a 008c halt read before every attempt; every request kept with its state and reason. `lib/trial-records.ts`: a pure build from the capture (located fields, match rules, outcome, dropped list), a one-statement save that ties the query to the candidate in SQL, and a one-statement read that re-validates ids and dates and rebuilds the record from the stored bytes.
+  - Migration `0014_trial_searches`: one table (immutable through 0013's `dossier_immutable_fn`, at most 5 per candidate by trigger, indexed by run). `exportDossier` refuses a run holding a trial search until 010c's revision 2. Not applied to Neon.
+  - Amendments 1–11 in the contract record what the build and the review decided (the two-argument build, the own retry loop, `arms` with labels, the byte budget against neon-http's 64 MB response, the clock-skew allowance, the attribution text).
 
 ## Test Notes
 
-- None yet.
+- 010a: an independent Opus test author wrote 182 tests from the contract, the interface file and the review-fix list (`ctgov` 43, `trial-records` 139; storage and read checks run through PGlite and the neon-http stand-in; global `fetch` throws and is counted in every storage and replay test) and `scripts/readback-010a.ts`; each contract failure case 1–10 and each of the 11 read-side asserts has a test that breaks only the stored side.
+- Gates on `c612dde`: `pnpm lint` 0; `next typegen` + `tsc --noEmit` 0; `pnpm test` 2,381 of 2,381; `drizzle-kit check` clean; `ruff` clean; stage 1 `pytest` 1,255 passed, 27 skipped (nothing there changed); migration 0014 read and applied to a fresh PGlite. `formal/job-protocol/check.sh` not run: no covered file changed.
+- Demo (user sign-off 2026-12-11): NCT02281799 traced from the Azathioprine × rheumatoid arthritis search to its stored record (WITHDRAWN, "No Participants Enrolled" pinned verbatim, no posted results, condition unmatched); a live 1 ms-timeout search saved and reread as `timeout` with no count, beside Teriflunomide's `zero_matches` 0; offline replay through a new connection with `fetch` throwing, byte-identical, 0 calls; the readback re-derived both searches. Independent checks against the registry: the timed-out query rerun at normal settings lists 14; NCT02281799 through the API's CSV format is WITHDRAWN with no results, conditions pancreatitis and IBD. The CSV has no `whyStopped` column, so the stopping reason was confirmed only from the stored JSON. Live calls: 18 recording, 7 at the demo (the timeout run twice, 3 checks).
+- Not covered: two connections at once on real Postgres (roadmap §9.6); Neon itself; `Retry-After`.
 
 ## Review Notes
 
-- None yet.
+### 010a review (2026-12-10, two Opus reviewers, one pass)
+
+Science and wording; correctness and trust boundary. Each ran `ponytail-review`, the six tigerstyle §12 checks and single-check deletions in a private copy (the correctness reviewer 171, 96 green before the fixes). No Must, so no second pass. Fourteen fixes (F1–F14), each with a test from the fix list alone.
+
+1. Should, fixed `[kind: dropped-data]`: a cancel between retries vanished (the request kept its HTTP failure); and a page that failed to parse lost its bytes.
+2. Should, fixed `[kind: contract-drift]`: an intervention's arm types were stored without the arm, inviting "azathioprine was the experimental drug" (NCT01941095's arm is named for tocilizumab); now `arms` with labels.
+3. Should, fixed `[kind: frozen-text]`: the attribution hashed into every record said every response was stored and named the version request's date; reworded to what is stored.
+4. Should, fixed `[kind: unchecked-pair]`: "no request after a stop; all within the deadline" was enforced only while searching; the build and the read now re-check it.
+5. Should, fixed `[kind: trust-boundary-clock]`: `retrieved_at` (app clock) was compared with the database clock with no allowance; 5 minutes now.
+6. Should, fixed `[kind: limits-disagree]`: a candidate's read at the caps (5 × 23 MiB, base64) passed neon-http's 64 MB response; an 8 MiB per-search byte budget and a module assert tie the constants.
+7. Should, fixed `[kind: overclaim]`: a page with `totalCount` 0 that listed an id was recorded as `zero_matches`.
+8. Should, fixed `[kind: missing-test]`: about 100 checks survived deletion (capture-input rules, study rejections, the export's guarded-insert refusal, orphan artifacts on refusal); tests T6, T12–T15 target them. The deletion run was not repeated after the fixes, so the remaining survivors are not counted.
+9. Nice, fixed: `data_timestamp` checked by shape only `[kind: date-validation]`; redirects followed `[kind: provenance]`; a page listing more than `page_size` ids threw instead of being recorded `[kind: unbounded-input]`; no index on `run_id` `[kind: scale]`; wording on stopped statuses `[kind: wording]`; four dead checks `[kind: lean]`; the Gate B test hard-coded the disease id `[kind: held-out-leak]`.
+10. Not fixed, roadmap: the CT.gov licence is not scoped by source and 007b's terms carry no attribution `[kind: rights-scope]`; a rejecting or hung halt read loses the capture `[kind: catch-loses-data]`. The independent registry checks were run by the main session at the demo `[kind: gate-gap]`.
+
+`ponytail-review` ran on the final diff, fixes included, before the code commit and found nothing further.
 
 ## Completion Learnings
 
-- None yet.
+- A registry search is a query match, not a finding: ClinicalTrials.gov's `query.cond` and `query.intr` expand terms, so 4 of the 14 studies listed for azathioprine and rheumatoid arthritis list another condition and 9 name no azathioprine intervention. Re-derive the match from the record and keep the unmatched ones; an arm's type is the arm's, not the drug's role.
+- Keep "what happened to each request" apart from "what the registry said": a timeout, an inaccessible page and zero matches only stayed distinct because the outcome is derived from per-request states, and `total_count` is null, never 0, when page 1 was not parsed. A halt between retries and a page listing ids with `totalCount` 0 were the two places this slipped.
+- An invariant the producer enforces is half a pair until the consumer re-checks it: the search stopped after a halt and kept to its deadline, but the build accepted a capture that did neither until the review. Stored request metadata is input to the rebuild, so the read checks it too.
+- Limits need to agree across layers you do not own: the per-search caps fit each save, but five searches read back in one statement passed neon-http's 64 MB response. Tie such constants with a module assert.
+- Promoted: date-validation → tigerstyle §8 ("A date is checked as a date"; it recurred after 009's free-text date comparison). unchecked-pair, dropped-data, contract-drift, frozen-text, limits-disagree, overclaim, missing-test and wording recurred and are already promoted (§4.5, §4.6, §4.3, §8, §3, §8); each instance is locked by a test. trust-boundary-clock, held-out-leak, unbounded-input, provenance, scale, rights-scope and catch-loses-data are first occurrences, locked by tests or on the roadmap; lean is taste and not promoted.
