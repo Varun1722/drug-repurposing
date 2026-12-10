@@ -35,4 +35,5 @@ run BrokenJ_ReadThenCharge "Invariant WithinBudget is violated." SpendLedger
 run BrokenK_CheckThenReserve "Invariant WithinBudget is violated." SpendLedger
 run BrokenL_LostReplyUncharged "Invariant ChargeCovers is violated." SpendLedger
 run BrokenM_NoSpendSweep "Temporal property Reconciled was violated." SpendLedger
+run BrokenQ_DenyOnOpenReservations "Invariant StopJustified is violated." SpendLedger
 exit $fail

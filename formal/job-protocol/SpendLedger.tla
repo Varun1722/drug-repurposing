@@ -31,8 +31,9 @@
 (*  - A provider honours the output cap it is sent and a prompt's tokens   *)
 (*    never exceed its bytes plus the framing, so an attempt's cost is at   *)
 (*    most Est. BadProvider drops this: the overrun is then recorded.      *)
-(*  - A provider may bill an attempt whose reply was lost (cost Est) or    *)
-(*    not (cost 0); the sweeper charges a lost attempt at Est.             *)
+(*  - A refused attempt (an HTTP error status) is unbilled. A provider may  *)
+(*    bill an attempt whose reply was lost (cost Est) or not (cost 0); the *)
+(*    sweeper charges a lost attempt at Est.                               *)
 (*  - The abort of an attempt in flight by a cancel is a timing action and *)
 (*    not modelled: an attempt in flight finishes and settles here, which  *)
 (*    is stronger than the code (a test checks the abort).                 *)
@@ -53,11 +54,12 @@ CONSTANTS
     Excess,         \* how far a provider that ignores its cap goes over Est (BadProvider)
     MaxLost,        \* attempts whose process vanishes (a crash, a lost reply)
     \* Broken variants; each is FALSE in the real protocol.
-    NoDispatchGate,     \* I: dispatch does not read the cancel or the expiry
+    NoDispatchGate,     \* I: dispatch does not read the cancel or the deadline
     ReadThenCharge,     \* J: today's shortcut: read the ceiling, send, charge after the reply
     CheckThenReserve,   \* K: the budget is read in one statement and reserved in the next
     LostReplyUncharged, \* L: the sweeper releases a lost attempt at 0 instead of charging Est
     NoSpendSweep,       \* M: no sweeper
+    DenyOnOpen,         \* Q: a budget stop is written when the attempt does not fit beside OPEN reservations
     BadProvider         \* a provider may bill Est + Excess (the output cap is not honoured)
 
 VARIABLES
@@ -67,26 +69,32 @@ VARIABLES
     gone,       \* each attempt: its process vanished
     seen,       \* each attempt: the answer of a separate budget read (J and K only)
     spent, reserved, inflight,
-    cancelled, expired,
+    cancelled,  \* the researcher cancelled (refuses a reserve and a dispatch)
+    expired,    \* the deadline passed (refuses a reserve and a dispatch)
+    stopped,    \* a budget stop or an overrun: stop_reason set (refuses a reserve, not a dispatch)
     overrunTotal,   \* sum of billed amounts above Est, recorded
-    paidAfterStop,  \* ghost: an attempt was dispatched after a cancel or an expiry
+    paidAfterStop,  \* ghost: an attempt was dispatched after a cancel or the deadline
     lost
 
-vars == <<st, cost, chg, gone, seen, spent, reserved, inflight, cancelled, expired,
+vars == <<st, cost, chg, gone, seen, spent, reserved, inflight, cancelled, expired, stopped,
           overrunTotal, paidAfterStop, lost>>
 
 Live == {a \in Attempts : st[a] \in {"reserved", "dispatched"}}
-Stop == cancelled \/ expired
+DStop == cancelled \/ expired      \* what dispatchSpend refuses on
+RStop == DStop \/ stopped          \* what reserveSpend refuses on
 
 Init ==
     /\ st = [a \in Attempts |-> "idle"] /\ cost = [a \in Attempts |-> 0]
     /\ chg = [a \in Attempts |-> 0] /\ gone = [a \in Attempts |-> FALSE]
     /\ seen = [a \in Attempts |-> FALSE]
     /\ spent = 0 /\ reserved = 0 /\ inflight = 0
-    /\ cancelled = FALSE /\ expired = FALSE
+    /\ cancelled = FALSE /\ expired = FALSE /\ stopped = FALSE
     /\ overrunTotal = 0 /\ paidAfterStop = FALSE /\ lost = 0
 
 Fits == spent + reserved + Est <= Ceiling /\ inflight < MaxInflight
+
+\* What an action leaves alone when it changes only the attempt table and the counters.
+Flags == <<cancelled, expired, stopped, overrunTotal, paidAfterStop, lost>>
 
 ----------------------------------------------------------------------------
 (* An attempt: reserve, dispatch, settle (or release).                      *)
@@ -95,19 +103,18 @@ Fits == spent + reserved + Est <= Ceiling /\ inflight < MaxInflight
 Check(a) ==
     /\ (ReadThenCharge \/ CheckThenReserve)
     /\ st[a] = "idle"
-    /\ seen' = [seen EXCEPT ![a] = IF ReadThenCharge THEN spent < Ceiling /\ ~Stop
-                                   ELSE Fits /\ ~Stop]
+    /\ seen' = [seen EXCEPT ![a] = IF ReadThenCharge THEN spent < Ceiling /\ ~RStop
+                                   ELSE Fits /\ ~RStop]
     /\ st' = [st EXCEPT ![a] = "checked"]
-    /\ UNCHANGED <<cost, chg, gone, spent, reserved, inflight, cancelled, expired,
-                   overrunTotal, paidAfterStop, lost>>
+    /\ UNCHANGED <<cost, chg, gone, spent, reserved, inflight, Flags>>
 
 \* reserveSpend: one guarded UPDATE of the run row (the counters), so two attempts cannot both pass.
 Reserve(a) ==
     /\ ~ReadThenCharge /\ ~CheckThenReserve
-    /\ st[a] = "idle" /\ ~Stop /\ Fits
+    /\ st[a] = "idle" /\ ~RStop /\ Fits
     /\ st' = [st EXCEPT ![a] = "reserved"]
     /\ reserved' = reserved + Est /\ inflight' = inflight + 1
-    /\ UNCHANGED <<cost, chg, gone, seen, spent, cancelled, expired, overrunTotal, paidAfterStop, lost>>
+    /\ UNCHANGED <<cost, chg, gone, seen, spent, Flags>>
 
 \* K: the stored answer is trusted; the counters are not re-checked.
 ReserveUnchecked(a) ==
@@ -115,40 +122,43 @@ ReserveUnchecked(a) ==
     /\ st[a] = "checked" /\ seen[a]
     /\ st' = [st EXCEPT ![a] = "reserved"]
     /\ reserved' = reserved + Est /\ inflight' = inflight + 1
-    /\ UNCHANGED <<cost, chg, gone, seen, spent, cancelled, expired, overrunTotal, paidAfterStop, lost>>
+    /\ UNCHANGED <<cost, chg, gone, seen, spent, Flags>>
 
-\* A refusal for the budget or a closed run ends the attempt and stops the run (stop_reason is set,
-\* so every later reserve is refused). A refusal for concurrency only waits: not modelled as a move.
+\* A refusal for a closed run, or for a budget that cannot hold the attempt EVEN ALONE (spent + Est >
+\* Ceiling), ends the attempt and stops the run (stop_reason is set, so every later reserve is refused).
+\* An attempt that fits alone but not beside the open reservations only waits (concurrency, no write):
+\* not a move.
 Deny(a) ==
     /\ ~ReadThenCharge /\ ~CheckThenReserve
     /\ st[a] = "idle"
-    /\ Stop \/ spent + reserved + Est > Ceiling
+    /\ RStop \/ spent + (IF DenyOnOpen THEN reserved ELSE 0) + Est > Ceiling
     /\ st' = [st EXCEPT ![a] = "denied"]
-    /\ expired' = TRUE
-    /\ UNCHANGED <<cost, chg, gone, seen, spent, reserved, inflight, cancelled, overrunTotal, paidAfterStop, lost>>
+    /\ stopped' = TRUE
+    /\ UNCHANGED <<cost, chg, gone, seen, spent, reserved, inflight, cancelled, expired, overrunTotal, paidAfterStop, lost>>
 
 \* What the provider bills for an attempt sent now: nothing (it refused), Est, or, if it ignores its
 \* cap, more.
 Bills == {0, Est} \cup (IF BadProvider THEN {Est + Excess} ELSE {})
 
-\* dispatchSpend: reserved -> dispatched only while the run is not cancelled or expired. J sends
-\* straight from the check (no reservation at all).
+\* dispatchSpend: reserved -> dispatched only while the run is not cancelled and its deadline has not
+\* passed (a budget stop or an overrun does not stop an attempt already reserved: its money is held).
+\* J sends straight from the check (no reservation at all).
 Dispatch(a) ==
     /\ \/ st[a] = "reserved"
        \/ ReadThenCharge /\ st[a] = "checked" /\ seen[a]
     /\ ~gone[a]
-    /\ NoDispatchGate \/ ~Stop
+    /\ NoDispatchGate \/ ~DStop
     /\ st' = [st EXCEPT ![a] = "dispatched"]
     /\ \E c \in Bills : cost' = [cost EXCEPT ![a] = c]
-    /\ paidAfterStop' = (paidAfterStop \/ Stop)
-    /\ UNCHANGED <<chg, gone, seen, spent, reserved, inflight, cancelled, expired, overrunTotal, lost>>
+    /\ paidAfterStop' = (paidAfterStop \/ DStop)
+    /\ UNCHANGED <<chg, gone, seen, spent, reserved, inflight, cancelled, expired, stopped, overrunTotal, lost>>
 
 \* The guard refuses: the reservation is released, nothing is sent.
 DispatchRefused(a) ==
-    /\ st[a] = "reserved" /\ ~gone[a] /\ Stop /\ ~NoDispatchGate
+    /\ st[a] = "reserved" /\ ~gone[a] /\ DStop /\ ~NoDispatchGate
     /\ st' = [st EXCEPT ![a] = "released"]
     /\ reserved' = reserved - Est /\ inflight' = inflight - 1
-    /\ UNCHANGED <<cost, chg, gone, seen, spent, cancelled, expired, overrunTotal, paidAfterStop, lost>>
+    /\ UNCHANGED <<cost, chg, gone, seen, spent, Flags>>
 
 \* settleSpend: the reply arrives; charge the measured cost, free the reservation. A cost above Est is
 \* an overrun: recorded, and the run is stopped. J has no reservation: it charges after the reply.
@@ -160,8 +170,8 @@ Settle(a) ==
     /\ reserved' = IF ReadThenCharge THEN reserved ELSE reserved - Est
     /\ inflight' = IF ReadThenCharge THEN inflight ELSE inflight - 1
     /\ overrunTotal' = overrunTotal + (IF cost[a] > Est THEN cost[a] - Est ELSE 0)
-    /\ expired' = (expired \/ cost[a] > Est)
-    /\ UNCHANGED <<cost, gone, seen, cancelled, paidAfterStop, lost>>
+    /\ stopped' = (stopped \/ cost[a] > Est)
+    /\ UNCHANGED <<cost, gone, seen, cancelled, expired, paidAfterStop, lost>>
 
 ----------------------------------------------------------------------------
 (* The run, and what goes wrong.                                            *)
@@ -169,26 +179,26 @@ Settle(a) ==
 \* The cancel is two statements: the flag, then the release of reserved attempts.
 Cancel ==
     /\ ~cancelled /\ cancelled' = TRUE
-    /\ UNCHANGED <<st, cost, chg, gone, seen, spent, reserved, inflight, expired,
+    /\ UNCHANGED <<st, cost, chg, gone, seen, spent, reserved, inflight, expired, stopped,
                    overrunTotal, paidAfterStop, lost>>
 
 CancelRelease(a) ==
     /\ cancelled /\ st[a] = "reserved"
     /\ st' = [st EXCEPT ![a] = "released"]
     /\ reserved' = reserved - Est /\ inflight' = inflight - 1
-    /\ UNCHANGED <<cost, chg, gone, seen, spent, cancelled, expired, overrunTotal, paidAfterStop, lost>>
+    /\ UNCHANGED <<cost, chg, gone, seen, spent, Flags>>
 
-\* The deadline passes (or the budget is used up): at any time.
+\* The deadline passes: at any time.
 Expire ==
     /\ ~expired /\ expired' = TRUE
-    /\ UNCHANGED <<st, cost, chg, gone, seen, spent, reserved, inflight, cancelled,
+    /\ UNCHANGED <<st, cost, chg, gone, seen, spent, reserved, inflight, cancelled, stopped,
                    overrunTotal, paidAfterStop, lost>>
 
 \* The attempt's process vanishes: a crash, a timeout the caller never settles, a lost reply.
 Lose(a) ==
     /\ lost < MaxLost /\ ~gone[a] /\ st[a] \in {"reserved", "dispatched"}
     /\ gone' = [gone EXCEPT ![a] = TRUE] /\ lost' = lost + 1
-    /\ UNCHANGED <<st, cost, chg, seen, spent, reserved, inflight, cancelled, expired,
+    /\ UNCHANGED <<st, cost, chg, seen, spent, reserved, inflight, cancelled, expired, stopped,
                    overrunTotal, paidAfterStop>>
 
 \* sweepSpend: a vanished attempt is closed. Reserved: released. Dispatched: the provider may have billed
@@ -200,7 +210,7 @@ Sweep(a) ==
           /\ chg' = [chg EXCEPT ![a] = charge]
           /\ spent' = spent + charge
     /\ reserved' = reserved - Est /\ inflight' = inflight - 1
-    /\ UNCHANGED <<cost, gone, seen, cancelled, expired, overrunTotal, paidAfterStop, lost>>
+    /\ UNCHANGED <<cost, gone, seen, Flags>>
 
 Next ==
     \/ \E a \in Attempts : Check(a) \/ Reserve(a) \/ ReserveUnchecked(a) \/ Deny(a) \/ Dispatch(a)
@@ -238,4 +248,8 @@ ChargeCovers ==
 Reconciled ==
     \A a \in Attempts : (st[a] = "dispatched" ~> st[a] \in {"settled", "released"})
                         /\ (st[a] = "reserved" ~> st[a] # "reserved")
+
+\* 008c review: a budget stop is never spurious. It needs a reason that does not depend on other attempts'
+\* open reservations: an attempt that cannot fit even alone, a recorded overrun, or a cancel or deadline.
+StopJustified == stopped => (spent + Est > Ceiling \/ overrunTotal > 0 \/ cancelled \/ expired)
 =============================================================================

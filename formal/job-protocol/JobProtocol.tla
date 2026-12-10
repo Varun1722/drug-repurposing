@@ -126,7 +126,7 @@ VARIABLES
     lost,       \* runs that vanished without onFailure
     runReq,     \* each run's request digest (its event data); never changes
     cancelled,  \* 008c: the researcher cancelled the run (a write to the run row)
-    expired,    \* 008c: a limit ended the run (deadline or budget): paid starts refused
+    expired,    \* 008c: the run's deadline passed: paid starts refused (a budget stop is SpendLedger.tla's)
     sp,         \* 008c: the spend reservation of the submit: none|reserved|dispatched|settled|released
     paidAfterStop,   \* ghost: a submit was dispatched after a cancel or an expiry
     pollAfterCancel  \* ghost: a poll started after the cancel committed
@@ -427,7 +427,7 @@ CancelRelease ==
     /\ sp' = "released"
     /\ UNCHANGED <<runReq, Service, row, Ghosts, pc, memo, local, crashes, Extra, cancelled, expired, paidAfterStop, pollAfterCancel>>
 
-\* 008c: a limit ends the run (the deadline passes, or the budget is used), at any time.
+\* 008c: the run's deadline passes, at any time.
 Expire ==
     /\ ExpireOn /\ ~expired
     /\ expired' = TRUE
