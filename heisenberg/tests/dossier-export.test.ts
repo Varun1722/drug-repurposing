@@ -114,7 +114,7 @@ async function assertRevision(s: Store, seeded: Seeded, got: Obj | null, o: Expo
 describe("pinned constants", () => {
   it("has the contract's export cap and schema revision", () => {
     assert.deepEqual([DOSSIER_EXPORT_BYTES_MAX, DOSSIER_SCHEMA_REVISION], [1024 * 1024, 1])
-    assert.deepEqual([...REDISTRIBUTABLE_LICENCES], ["CC0-1.0"])
+    assert.deepEqual([...REDISTRIBUTABLE_LICENCES], ["CC0-1.0", "ClinicalTrials.gov-terms-2023-01-31"])
   })
 })
 

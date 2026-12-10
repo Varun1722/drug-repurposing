@@ -26,7 +26,7 @@ export const EVIDENCE_PER_CLAIM_MAX = 8
 export const CLAIMS_PER_CANDIDATE_MAX = 20
 const CLAIM_CAP_CONSTRAINT = "claim_records_candidate_cap"
 /** Licences whose content may be stored and shown to every user. */
-export const REDISTRIBUTABLE_LICENCES: readonly string[] = ["CC0-1.0"]
+export const REDISTRIBUTABLE_LICENCES: readonly string[] = ["CC0-1.0", "ClinicalTrials.gov-terms-2023-01-31"]
 /** The assertion class of each source kind; set by code, never an input. */
 export const ASSERTION_CLASS_BY_KIND = { openfda_drug_label: "curated" } as const
 const SCHEMA_VERSION = 1
