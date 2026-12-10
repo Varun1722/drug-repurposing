@@ -40,7 +40,7 @@ before(async () => {
   process.env.OPENAI_API_KEY = "test-key"
   const log = console.log
   console.log = () => {}
-  const http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "ok" } }] }) })
+  const http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "ok" } }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } }) })
   try {
     const target = { protein: "BTK", pdbId: "3GEN", pdbContentB64: null, ligands: [] }
     const body = JSON.stringify({ disease: "lupus", allResults: RESULTS, targets: [target], runId: run.runId })

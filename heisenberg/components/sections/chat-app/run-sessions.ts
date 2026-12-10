@@ -35,7 +35,7 @@ export async function startDiseaseRun(disease: string): Promise<string> {
   if (!text) throw new Error("Enter a disease or condition.");
   if (text.length > MAX_DISEASE_LENGTH) throw new Error(`Name the disease or condition in under ${MAX_DISEASE_LENGTH} characters.`);
 
-  const res = await apiFetch("/api/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ disease: text }) });
+  const res = await apiFetch("/api/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ disease: text, approve: true }) });
   if (!res.ok) {
     throw new Error(res.status === 429 ? await errorMessageFrom(res, "Daily run limit reached.") : "The run could not start: run storage is unavailable. Try again in a minute.");
   }

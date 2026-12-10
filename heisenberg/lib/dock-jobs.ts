@@ -77,3 +77,17 @@ export async function pollDockJob(
   )
   return readDockStatus(raw)
 }
+
+/**
+ * Ask the worker to stop a job (slice 008c): one call, no retry, 20 s. `unavailable` is a worker that has no cancel
+ * (404: not deployed yet, or the job is unknown to it), `failed` any other failure. The reply's body is not read.
+ */
+export async function cancelDockJob(jobId: string): Promise<"cancelled" | "unavailable" | "failed"> {
+  try {
+    const base = jobApiBase()
+    await fetchWithRetry(`${base}/cancel/${encodeURIComponent(jobId)}`, { method: "POST" }, { source: "gnina", policy: SINGLE_ATTEMPT, timeoutMs: 20_000 })
+    return "cancelled"
+  } catch (error) {
+    return error instanceof ExternalCallError && error.status === 404 ? "unavailable" : "failed"
+  }
+}

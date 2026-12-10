@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth"
 import { claimRunCall, saveRunStep, withoutPdbText } from "@/lib/runs"
 import { compoundResolver, stageResolver } from "@/lib/lookups"
 import { linkDrugsToProteins, uniqueProteins } from "@/lib/protein-match"
-import { errorPayload, toWarning, type FailureWarning } from "@/lib/retry"
+import { errorPayload, toWarning, type FailureWarning, RunStoppedError } from "@/lib/retry"
 import type { ReviewDrug, DockingTarget, DrugWithoutStructure, Ligand, Stage } from "@/lib/types"
 import { reportError, traced } from "@/lib/observability"
 import { assert } from "@/lib/assert"
@@ -52,7 +52,7 @@ async function handlePost(req: Request) {
     }
 
     // Spends one call of the caller's run before any paid work (lib/runs.ts).
-    const run = await claimRunCall(user.userId, runId)
+    const run = await claimRunCall(user.userId, runId, "structures")
     if (run instanceof Response) return run
 
     const encoder = new TextEncoder()
@@ -241,9 +241,12 @@ async function handlePost(req: Request) {
             drugsWithoutStructure,
           })
         } catch (err) {
-          reportError("structures", err)
           const message = err instanceof Error ? err.message : "Unknown error"
-          await saveRunStep(user.userId, run.runId, { step: "structures", status: "failed", error: message, warnings })
+          // A cancel or a limit is a stop, not a failure: nothing is reported and no step is saved as failed.
+          if (!(err instanceof RunStoppedError)) {
+            reportError("structures", err)
+            await saveRunStep(user.userId, run.runId, { step: "structures", status: "failed", error: message, warnings })
+          }
           send({ type: "error", message })
         }
 

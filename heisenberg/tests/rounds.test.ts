@@ -51,7 +51,7 @@ describe("POST /api/analyze", () => {
   const modelSays = (decision: object) => {
     http.restore()
     http = mockFetch({
-      "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(decision) } }] }),
+      "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(decision) } }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } }),
     })
   }
   const expand = { rationale: "r", hypothesis: "h", action: "expand_class", seed_cids: null, drug_class: "statins", drug_names: ["a"] }

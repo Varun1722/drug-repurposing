@@ -14,17 +14,26 @@
 // Failure handling (see lib/retry.ts): transient API failures (429/5xx,
 // timeouts, dropped connections) are retried with backoff and, if they persist,
 // throw ExternalCallError. An unusable *reply* throws LLMOutputError; an empty
-// or malformed one is asked for once more first. A call for a run that has spent
-// its token budget (MAX_TOKENS_PER_RUN, lib/runs.ts) throws RunBudgetError before
-// it is made; nothing retries that.
+// or malformed one is asked for once more first. Every HTTP attempt of a call made for a run passes the spend
+// gate (lib/spend.ts: reserve, dispatch, request, settle); a cancel or a limit throws RunStoppedError, a busy
+// slot or unreachable run storage RunBudgetError; nothing retries either. A call makes at most
+// ATTEMPTS_PER_CALL_MAX attempts and CHARGED_ATTEMPTS_PER_CALL_MAX charged ones (lib/estimates.ts).
 
 import { z } from "zod/v4"
 import { SCHEMAS } from "./llm-schemas"
 import { llmProvider, providerConfig } from "./llm-provider"
-import { currentRunId, observe, observeGeneration, reportError, type GenerationResult } from "./observability"
+import { currentRunId, observe, observeGeneration, type GenerationResult } from "./observability"
 import { PromptError, renderPrompt, type PromptValue } from "./prompts"
+import {
+  ATTEMPTS_PER_CALL_MAX,
+  CHARGED_ATTEMPTS_PER_CALL_MAX,
+  CONCURRENCY_WAIT_MS_MAX,
+  llmCostMicrousd,
+  llmReservation,
+} from "./estimates"
 import { compactError, ExternalCallError, fetchWithRetry, type RetryPolicy } from "./retry"
-import { chargeRunTokens, checkRunTokens } from "./runs"
+import { currentStep } from "./observability"
+import { gateDb, openPaidCall, type CallBudget, type SettleOutcome } from "./spend"
 import { toStrictJsonSchema } from "./strict-schema"
 
 interface ChatChoice {
@@ -43,41 +52,34 @@ export interface LLMCallOptions {
 }
 
 const LLM_POLICY: RetryPolicy = {
-  maxAttempts: 4,
+  maxAttempts: ATTEMPTS_PER_CALL_MAX,
   baseDelayMs: 1_000,
   maxDelayMs: 15_000,
   maxTotalMs: 150_000,
   maxRetryAfterMs: 20_000,
 }
 
-/** Tokens a reply used: total_tokens, else prompt + completion, or undefined if the provider sent neither. */
-function usedTokens(usage: GenerationResult["usage"]): number | undefined {
-  const total = usage?.total_tokens
-  if (typeof total === "number") return total
-  const prompt = usage?.prompt_tokens
-  const completion = usage?.completion_tokens
-  if (typeof prompt === "number" && typeof completion === "number") return prompt + completion
-  return undefined
-}
+/** The largest actual one settlement records (µUSD or tokens): four attempts at it still fit the run row's 32-bit counters, so a lying provider cannot make the settle statement overflow and leave money unrecorded. */
+const MEASURED_RECORD_MAX = 400_000_000
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 
 /**
- * Add a finished call's tokens to its run. Never throws: the reply is already paid for, so a failed
- * write is reported and the reply still reaches the caller (the run is undercharged by that call).
+ * What a reply that was billed costs, measured from its `usage`: its total tokens and the µUSD at the model's rates
+ * (a total with no split is charged at the output rate, the dearer one, so it is an upper bound). `usage` is trusted
+ * only when every token field it carries is a non-negative safe integer and the total is at least 1 (a reply that
+ * bills tokens never says 0); anything else may still have been billed, so it is settled at the reservation.
  */
-async function chargeTokens(runId: string, provider: string, usage: GenerationResult["usage"]): Promise<void> {
-  const tokens = usedTokens(usage)
-  if (tokens === undefined || !Number.isSafeInteger(tokens) || tokens < 0) {
-    reportError("llm.tokens", new Error(`${provider}: reply had no usable token usage; call not charged`), {
-      level: "warning",
-      extra: { runId, usage },
-    })
-    return
-  }
-  try {
-    await chargeRunTokens(runId, tokens)
-  } catch (error) {
-    reportError("llm.tokens", error, { level: "warning", extra: { runId, tokens } })
-  }
+function measuredCharge(provider: "openai" | "glm", model: string, usage: unknown): SettleOutcome {
+  const u: Record<string, unknown> = typeof usage === "object" && usage !== null ? { ...usage } : {}
+  const fields = [u.prompt_tokens, u.completion_tokens, u.total_tokens].filter((v) => v !== undefined && v !== null)
+  if (!fields.every(isCount)) return { basis: "estimate_unconfirmed" }
+  const { prompt_tokens: prompt, completion_tokens: completion, total_tokens: total } = u
+  const split = isCount(prompt) && isCount(completion)
+  const tokens = isCount(total) ? total : split ? prompt + completion : undefined
+  if (tokens === undefined || tokens < 1 || !Number.isSafeInteger(tokens)) return { basis: "estimate_unconfirmed" }
+  const microusd = split ? llmCostMicrousd(provider, model, prompt, completion) : llmCostMicrousd(provider, model, 0, tokens)
+  return { basis: "measured", microusd: Math.min(microusd, MEASURED_RECORD_MAX), tokens: Math.min(tokens, MEASURED_RECORD_MAX) }
 }
 
 /**
@@ -91,67 +93,97 @@ async function postChatCompletion<T>(
   userPrompt: string,
   options: LLMCallOptions,
   read: (choice: ChatChoice) => T,
-  metadata: Record<string, unknown> = {}
+  metadata: Record<string, unknown>,
+  budget: CallBudget
 ): Promise<T> {
   const { provider, url, apiKey, model, params } = providerConfig()
-  // No run in context (scripts, tests, a route that has not claimed a run): no token budget applies.
-  const runId = currentRunId()
-  if (runId) await checkRunTokens(runId)
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: userPrompt },
   ]
+  // The whole request body, so a large response_format schema is counted: its bytes are input tokens too.
+  // No custom temperature — some models (e.g. gpt-5.6-terra) only support the default (1) and reject any other value.
+  // `params` is the reasoning setting and the output cap (OUTPUT_TOKENS_MAX, the model's own maximum: hidden reasoning
+  // counts toward it, so a smaller cap once ended a call with no reply, finish_reason "length"). The cap bounds one
+  // attempt's cost, which the spend gate reserves up front.
+  const requestBody = JSON.stringify({ model, messages, ...params, ...extra })
+  // No run in context (scripts, tests, a route that has not claimed a run): no spend gate applies.
+  const runId = currentRunId()
+  const paid = runId ? openGate(runId, provider, model, Buffer.byteLength(requestBody), options, budget) : undefined
 
   return observeGeneration(
     { model, input: messages, modelParameters: params, metadata: { provider, ...metadata } },
     async (generation) => {
       // A chat completion has no side effects, so repeating it is safe.
-      const res = await fetchWithRetry(
-        url,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model,
-            messages,
-            // No custom temperature — some models (e.g. gpt-5.6-terra) only
-            // support the default (1) and reject any other value.
-            // No max_completion_tokens: hidden reasoning counts toward it, and once the model spent all
-            // 8,000 tokens on reasoning and wrote no reply (finish_reason "length"). The route's time
-            // budget bounds a call instead. `params` is the provider's reasoning setting.
-            ...params,
-            ...extra,
-          }),
-        },
-        {
-          source: provider,
-          policy: { ...LLM_POLICY, ...(options.maxTotalMs ? { maxTotalMs: options.maxTotalMs } : {}) },
-        }
-      )
-
-      let data: { choices?: ChatChoice[]; usage?: GenerationResult["usage"] }
       try {
-        data = await res.json()
-      } catch {
-        throw new ExternalCallError(provider, "bad_response", `${provider}: response was not valid JSON`)
+        const res = await fetchWithRetry(
+          url,
+          {
+            method: "POST",
+            signal: paid?.signal,
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: requestBody,
+          },
+          {
+            source: provider,
+            gate: paid?.gate,
+            policy: {
+              ...LLM_POLICY,
+              maxAttempts: Math.max(1, ATTEMPTS_PER_CALL_MAX - budget.attempts),
+              ...(options.maxTotalMs ? { maxTotalMs: options.maxTotalMs } : {}),
+            },
+          }
+        )
+
+        let data: { choices?: ChatChoice[]; usage?: GenerationResult["usage"] }
+        try {
+          data = await res.json()
+        } catch {
+          throw new ExternalCallError(provider, "bad_response", `${provider}: response was not valid JSON`)
+        }
+        // The attempt was settled (measured from usage) before the reply is checked: an unusable reply was still paid for.
+        const choice = data.choices?.[0]
+        if (!choice) {
+          throw new ExternalCallError(provider, "bad_response", `${provider}: response had no choices[0]`)
+        }
+        generation.record({
+          output: choice.message?.content ?? choice.message?.refusal ?? null,
+          usage: data.usage,
+          finishReason: choice.finish_reason,
+        })
+        return read(choice)
+      } finally {
+        paid?.close()
       }
-      // Charged before the reply is checked: an unusable reply was still paid for.
-      if (runId) await chargeTokens(runId, provider, data.usage)
-      const choice = data.choices?.[0]
-      if (!choice) {
-        throw new ExternalCallError(provider, "bad_response", `${provider}: response had no choices[0]`)
-      }
-      generation.record({
-        output: choice.message?.content ?? choice.message?.refusal ?? null,
-        usage: data.usage,
-        finishReason: choice.finish_reason,
-      })
-      return read(choice)
     }
   )
+}
+
+/** The spend gate for one call: its reservation is the worst case of one attempt, and the wait for a slot stays inside the call's time. */
+function openGate(
+  runId: string,
+  provider: "openai" | "glm",
+  model: string,
+  requestBytes: number,
+  options: LLMCallOptions,
+  budget: CallBudget
+) {
+  // A request over INPUT_BYTES_MAX throws prompt_too_large here, before any attempt.
+  const reservation = llmReservation(provider, model, requestBytes)
+  return openPaidCall({
+    db: gateDb(),
+    runId,
+    kind: "llm",
+    step: currentStep(),
+    microusd: reservation.microusd,
+    tokens: reservation.tokens,
+    waitMs: Math.min(CONCURRENCY_WAIT_MS_MAX, options.maxTotalMs ?? LLM_POLICY.maxTotalMs),
+    budget,
+    settleReply: async (response) => measuredCharge(provider, model, ((await response.clone().json()) as { usage?: unknown } | null)?.usage),
+  })
 }
 
 export async function queryLLM(
@@ -159,7 +191,7 @@ export async function queryLLM(
   userPrompt: string,
   options: LLMCallOptions = {}
 ): Promise<string> {
-  return postChatCompletion({}, systemPrompt, userPrompt, options, (choice) => choice.message?.content ?? "")
+  return postChatCompletion({}, systemPrompt, userPrompt, options, (choice) => choice.message?.content ?? "", {}, { attempts: 0, charged: 0 })
 }
 
 export type LLMOutputErrorKind =
@@ -233,16 +265,19 @@ export async function queryLLMStructured<T extends z.ZodType>(
   options: LLMCallOptions = {}
 ): Promise<z.infer<T>> {
   let prompt = userPrompt
+  // Shared by both tries: the attempt and charge caps are per logical call, not per reply.
+  const budget: CallBudget = { attempts: 0, charged: 0 }
   // One deadline across both tries: the re-ask gets what is left, not a fresh budget.
   const deadline = Date.now() + (options.maxTotalMs ?? LLM_POLICY.maxTotalMs)
   for (let attempt = 1; ; attempt++) {
     try {
       const remaining = Math.max(1, deadline - Date.now())
-      return await structuredOnce(systemPrompt, prompt, schema, name, { maxTotalMs: remaining }, attempt)
+      return await structuredOnce(systemPrompt, prompt, schema, name, { maxTotalMs: remaining }, attempt, budget)
     } catch (error) {
       if (!(error instanceof LLMOutputError)) throw error
       error.attempts = attempt
-      if (!REPAIRABLE.has(error.kind) || attempt >= MAX_OUTPUT_ATTEMPTS) throw error
+      const spent = budget.attempts >= ATTEMPTS_PER_CALL_MAX || budget.charged >= CHARGED_ATTEMPTS_PER_CALL_MAX
+      if (!REPAIRABLE.has(error.kind) || attempt >= MAX_OUTPUT_ATTEMPTS || spent) throw error
       console.warn(`[${llmProvider()}] Reply unusable (${error.kind}); asking again.`)
       prompt =
         `${userPrompt}\n\nYour previous reply was rejected: ${compactError(error, 300)}\n` +
@@ -257,7 +292,8 @@ async function structuredOnce<T extends z.ZodType>(
   schema: T,
   name: string,
   options: LLMCallOptions,
-  attempt: number
+  attempt: number,
+  budget: CallBudget
 ): Promise<z.infer<T>> {
   const jsonSchema = jsonSchemaFor(schema)
   const jsonSchemaMode = providerConfig().structured === "json_schema"
@@ -269,7 +305,8 @@ async function structuredOnce<T extends z.ZodType>(
     userPrompt,
     options,
     (choice) => readStructured(choice, schema),
-    { schema: name, attempt }
+    { schema: name, attempt },
+    budget
   )
 }
 

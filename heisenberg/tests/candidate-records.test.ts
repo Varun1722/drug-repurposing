@@ -23,6 +23,7 @@ import { CANDIDATE_RECORD_BYTES_MAX, CandidateRecordError, getRunCandidates, sav
 import type { Db } from "../lib/db"
 import * as schema from "../lib/db-schema"
 import { createRun, deleteRun, deleteRunsOf, getRunDetail } from "../lib/runs"
+import { addRunColumnsOf0012, dropRunColumnsOf0012 } from "./_legacy-runs"
 import { newNeonHttpTestDb } from "./_neon-http"
 
 type Obj = Record<string, any>
@@ -459,9 +460,12 @@ describe("a run saved before 0007", () => {
       await pg.query(`INSERT INTO chat_messages (run_id, role, content) VALUES ($1, 'user', 'why BTK?'), ($1, 'assistant', 'because')`, [id])
 
       const db = drizzle(pg, { schema }) as unknown as Db
+      // 008c: the reader selects every column of `runs`, so this old database carries 0012's (at their defaults), dropped again before 0012 adds them
+      await addRunColumnsOf0012(pg)
       const detail = await getRunDetail(db, OWNER, id)
       assert.ok(detail)
       assert.equal(detail.dockingResults[0].poseScore, null)
+      await dropRunColumnsOf0012(pg)
       for (const file of files.filter((f) => f >= "0007_")) await apply(file)
 
       assert.deepEqual(await getRunDetail(db, OWNER, id), detail)

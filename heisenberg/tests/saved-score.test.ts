@@ -31,7 +31,7 @@ before(async () => void ({ runId, close: closeRun } = await testRun()))
 after(() => closeRun())
 beforeEach(() => {
   process.env.OPENAI_API_KEY = "test-key"
-  http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "ok" } }] }) })
+  http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "ok" } }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } }) })
   console.log = () => {}
 })
 afterEach(() => {
@@ -173,7 +173,7 @@ describe("the text the app sends to the model", () => {
 
   it("analyze: the results the model reads carry `pose_score`, sorted by it, and no confidence", async () => {
     http.restore()
-    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "not json" } }] }) })
+    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "not json" } }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } }) })
     const dockingResults = [dock(), dock({ name: "Aspirin", poseScore: 0.25 })]
     await analyze(post("/api/analyze", { disease: "lupus", dockingResults, round: 1, runId }))
     const sent = sentToModel()

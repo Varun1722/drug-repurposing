@@ -7,16 +7,17 @@ import { after, afterEach, before, describe, it } from "node:test"
 import { InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan } from "@opentelemetry/sdk-trace-base"
 
 import { setDb } from "../lib/db"
-import { runs } from "../lib/db-schema"
 import { DrugNameListSchema } from "../lib/llm-schemas"
 import { LLMOutputError, queryPrompt, queryPromptStructured } from "../lib/llm"
 import { registerLangfuse, sentryGrouping, setRunContext, traced, unregisterLangfuse } from "../lib/observability"
 import { ExternalCallError } from "../lib/retry"
+import { createRun } from "../lib/runs"
 import { scrubEvent } from "../lib/sentry-options"
 import { newTestDb } from "./_db"
 import { mockFetch, res } from "./_fetch"
 
-const RUN_ID = "4f9c6a1e-2b3d-4e5f-8a7b-9c0d1e2f3a4b"
+// 008c: a run in context passes the spend gate, so it is created through createRun and approved (the id is generated).
+let RUN_ID = ""
 const usage = { prompt_tokens: 120, completion_tokens: 40, total_tokens: 160, completion_tokens_details: { reasoning_tokens: 30 } }
 const reply = (content: string) => res(200, { choices: [{ finish_reason: "stop", message: { content } }], usage })
 const classVars = { drug_class: "statins", proteins: "KRAS", exclude: "(none)" }
@@ -41,7 +42,7 @@ describe("Langfuse tracing", () => {
     const { db, close } = await newTestDb()
     closeDb = close
     setDb(db)
-    await db.insert(runs).values({ id: RUN_ID, ownerId: "user_1", disease: "test disease" })
+    RUN_ID = await createRun(db, "user_1", "test disease", undefined, { approve: true })
   })
   afterEach(() => exporter.reset())
   after(async () => {

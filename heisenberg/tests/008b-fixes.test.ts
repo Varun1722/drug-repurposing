@@ -76,7 +76,7 @@ async function world(fn: (w: { db: Db; runId: string }) => Promise<void>): Promi
 async function worldFor(kind: "candidates" | "treatment_overlap", result: Obj, request: Obj, fn: (w: { db: Db; runId: string; input: Obj }) => Promise<void>) {
   const { db, close } = await newTestDb()
   try {
-    const runId = await createRun(db, OWNER, "rheumatoid arthritis")
+    const runId = await createRun(db, OWNER, "rheumatoid arthritis", undefined, { approve: true })
     const input = kind === "candidates" ? candidatesInput(result, request) : overlapInput(result, request)
     await doneJob(db, keyFor(runId, kind), request, result, input.jobId)
     await fn({ db, runId, input })
@@ -310,7 +310,7 @@ describe("S5 the worker's answer word is stored, not an invented one", () => {
 
   it("no artifact read: the word is null for every reason that names none", () =>
     world(async ({ db }) => {
-      const runId = await createRun(db, OWNER, "reasons")
+      const runId = await createRun(db, OWNER, "reasons", undefined, { approve: true })
       let round = 1
       for (const reason of ["artifact_gone", "artifact_mismatch", "abandoned", "service_unavailable", "internal_error", "bad_response", "unauthorized", "limit_exceeded"] as const) {
         const out = await recordNotSaved(db, keyFor(runId, "candidates", round++), null, reason)
@@ -321,7 +321,7 @@ describe("S5 the worker's answer word is stored, not an invented one", () => {
 
   it("the database refuses an answer word outside the five", () =>
     world(async ({ db }) => {
-      const runId = await createRun(db, OWNER, "check")
+      const runId = await createRun(db, OWNER, "check", undefined, { approve: true })
       const err = await thrown(() =>
         db.execute(sql`insert into stage_results (run_id, step, round, artifact_state, answer_status, sources, save_state, save_reason, n_saved, acceptance)
           values (${runId}, 'stage1_candidates', 1, 'no_answer', 'weird', '[]'::jsonb, 'not_saved', 'no_answer', 0, 'unreviewed')`)
@@ -336,7 +336,7 @@ describe("S6 a not-saved view with no trusted artifact is `unverified`, not `no_
 
   it("recordNotSaved with every reason but no_answer: unverified, no word, no sources; the outcomes view equals the stored state", () =>
     world(async ({ db }) => {
-      const runId = await createRun(db, OWNER, "unverified")
+      const runId = await createRun(db, OWNER, "unverified", undefined, { approve: true })
       for (const [i, reason] of REASONS.entries()) {
         const key = keyFor(runId, "candidates", i + 1)
         await doneJob(db, key, candidatesRequest(), CAND_FIXTURE.result, `job-${i}`)
@@ -359,13 +359,13 @@ describe("S6 a not-saved view with no trusted artifact is `unverified`, not `no_
 
   it("no job row at all: unverified too", () =>
     world(async ({ db }) => {
-      const runId = await createRun(db, OWNER, "no job")
+      const runId = await createRun(db, OWNER, "no job", undefined, { approve: true })
       assert.equal((await recordNotSaved(db, keyFor(runId, "candidates"), null, "service_unavailable")).artifactState, "unverified")
     }))
 
   it("a failed artifact_mismatch job WITH a result row shows the stored state, not `invalid`; without a result row it is `invalid`", () =>
     world(async ({ db }) => {
-      const runId = await createRun(db, OWNER, "mismatch")
+      const runId = await createRun(db, OWNER, "mismatch", undefined, { approve: true })
       const request = digestOf("candidates", candidatesRequest())
       const withRow = keyFor(runId, "candidates", 2)
       const row = await reserveStageJob(db, withRow, EPOCH, request, IN_FLIGHT_MAX)
@@ -419,7 +419,7 @@ describe("S6 a not-saved view with no trusted artifact is `unverified`, not `no_
 
   it("the database refuses `unverified` when an answer word is stored, and refuses an unknown state", () =>
     world(async ({ db }) => {
-      const runId = await createRun(db, OWNER, "check")
+      const runId = await createRun(db, OWNER, "check", undefined, { approve: true })
       const err = await thrown(() =>
         db.execute(sql`insert into stage_results (run_id, step, round, artifact_state, sources, save_state, save_reason, n_saved, acceptance)
           values (${runId}, 'stage1_candidates', 1, 'mostly', '[]'::jsonb, 'not_saved', 'abandoned', 0, 'unreviewed')`)
@@ -479,7 +479,7 @@ describe("S7 the pin values are kept for source_pin_mismatch (save_detail {pinne
 
   it("the database refuses save_detail on any reason but source_pin_mismatch", () =>
     world(async ({ db }) => {
-      const runId = await createRun(db, OWNER, "check")
+      const runId = await createRun(db, OWNER, "check", undefined, { approve: true })
       const err = await thrown(() =>
         db.execute(sql`insert into stage_results (run_id, step, round, artifact_state, sources, save_state, save_reason, save_detail, n_saved, acceptance)
           values (${runId}, 'stage1_candidates', 1, 'unverified', '[]'::jsonb, 'not_saved', 'abandoned', '{"pinned":"a","received":"b"}'::jsonb, 0, 'unreviewed')`)
@@ -494,7 +494,7 @@ describe("S8 only the record's own refusals become record_refused", () => {
   it("a save for a stage with no stage_jobs row throws AssertionError and writes nothing", async () => {
     const { db, close } = await newTestDb()
     try {
-      const runId = await createRun(db, OWNER, "no job")
+      const runId = await createRun(db, OWNER, "no job", undefined, { approve: true })
       await assert.rejects(save(db, runId, "candidates", candidatesInput()), assertsOn(/stage_jobs/i))
       for (const table of ["stage_results", "run_manifests", "candidate_hypotheses", "overlap_records"]) assert.equal(await count(db, table), 0, table)
     } finally {
@@ -563,7 +563,7 @@ describe("S9 the overlap record is written only by the first writer", () => {
 describe("S11 deleting a run removes everything it holds; a result's job pair is checked on read", () => {
   const everything = ["candidate_hypotheses", "run_manifests", "overlap_records", "stage_results", "stage_jobs"] as const
   const fill = async (db: Db, owner: string) => {
-    const runId = await createRun(db, owner, "rheumatoid arthritis")
+    const runId = await createRun(db, owner, "rheumatoid arthritis", undefined, { approve: true })
     await doneJob(db, keyFor(runId, "candidates"), candidatesRequest(), CAND_FIXTURE.result, CAND_FIXTURE.job_id)
     await doneJob(db, keyFor(runId, "treatment_overlap"), overlapRequest(), OVERLAP_FIXTURE.result, OVERLAP_FIXTURE.provenance.job_id)
     assert.equal((await saveStageOutput(db, owner, keyFor(runId, "candidates"), candidatesInput() as never))?.saveState, "saved")

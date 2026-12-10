@@ -3,7 +3,7 @@ import { requireUser } from "@/lib/auth"
 import { claimRunCall, saveRunStep } from "@/lib/runs"
 import { queryPrompt } from "@/lib/llm"
 import { promptVersions } from "@/lib/prompts"
-import { errorPayload, routeBudget } from "@/lib/retry"
+import { errorPayload, routeBudget, RunStoppedError } from "@/lib/retry"
 import { reportError, traced } from "@/lib/observability"
 
 export const maxDuration = 300
@@ -27,7 +27,7 @@ async function handlePost(req: Request) {
     }
 
     // Spends one call of the caller's run before any paid work (lib/runs.ts).
-    const run = await claimRunCall(user.userId, runId)
+    const run = await claimRunCall(user.userId, runId, "paper")
     if (run instanceof Response) return run
 
     // The four calls share one deadline, so retries cannot outlast maxDuration.
@@ -71,7 +71,7 @@ async function handlePost(req: Request) {
     })
     return NextResponse.json({ paperMd, promptVersions: versions, ...(saved ? { warnings: [saved] } : {}) })
   } catch (error) {
-    reportError("paper", error)
+    if (!(error instanceof RunStoppedError)) reportError("paper", error)
     const { status, body } = errorPayload(error)
     return NextResponse.json(body, { status })
   }

@@ -2,10 +2,14 @@
 // digest, submit the job by idempotency key with the service epoch saved at reserve, poll it, read and
 // verify its artifact, and commit the result's hash plus one charge; then (008b) save the artifact's
 // records and the stage's result row. Each step makes at most one HTTP call (a poll that finds the job
-// done, and the save step, make two: the status and the artifact) and one SQL statement (save: the
-// write and the read-back), and returns only ids and states; a step replayed from its start changes
-// nothing (lib/stage-jobs.ts and lib/stage-results.ts writes are conditional). The worker is reached
-// through lib/candidate-service.ts, the one stage 1 client.
+// done, and the save step, make two: the status and the artifact) and a few SQL statements (the run's cancel read,
+// the write, and the spend settlement of a terminal row; save: the write and the read-back), and returns only
+// ids and states; a step replayed from its start changes nothing (lib/stage-jobs.ts, lib/stage-results.ts and
+// lib/spend.ts writes are conditional). The worker is reached through lib/candidate-service.ts, the one stage 1 client.
+// 008c: every step starts by reading the run's cancel; a cancelled or stopped run's step writes its row
+// `cancelled` or `stopped`, settles the money and RETURNS the outcome (nothing is thrown, so Inngest shows the
+// function Completed, onFailure never runs and nothing is reported as an error); submit reserves and dispatches
+// before the POST.
 // Model: formal/job-protocol/JobProtocol.tla (.claude/skills/verify-job-protocol/SKILL.md maps its
 // actions to these steps).
 
@@ -36,9 +40,11 @@ import {
   type Pin,
 } from "./candidate-records"
 import type { Db } from "./db"
+import { STAGE1_JOB_MICROUSD } from "./estimates"
 import { reportError } from "./observability"
 import { getRunOverlapRecord } from "./overlap-records"
 import { ExternalCallError, type FailureKind } from "./retry"
+import { dispatchSpend, readRunHalt, reserveSpend, sweepSpend } from "./spend"
 import {
   ROUND_MAX,
   SWEEP_AFTER_MS,
@@ -47,16 +53,21 @@ import {
   STAGE1_JOBS_IN_FLIGHT_MAX,
   failStageJob,
   getStageJob,
+  haltStageJob,
   recordPoll,
   recordSubmitted,
   reserveStageJob,
+  settleStageSpend,
   sweepStageJobs,
+  sweepStageSettlements,
   type PollLimits,
   type PollReply,
+  type StageHalt,
   type StageJob,
   type StageJobKey,
   type StageJobReason,
   type StageJobState,
+  type StageJobStopReason,
 } from "./stage-jobs"
 import {
   STAGE1_SOURCE_PINS,
@@ -107,6 +118,8 @@ export interface WorkflowDeps {
   budget: Pin
   pins: Stage1SourcePins
   now: () => Date
+  /** µUSD one stage 1 submit reserves and, when its job is committed, is charged (STAGE1_JOB_MICROUSD: a free local lookup today). */
+  stage1PriceMicrousd: number
 }
 
 /**
@@ -132,9 +145,10 @@ export function defaultWorkflowDeps(
     budget: { state: "not_applicable", reason: "stage 1 is a local lookup of pinned data; the run budget waits for 008c" },
     pins: STAGE1_SOURCE_PINS,
     now: () => new Date(),
+    stage1PriceMicrousd: STAGE1_JOB_MICROUSD,
   }
 }
-export type StepOutcome = { state: StageJobState; jobId: string | null; reason: StageJobReason | null }
+export type StepOutcome = { state: StageJobState; jobId: string | null; reason: StageJobReason | StageJobStopReason | null }
 
 const SOURCE = "stage1-job"
 
@@ -194,6 +208,37 @@ function checkIdentity(view: Stage1JobView, data: Stage1JobEventData, expected: 
   }
 }
 
+// ---------- halting and settling ----------
+
+/** The row ends `cancelled` or `stopped` (a non-terminal row only), its reservation is settled, and the outcome is RETURNED. */
+async function halted(deps: WorkflowDeps, key: StageJobKey, halt: StageHalt): Promise<StepOutcome> {
+  const job = await haltStageJob(deps.db, key, halt)
+  if (job !== null) {
+    await settleStageSpend(deps.db, key, deps.stage1PriceMicrousd)
+    return outcome(job)
+  }
+  // Null: a terminal row (a done commit before the cancel keeps its outcome, and is saved; a replay after a failed
+  // settlement settles now) or no row at all.
+  const kept = await getStageJob(deps.db, key)
+  if (kept !== null) return outcome(await settledIfTerminal(deps, key, kept))
+  return { state: halt.state, jobId: null, reason: halt.state === "stopped" ? halt.reason : null }
+}
+
+/** After a write that may have ended the row: a terminal row's reservation is settled (a replay changes nothing). */
+async function settledIfTerminal(deps: WorkflowDeps, key: StageJobKey, job: StageJob): Promise<StageJob> {
+  if (job.state !== "reserved" && job.state !== "submitted") await settleStageSpend(deps.db, key, deps.stage1PriceMicrousd)
+  return job
+}
+
+/** The row's halt for a refused reserve or dispatch; a busy signal or a missing reservation is not a halt. */
+function haltOf(reason: string): StageHalt {
+  if (reason === "cancelled") return { state: "cancelled" }
+  if (reason === "deadline" || reason === "budget_exhausted" || reason === "approval_required") return { state: "stopped", reason }
+  // An overrun stop is the run's budget ending; a stage row has only the three stop words.
+  if (reason === "overrun") return { state: "stopped", reason: "budget_exhausted" }
+  throw new Error(`service_unavailable: ${SOURCE}: the run's spend could not be reserved (${reason})`)
+}
+
 // ---------- step bodies ----------
 
 /** GET /v1/epoch, then reserve the row; returns the ROW's epoch (the first reserve's wins). */
@@ -201,6 +246,12 @@ export function reserveStep(deps: WorkflowDeps, data: Stage1JobEventData): Promi
   return guarded(async () => {
     const epoch = await getEpoch(deps.client, data.runId)
     const job = await reserveStageJob(deps.db, keyOf(data), epoch, digestOf(data), deps.inFlightMax)
+    if (job === null) {
+      // The cancel and the limits are folded into the reserve statement: a halted run writes no row for a stage that
+      // never began. Null for another reason is a full worker, retried below.
+      const halt = await readRunHalt(deps.db, data.runId)
+      if (halt) return { ...(await halted(deps, keyOf(data), halt)), epoch: "" }
+    }
     // Retried like any busy worker; then the run ends with no row, the model's GiveUp before the insert.
     if (job === null) throw new Error(`service_unavailable: ${SOURCE}: ${deps.inFlightMax} stage jobs are already in flight`)
     // Two requests for one key are a caller bug; onFailure fails the row (model: ReserveMemo's conflict).
@@ -214,10 +265,30 @@ export function reserveStep(deps: WorkflowDeps, data: Stage1JobEventData): Promi
 const isUnavailable = (error: unknown) =>
   !(error instanceof ExternalCallError) && failureReason(error) === "service_unavailable"
 
-/** POST /v1/jobs with the saved epoch, then count the attempt and save the job id (or the refusal). */
+/**
+ * Reserve and dispatch the submit's spend, which reads the run's cancel (a refusal ends the row `cancelled` or `stopped`
+ * and sends nothing), then POST /v1/jobs with the saved epoch, count the attempt and save the job id (or the refusal).
+ */
 export function submitStep(deps: WorkflowDeps, data: Stage1JobEventData, epoch: string): Promise<StepOutcome> {
   return guarded(async () => {
     const key = keyOf(data)
+    const spendKey = `${key.step}:${key.round}:submit`
+    const reserved = await reserveSpend(deps.db, { runId: key.runId, key: spendKey, kind: "stage1", microusd: deps.stage1PriceMicrousd, tokens: 0 })
+    if (!reserved.ok) return halted(deps, key, haltOf(reserved.reason))
+    if (reserved.replay) {
+      // A step re-run after its spend was reserved: the cancel may have landed since, and nothing may be sent after it.
+      const cancel = await readRunHalt(deps.db, data.runId)
+      if (cancel?.state === "cancelled") return halted(deps, key, cancel)
+    }
+    if (reserved.reservation.state === "reserved") {
+      const dispatched = await dispatchSpend(deps.db, key.runId, spendKey)
+      if (!dispatched.ok) return halted(deps, key, haltOf(dispatched.reason))
+    } else if (reserved.reservation.state !== "dispatched") {
+      // A replay of a step whose spend already ended (the sweeper closed it): the row says how.
+      const job = await getStageJob(deps.db, key)
+      assert(job !== null, "submit: no stage job row")
+      return outcome(job)
+    }
     // Spread, not field by field: the union keeps `kind` and `request` paired.
     const input = { ...data, idempotencyKey: idempotencyKey(key), epoch }
     let reply
@@ -227,10 +298,10 @@ export function submitStep(deps: WorkflowDeps, data: Stage1JobEventData, epoch: 
       if (!isUnavailable(error)) throw error
       // A retryable failure is an attempt too; at SUBMIT_ATTEMPTS_MAX a reserved row fails limit_exceeded.
       const job = await recordSubmitted(deps.db, key, { kind: "unavailable" })
-      if (job.state === "failed") return outcome(job)
+      if (job.state === "failed") return outcome(await settledIfTerminal(deps, key, job))
       throw error
     }
-    if (reply.kind === "epoch_changed") return outcome(await recordSubmitted(deps.db, key, reply))
+    if (reply.kind === "epoch_changed") return outcome(await settledIfTerminal(deps, key, await recordSubmitted(deps.db, key, reply)))
     checkIdentity(reply.view, data, { epoch })
     return outcome(await recordSubmitted(deps.db, key, { kind: "job", jobId: reply.view.job_id }))
   })
@@ -286,11 +357,17 @@ async function readStatus(deps: WorkflowDeps, data: Stage1JobEventData, jobId: s
   }
 }
 
-/** GET /v1/jobs/{jobId} (and its artifact when done), then apply it only if the row is submitted with this job id. */
+/**
+ * Read the run's cancel (a cancelled run polls nothing: the row ends `cancelled`, its job is never read), else GET
+ * /v1/jobs/{jobId} (and its artifact when done), then apply it only if the row is submitted with this job id.
+ */
 export function pollStep(deps: WorkflowDeps, data: Stage1JobEventData, jobId: string, epoch: string): Promise<StepOutcome> {
   return guarded(async () => {
+    const key = keyOf(data)
+    const cancel = await readRunHalt(deps.db, data.runId)
+    if (cancel?.state === "cancelled") return halted(deps, key, cancel)
     const reply = await readStatus(deps, data, jobId, epoch)
-    return outcome(await recordPoll(deps.db, keyOf(data), jobId, reply, deps.limits))
+    return outcome(await settledIfTerminal(deps, key, await recordPoll(deps.db, key, jobId, reply, deps.limits)))
   })
 }
 
@@ -431,6 +508,8 @@ export async function failStep(
     await recordNotSaved(deps.db, key, null, saveReasonOf(reason))
     return null
   }
+  // A failed row whose submit left is charged at the estimate; one whose submit never left is released.
+  await settleStageSpend(deps.db, key, deps.stage1PriceMicrousd)
   if (job.state === "done") await recordNotSaved(deps.db, key, job.id, saveReasonOf(reason))
   return outcome(job)
 }
@@ -443,7 +522,7 @@ export function createInngestClient(): Inngest {
   return new Inngest({ id: "heisenberg", checkpointing: false })
 }
 
-const isTerminal = (o: StepOutcome) => o.state === "done" || o.state === "failed"
+const isTerminal = (o: StepOutcome) => o.state !== "reserved" && o.state !== "submitted"
 
 function parseEventData(value: unknown): Stage1JobEventData {
   const parsed = EventDataSchema.safeParse(value)
@@ -528,11 +607,19 @@ export interface SweepDeps {
   db: Db
 }
 
-/** One sweep: fail the rows nobody finished and close the done rows nobody saved; reports only when it did something. */
+/**
+ * One sweep: fail the rows nobody finished, close the done rows nobody saved, settle the money of every terminal stage
+ * row, then close the reservations of any paid attempt nobody settled; reports only when it did something.
+ */
 export async function runSweep(deps: SweepDeps): Promise<{ failedRows: number; unsavedResults: number }> {
   const swept = await sweepStageJobs(deps.db, SWEEP_AFTER_MS, SWEEP_BATCH_MAX)
-  if (swept.failedRows > 0 || swept.unsavedResults > 0) {
-    reportError("stage1-sweep", new Error("stage 1 sweep closed stages nobody finished"), { level: "warning", extra: swept })
+  const stageSettled = await sweepStageSettlements(deps.db, SWEEP_BATCH_MAX)
+  const spend = await sweepSpend(deps.db, SWEEP_AFTER_MS, SWEEP_BATCH_MAX)
+  if (swept.failedRows > 0 || swept.unsavedResults > 0 || stageSettled > 0 || spend.released > 0 || spend.settled > 0) {
+    reportError("stage1-sweep", new Error("stage 1 sweep closed stages nobody finished"), {
+      level: "warning",
+      extra: { ...swept, stageSettled, ...spend },
+    })
   }
   return swept
 }

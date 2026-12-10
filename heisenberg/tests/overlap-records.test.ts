@@ -174,7 +174,7 @@ describe("getRunOverlapRecord", () => {
       assert.equal(await getRunOverlapRecord(db, OTHER_OWNER, runId), null)
       assert.equal(await getRunOverlapRecord(db, OWNER, "11111111-2222-4333-8444-555555555555"), null)
       assert.equal(await getRunOverlapRecord(db, OWNER, "not-a-uuid"), null)
-      assert.deepEqual(await getRunOverlapRecord(db, OWNER, await createRun(db, OWNER, "none yet")), [])
+      assert.deepEqual(await getRunOverlapRecord(db, OWNER, await createRun(db, OWNER, "none yet", undefined, { approve: true })), [])
     } finally {
       await close()
     }

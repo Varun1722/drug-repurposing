@@ -38,7 +38,7 @@ function network(nA: number, nB: number, neverFits?: string) {
       const body = JSON.parse(String(init.body))
       const system: string = body.messages[0].content
       const user: string = body.messages[1].content
-      const reply = (content: string, finish_reason = "stop") => res(200, { choices: [{ finish_reason, message: { content } }] })
+      const reply = (content: string, finish_reason = "stop") => res(200, { choices: [{ finish_reason, message: { content } }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } })
       if (system.includes("data-extraction")) {
         mapCalls++
         const text = user.slice(user.indexOf("Text:\n"))
@@ -124,7 +124,7 @@ describe("/api/review saving", () => {
 
   it("saves the review to the caller's run: proteins, drugs, the text and the counts", async () => {
     network(30, 20)
-    const runId = await createRun(db, "user_test", "test disease")
+    const runId = await createRun(db, "user_test", "test disease", undefined, { approve: true })
     const out = await runReview(runId)
     assert.deepEqual(out.warnings, [])
     const { run, steps } = (await getRunDetail(db, "user_test", runId))!
@@ -141,7 +141,7 @@ describe("/api/review saving", () => {
     network(5, 5)
     const log = console.error
     console.error = () => {} // the route logs the failed save
-    const runId = await createRun(db, "user_test", "test disease")
+    const runId = await createRun(db, "user_test", "test disease", undefined, { approve: true })
     // The run is claimed, then writing the finished review fails.
     const { runSteps } = await import("../lib/db-schema")
     const realInsert = db.insert.bind(db)
@@ -165,7 +165,7 @@ describe("/api/review saving", () => {
       "api.exa.ai": res(200, { results: [] }),
       "api.openai.com": res(400, { error: { message: "bad request" } }),
     })
-    const runId = await createRun(db, "user_test", "test disease")
+    const runId = await createRun(db, "user_test", "test disease", undefined, { approve: true })
     await assert.rejects(runReview(runId))
     const { run, steps } = (await getRunDetail(db, "user_test", runId))!
     assert.deepEqual(steps.map((s) => [s.step, s.status]), [["review", "failed"]])

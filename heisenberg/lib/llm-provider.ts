@@ -7,6 +7,8 @@
 // Chosen by LLM_PROVIDER ("openai", the default, or "glm"). Read on every call, so a test can
 // switch it, and a deploy changes it by env var alone.
 
+import { OUTPUT_TOKENS_MAX } from "./estimates"
+
 export type LLMProvider = "openai" | "glm"
 
 export interface ProviderConfig {
@@ -15,8 +17,8 @@ export interface ProviderConfig {
   url: string
   apiKey: string
   model: string
-  /** Request fields sent on every call (the reasoning setting). Also recorded on the trace. */
-  params: Record<string, string>
+  /** Request fields sent on every call (the reasoning setting and the output cap). Also recorded on the trace. */
+  params: Record<string, string | number>
   /**
    * "json_schema": the API enforces the schema (OpenAI strict mode).
    * "json_object": the API only guarantees JSON. GLM documents no json_schema mode, so the schema
@@ -68,7 +70,8 @@ export function providerConfig(env: Env = process.env): ProviderConfig {
       url: `${base}/chat/completions`,
       apiKey,
       model,
-      params: effort ? { reasoning_effort: effort } : {},
+      // The cap is explicit in every request (slice 008c): it bounds one attempt's cost, and its reservation assumes it.
+      params: { max_tokens: OUTPUT_TOKENS_MAX, ...(effort ? { reasoning_effort: effort } : {}) },
       structured: "json_object",
     }
   }
@@ -80,7 +83,7 @@ export function providerConfig(env: Env = process.env): ProviderConfig {
     url: OPENAI_URL,
     apiKey,
     model,
-    params: { reasoning_effort: OPENAI_REASONING_EFFORT },
+    params: { reasoning_effort: OPENAI_REASONING_EFFORT, max_completion_tokens: OUTPUT_TOKENS_MAX },
     structured: "json_schema",
   }
 }

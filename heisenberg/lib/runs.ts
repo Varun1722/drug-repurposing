@@ -4,9 +4,10 @@
 // Every function takes the caller's owner id and filters on it, so one user cannot read or write
 // another's run. Writes are statements that are safe to repeat (neon-http has no transactions).
 
+import { assert } from "./assert"
 import { and, count, desc, eq, gte, sql } from "drizzle-orm"
 import { DatabaseNotConfiguredError, getDb, type Db } from "./db"
-import { pollDockJob } from "./dock-jobs"
+import { cancelDockJob, pollDockJob } from "./dock-jobs"
 import {
   chatMessages,
   dockJobs,
@@ -18,25 +19,12 @@ import {
   type RunSummary,
   type StepStatus,
 } from "./db-schema"
+import { CEILINGS, DEFAULT_RUN_MODE, ceilingsFor, estimateRun, estimateSha256, stepsFor, type RunMode } from "./estimates"
 import { reportError, setRunContext } from "./observability"
-import { ExternalCallError, RunBudgetError, toWarning, type FailureWarning } from "./retry"
+import { ExternalCallError, toWarning, type FailureWarning } from "./retry"
 import type { DockingResult } from "./types"
 
 export const DEFAULT_MAX_RUNS_PER_DAY = 10
-/** A full run is estimated (not measured) at 30 to 60 paid calls: review, structures, docking jobs, analyze, expand, report, paper, chat. */
-export const DEFAULT_MAX_CALLS_PER_RUN = 200
-/**
- * Estimated, not measured (about 4 characters per token):
- * - Largest prompt in: the review's first pass, 15 PubMed abstracts x ~700 chars + 10 Exa results x
- *   ~1,000 chars + ~700 chars of prompt = ~21,000 chars = ~5,000 tokens. Chat is capped at
- *   4,000 + 20,000 chars = ~6,000 tokens. Report and paper prompts send at most ~5,000 chars of context.
- * - Out, with hidden reasoning: up to ~4,000 tokens. So one call is at most ~10,000 tokens.
- * - A heavy run: review ~5 calls, 2 rounds of analyze + expand ~4, report 3, paper 4, 20 chat
- *   questions = ~33 calls x 10,000 = ~330,000 tokens.
- * 1,000,000 is 3x that, so a real run should not meet it, while a runaway stops after ~100 calls of
- * the largest size, well before 200 route calls (MAX_CALLS_PER_RUN) of several model calls each.
- */
-export const DEFAULT_MAX_TOKENS_PER_RUN = 1_000_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DOCK_ROWS_PER_INSERT = 100
 
@@ -51,23 +39,48 @@ export function maxRunsPerDay(): number {
   return Number.isInteger(n) && n > 0 ? n : DEFAULT_MAX_RUNS_PER_DAY
 }
 
-/** Paid route calls allowed per run (MAX_CALLS_PER_RUN, default 200). */
-export function maxCallsPerRun(): number {
-  const n = Number(process.env.MAX_CALLS_PER_RUN)
-  return Number.isInteger(n) && n > 0 ? n : DEFAULT_MAX_CALLS_PER_RUN
-}
-
-/** LLM tokens allowed per run (MAX_TOKENS_PER_RUN, default 1,000,000). */
-export function maxTokensPerRun(): number {
-  const n = Number(process.env.MAX_TOKENS_PER_RUN)
-  return Number.isInteger(n) && n > 0 ? n : DEFAULT_MAX_TOKENS_PER_RUN
-}
-
 // ---------- runs ----------
 
-export async function createRun(db: Db, ownerId: string, disease: string, model?: string): Promise<string> {
-  const [row] = await db.insert(runs).values({ ownerId, disease, model }).returning({ id: runs.id })
-  return row.id
+/**
+ * Start a run with its estimate (written once here, never edited) and, with `approve`, its approval: the basis is
+ * `request` and the deadline is now plus the mode's, by the database clock. Without `approve` the run is
+ * unapproved and starts no paid work until POST /api/runs/{id}/approve names the estimate's hash.
+ */
+export async function createRun(
+  db: Db,
+  ownerId: string,
+  disease: string,
+  model?: string,
+  options: { mode?: RunMode; approve?: boolean } = {}
+): Promise<string> {
+  return (await createRunRecord(db, ownerId, disease, model, options)).runId
+}
+
+/** createRun, also answering the estimate's hash as stored (the one an approval must name). */
+export async function createRunRecord(
+  db: Db,
+  ownerId: string,
+  disease: string,
+  model?: string,
+  options: { mode?: RunMode; approve?: boolean } = {}
+): Promise<{ runId: string; estimateSha256: string }> {
+  const mode = options.mode ?? DEFAULT_RUN_MODE
+  const estimate = estimateRun(mode)
+  const hash = estimateSha256(estimate)
+  const approval = options.approve
+    ? {
+        approvedEstimateSha256: hash,
+        approvedAt: sql`now()`,
+        approvalBasis: "request" as const,
+        deadlineAt: sql`now() + ${CEILINGS[mode].deadlineMs} * interval '1 millisecond'`,
+      }
+    : {}
+  const [row] = await db
+    .insert(runs)
+    .values({ ownerId, disease, model, mode, estimate, estimateSha256: hash, ...approval })
+    .returning({ id: runs.id, hash: runs.estimateSha256 })
+  assert(row.hash !== null, "createRun: the estimate hash was not stored")
+  return { runId: row.id, estimateSha256: row.hash }
 }
 
 export async function countRecentRuns(db: Db, ownerId: string, since: Date): Promise<number> {
@@ -201,7 +214,8 @@ export async function saveStep(db: Db, runId: string, save: StepSave): Promise<v
     .update(runs)
     .set({
       ...(status === "done" ? { stage: step } : {}),
-      ...(next ? { status: next } : {}),
+      // Guarded on running: a cancelled run stays cancelled (and a finished one finished) whatever step saves later.
+      ...(next ? { status: sql`CASE WHEN ${runs.status} = 'running' THEN ${next}::text ELSE ${runs.status} END` } : {}),
       summary: sql`${runs.summary} || ${JSON.stringify(save.summary ?? {})}::jsonb`,
       promptVersions: sql`${runs.promptVersions} || ${JSON.stringify(save.promptVersions ?? {})}::jsonb`,
       updatedAt: new Date(),
@@ -227,6 +241,72 @@ export async function findOwnedDockJob(db: Db, ownerId: string, jobId: string) {
 
 export async function finishDockJob(db: Db, jobId: string, status: "done" | "failed"): Promise<void> {
   await db.update(dockJobs).set({ status, finishedAt: new Date() }).where(eq(dockJobs.jobId, jobId))
+}
+
+/** ms a cancel spends on a run's docking jobs in all: the cancel route's maxDuration is 60 s, and each worker call has its own 20 s timeout. */
+export const DOCK_CANCEL_DEADLINE_MS = 20_000
+/** Docking jobs cancelled at once: a run holds at most its mode's dockSubmitsMax (4 for deep) of them. */
+const DOCK_CANCEL_PARALLEL_MAX = CEILINGS.deep.dockSubmitsMax
+
+/** The job row ends `cancelled` with what the worker answered (a job no longer running is left as it is). */
+export async function markDockJobCancelled(db: Db, jobId: string, remote: "cancelled" | "unavailable" | "failed"): Promise<void> {
+  await db
+    .update(dockJobs)
+    .set({ status: "cancelled", remoteCancel: remote, finishedAt: new Date() })
+    .where(and(eq(dockJobs.jobId, jobId), eq(dockJobs.status, "running")))
+}
+
+/** One job: save the results it already finished, ask the worker to stop it, end the row `cancelled`. Never throws for the polling or the save. */
+async function cancelOneDockJob(db: Db, runId: string, job: { jobId: string; round: number }): Promise<"cancelled" | "unavailable" | "failed"> {
+  try {
+    const { events } = await pollDockJob(job.jobId, 0)
+    const finished = events.flatMap((e) => (e.type === "target_complete" ? e.results : []))
+    if (finished.length > 0) {
+      await saveDockResults(db, runId, job.round, finished)
+      await refreshDockSummary(db, runId)
+    }
+  } catch (error) {
+    reportError("runs.cancel-dock", error, { level: "warning", extra: { jobId: job.jobId } })
+  }
+  const remote = await cancelDockJob(job.jobId)
+  await markDockJobCancelled(db, job.jobId, remote)
+  return remote
+}
+
+/**
+ * A cancel's docking half: each `running` job of the run has the results it already finished saved (a finished target
+ * is a completed artifact), is asked to stop at the worker, and ends `cancelled` with what the worker answered. A
+ * worker without /cancel answers 404, recorded `unavailable`; its job is then charged at its reservation, an upper bound.
+ * The jobs are cancelled in parallel (at most DOCK_CANCEL_PARALLEL_MAX at once) under one overall deadline of
+ * DOCK_CANCEL_DEADLINE_MS: a job still unanswered at the deadline ends `cancelled` with `remote_cancel: failed` (its
+ * cancel is not confirmed), so the route answers inside its maxDuration. Never throws for one job: the rest are still cancelled.
+ */
+export async function cancelRunDockJobs(db: Db, runId: string): Promise<{ jobId: string; remote_cancel: string }[]> {
+  const running = await db
+    .select({ jobId: dockJobs.jobId, round: dockJobs.round })
+    .from(dockJobs)
+    .where(and(eq(dockJobs.runId, runId), eq(dockJobs.status, "running")))
+  const answers = new Map<string, string>()
+  let next = 0
+  const worker = async () => {
+    while (next < running.length) {
+      const job = running[next++]
+      answers.set(job.jobId, await cancelOneDockJob(db, runId, job).catch(() => "failed"))
+    }
+  }
+  const pool = Array.from({ length: Math.min(DOCK_CANCEL_PARALLEL_MAX, running.length) }, worker)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, DOCK_CANCEL_DEADLINE_MS)
+  })
+  await Promise.race([Promise.all(pool), deadline])
+  clearTimeout(timer)
+  for (const job of running) {
+    if (answers.has(job.jobId)) continue
+    await markDockJobCancelled(db, job.jobId, "failed")
+    answers.set(job.jobId, "failed")
+  }
+  return running.map((job) => ({ jobId: job.jobId, remote_cancel: answers.get(job.jobId) ?? "failed" }))
 }
 
 /** Upsert one job's results. A (round, protein, drug) seen twice keeps its higher score. */
@@ -320,65 +400,76 @@ export function storageUnavailable(error: unknown): Response {
   return runRefusal("Run storage is unavailable.", 503)
 }
 
+export type RouteStep = "review" | "structures" | "analyze" | "expand" | "report" | "paper" | "chat" | "dock"
+
+/** A step the run's mode allows: chat is allowed in both; the rest are the mode's own steps (lib/estimates.ts). */
+const stepAllowed = (mode: RunMode, step: RouteStep) => step === "chat" || stepsFor(mode).includes(step)
+
 /**
- * Called by every paid route before any outside call: the request must name a run of the caller's
- * that still has budget. Spends one call (one atomic UPDATE, so parallel requests cannot overspend)
- * and returns the run id, or a response to return as is: 400 no or bad run id, 404 not the caller's
- * run, 429 budget used, 503 database unavailable. Without this, a signed-in user could skip
- * POST /api/runs (and its daily cap) or reuse one run forever.
+ * Called by every paid route before any outside call: the request must name a run of the caller's that
+ * is approved, not cancelled, not stopped, inside its deadline and with route calls left. Spends one call
+ * (one atomic UPDATE, so parallel requests cannot overspend) and returns the run id, or a response to
+ * return as is: 400 no or bad run id, 404 not the caller's run, 403 `mode_forbids` (the run's mode does not
+ * allow this step), 409 `run_cancelled` or `approval_required`, 429 budget, deadline or calls used, 503
+ * database unavailable. Without this, a signed-in user could skip POST /api/runs (and its daily cap) or reuse
+ * one run forever. It never reads or writes `tokens`: lib/spend.ts owns them.
  */
-export async function claimRunCall(ownerId: string, runId: unknown): Promise<{ runId: string } | Response> {
+export async function claimRunCall(
+  ownerId: string,
+  runId: unknown,
+  step: RouteStep
+): Promise<{ runId: string } | Response> {
   if (!isRunId(runId)) return runRefusal("A run id is required: start a run first.", 400)
-  const max = maxCallsPerRun()
   try {
     const db = getDb()
     const claimed = await db
       .update(runs)
       .set({ calls: sql`${runs.calls} + 1` })
-      .where(and(eq(runs.id, runId), eq(runs.ownerId, ownerId), sql`${runs.calls} < ${max}`))
+      .where(
+        and(
+          eq(runs.id, runId),
+          eq(runs.ownerId, ownerId),
+          sql`${runs.calls} < (CASE ${runs.mode} WHEN 'fast' THEN ${ceilingsFor("fast").routeCallsMax}::integer ELSE ${ceilingsFor("deep").routeCallsMax}::integer END)`,
+          sql`${runs.mode} = ANY(${allowedModes(step)}::text[])`,
+          sql`${runs.approvedEstimateSha256} IS NOT NULL AND ${runs.approvedEstimateSha256} = ${runs.estimateSha256}`,
+          sql`${runs.cancelledAt} IS NULL AND ${runs.stopReason} IS NULL AND ${runs.deadlineAt} > now()`
+        )
+      )
       .returning({ id: runs.id })
     if (claimed.length > 0) {
-      setRunContext(ownerId, runId)
+      setRunContext(ownerId, runId, step)
       return { runId }
     }
-    if (await ownsRun(db, ownerId, runId)) {
-      return runRefusal(`This run has used all ${max} of its calls. Start a new run.`, 429)
-    }
-    return runRefusal("Run not found.", 404)
+    return await refusedClaim(db, ownerId, runId, step)
   } catch (error) {
     return storageUnavailable(error)
   }
 }
 
-/**
- * Called by lib/llm.ts before every model call of a run: throws RunBudgetError (429) once the run has
- * spent its tokens. A database failure refuses too (503), as claimRunCall does: a paid call that cannot
- * be counted is unbounded spend. (The lookup cache degrades open instead, because a miss there only
- * costs a free public lookup.)
- * shortcut: reads before the call and charges after it, so a run can overshoot its budget by the
- * calls in flight when it crosses (one per concurrent call); reserve tokens up front if that matters.
- */
-export async function checkRunTokens(runId: string): Promise<void> {
-  const max = maxTokensPerRun()
-  let spent: { tokens: number }[]
-  try {
-    spent = await getDb().select({ tokens: runs.tokens }).from(runs).where(eq(runs.id, runId))
-  } catch (error) {
-    reportError("runs.database", error)
-    throw new RunBudgetError(503, "Run storage is unavailable.")
-  }
-  // No row: the run was deleted during this request, after claimRunCall checked it; nothing to count against.
-  if (spent.length > 0 && spent[0].tokens >= max) {
-    throw new RunBudgetError(429, `This run has used all ${max} of its LLM tokens. Start a new run.`)
-  }
-}
+/** The modes that allow a step, as a Postgres array literal. */
+const allowedModes = (step: RouteStep) => `{${(["fast", "deep"] as const).filter((m) => stepAllowed(m, step)).join(",")}}`
 
-/** Add one finished call's tokens to the run: one atomic UPDATE, so parallel calls cannot lose a count. */
-export async function chargeRunTokens(runId: string, tokens: number): Promise<void> {
-  await getDb()
-    .update(runs)
-    .set({ tokens: sql`${runs.tokens} + ${tokens}` })
-    .where(eq(runs.id, runId))
+/** Why a claim was refused, in the order a researcher can act on it. */
+async function refusedClaim(db: Db, ownerId: string, runId: string, step: RouteStep): Promise<Response> {
+  const [run] = await db
+    .select({
+      mode: runs.mode,
+      calls: runs.calls,
+      approved: sql<boolean>`${runs.approvedEstimateSha256} IS NOT NULL AND ${runs.approvedEstimateSha256} = ${runs.estimateSha256}`,
+      cancelled: sql<boolean>`${runs.cancelledAt} IS NOT NULL`,
+      stopReason: runs.stopReason,
+      late: sql<boolean>`coalesce(${runs.deadlineAt} <= now(), false)`,
+    })
+    .from(runs)
+    .where(and(eq(runs.id, runId), eq(runs.ownerId, ownerId)))
+  if (!run) return runRefusal("Run not found.", 404)
+  if (!stepAllowed(run.mode, step)) return runRefusal("mode_forbids", 403)
+  if (run.cancelled) return runRefusal("run_cancelled", 409)
+  if (!run.approved) return runRefusal("approval_required", 409)
+  if (run.stopReason === "deadline" || run.late) return runRefusal("This run has passed its time limit. Start a new run.", 429)
+  if (run.stopReason !== null) return runRefusal("This run has used its approved budget. Start a new run.", 429)
+  const max = ceilingsFor(run.mode).routeCallsMax
+  return runRefusal(`This run has used all ${max} of its calls. Start a new run.`, 429)
 }
 
 /** A refusal with a message that is safe to show the user (not a database failure). */

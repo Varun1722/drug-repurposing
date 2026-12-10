@@ -46,7 +46,7 @@ interface Sent {
 async function withHandlers(fn: (w: { db: Db; runId: string; sent: Sent[]; start: (body: unknown, opts?: { owner?: string; runId?: string }) => Promise<{ status: number; body: Obj }> }) => Promise<void>) {
   const { db, close } = await newTestDb()
   try {
-    const runId = await createRun(db, OWNER, "rheumatoid arthritis")
+    const runId = await createRun(db, OWNER, "rheumatoid arthritis", undefined, { approve: true })
     const sent: Sent[] = []
     const deps = { db, inFlightMax: IN_FLIGHT_MAX, send: async (event: Sent) => void sent.push(event) }
     const start = async (body: unknown, opts: { owner?: string; runId?: string } = {}) => {
@@ -206,7 +206,7 @@ describe("(13) POST: a repeat, a conflict and the in-flight cap", () => {
 
   it("(8) with 4 rows in flight (any run): 503 capacity, before sending; with 3, 202", () =>
     withHandlers(async ({ db, start, sent }) => {
-      const other = await createRun(db, OWNER, "another")
+      const other = await createRun(db, OWNER, "another", undefined, { approve: true })
       for (let round = 1; round <= 3; round++) await reserve(db, other, "candidates", candidatesRequest(), round)
       assert.equal((await start(CAND())).status, 202, "3 in flight leaves room for this one")
       sent.length = 0
@@ -220,7 +220,7 @@ describe("(13) POST: a repeat, a conflict and the in-flight cap", () => {
 
   it("(8) an ended row frees a slot, so the same start is accepted again", () =>
     withHandlers(async ({ db, start, sent }) => {
-      const other = await createRun(db, OWNER, "another")
+      const other = await createRun(db, OWNER, "another", undefined, { approve: true })
       for (let round = 1; round <= 4; round++) await reserve(db, other, "candidates", candidatesRequest(), round)
       assert.equal((await start(CAND())).status, 503)
       await db.execute(sql`update stage_jobs set state = 'failed', reason = 'service_unavailable', finished_at = now() where round = 1`)
@@ -231,7 +231,7 @@ describe("(13) POST: a repeat, a conflict and the in-flight cap", () => {
   it("a repeat of a started stage is answered from its row even at capacity (nothing new is started)", () =>
     withHandlers(async ({ db, runId, start, sent }) => {
       await reserve(db, runId, "candidates", candidatesRequest())
-      const other = await createRun(db, OWNER, "another")
+      const other = await createRun(db, OWNER, "another", undefined, { approve: true })
       for (let round = 1; round <= 3; round++) await reserve(db, other, "candidates", candidatesRequest(), round)
       assert.equal(await count(db, "stage_jobs", "state = 'reserved'"), 4)
       assert.equal((await start(CAND())).status, 200)
@@ -309,7 +309,7 @@ describe("GET: the read answers from Postgres only", () => {
   it("a run with no stage: 200 with empty lists", async () => {
     const { db, close } = await newTestDb()
     try {
-      const runId = await createRun(db, OWNER, "nothing yet")
+      const runId = await createRun(db, OWNER, "nothing yet", undefined, { approve: true })
       const reply = await handleReadStage1(db, OWNER, runId)
       assert.equal(reply.status, 200)
       assert.deepEqual(reply.body, { runId, stages: [], manifests: {}, candidates: [], overlap: [] })
@@ -321,7 +321,7 @@ describe("GET: the read answers from Postgres only", () => {
   it("a stage in flight and a stage not saved are shown with their states, and no rows", async () => {
     const { db, close } = await newTestDb()
     try {
-      const runId = await createRun(db, OWNER, "mixed")
+      const runId = await createRun(db, OWNER, "mixed", undefined, { approve: true })
       await reserveStageJob(db, keyFor(runId, "candidates"), EPOCH, digestOf("candidates", candidatesRequest()), 4)
       const overlap = keyFor(runId, "treatment_overlap")
       await reserveStageJob(db, overlap, EPOCH, digestOf("treatment_overlap", overlapRequest()), 4)
@@ -340,7 +340,7 @@ describe("GET: the read answers from Postgres only", () => {
   it("(7) a run with 100 saved candidates answers all 100", async () => {
     const { db, close } = await newTestDb()
     try {
-      const runId = await createRun(db, OWNER, "full")
+      const runId = await createRun(db, OWNER, "full", undefined, { approve: true })
       const result = resultWithRows(100)
       const input = candidatesInput(result, { ...candidatesRequest(), top_k: 100 })
       await doneJob(db, keyFor(runId, "candidates"), input.request, result, input.jobId)

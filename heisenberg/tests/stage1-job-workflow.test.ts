@@ -20,6 +20,7 @@ import { canonicalJson, sha256 } from "../lib/candidate-records"
 import { getEpoch, submitStage1Job } from "../lib/candidate-service"
 import type { Db } from "../lib/db"
 import { ExternalCallError } from "../lib/retry"
+import { STAGE1_JOB_MICROUSD } from "../lib/estimates"
 import { createRun } from "../lib/runs"
 import {
   STAGE1_CANDIDATES_STEP,
@@ -94,7 +95,8 @@ async function scenario(
   const { db, pglite, counter, close } = await newNeonHttpTestDb()
   const double = await startStage1Double(opts)
   try {
-    const runId = await createRun(db, "user_test", "rheumatoid arthritis")
+    // 008c: a paid step needs an approved run (the browser approves on the researcher's behalf).
+    const runId = await createRun(db, "user_test", "rheumatoid arthritis", undefined, { approve: true })
     const data = { ownerId: "user_test", runId, round: 1, kind, request: structuredClone(REQUESTS[kind]) } as Stage1JobEventData
     const key: StageJobKey = { runId, step: STEPS[kind], round: 1 }
     const deps: WorkflowDeps = {
@@ -108,6 +110,7 @@ async function scenario(
       budget: CAND_FIXTURE.pins.budget,
       pins: STAGE1_SOURCE_PINS,
       now: () => new Date("2026-12-10T12:00:00.000Z"),
+      stage1PriceMicrousd: STAGE1_JOB_MICROUSD,
     }
     pglites.set(db, pglite)
     await fn({
@@ -123,7 +126,7 @@ async function scenario(
         try {
           return await body()
         } finally {
-          assert.ok(counter.calls - before <= 1, `a step body ran ${counter.calls - before} SQL statements`)
+          assert.ok(counter.calls - before <= STEP_STATEMENTS_MAX, `a step body ran ${counter.calls - before} SQL statements`)
         }
       },
       row: async () => {
@@ -140,6 +143,12 @@ async function scenario(
     await close()
   }
 }
+
+/**
+ * 008c: a step is no longer one statement (008a's bound): the spend gate adds the reserve, the dispatch and the settlement
+ * (submit: reserve, dispatch, record; poll: record, settle), each one statement. Still a small fixed bound, never a loop.
+ */
+const STEP_STATEMENTS_MAX = 5
 
 const pglites = new Map<Db, PGlite>()
 
@@ -373,11 +382,15 @@ describe("stage 1 job workflow: 008a failure cases on contract v1", () => {
       double.finish(jobId, { state: "done" })
       const { serviceEpoch } = await w.row()
       const query = pglite.query.bind(pglite)
-      pglite.query = (async () => {
+      const reads = () => double.calls().filter((c) => c.path === `/v1/jobs/${jobId}`).length
+      const artifactRead = () => double.calls().some((c) => c.path.startsWith("/v1/artifacts/"))
+      // 008c: the poll's first statement reads the run's cancel; the process dies at the first statement AFTER the worker was read
+      // (the status and the artifact), which is the commit write.
+      pglite.query = (async (...args: Parameters<typeof query>) => {
+        if (!artifactRead()) return query(...args)
         pglite.query = query
         throw new Error("interrupted before the write")
       }) as typeof pglite.query
-      const reads = () => double.calls().filter((c) => c.path === `/v1/jobs/${jobId}`).length
       await assert.rejects(step(() => pollStep(deps, data, jobId, serviceEpoch)))
       assert.equal(reads(), 1, "the status was read")
       assert.equal((await row()).state, "submitted", "the write did not happen")
@@ -534,7 +547,7 @@ describe("stage 1 job workflow: 008a failure cases on contract v1", () => {
       const both = async <T>(x: () => Promise<T>, y: () => Promise<T>): Promise<T[]> => {
         const before = calls()
         const out = await Promise.all([x(), y()])
-        assert.ok(calls() - before <= 2, `two step bodies ran ${calls() - before} SQL statements`)
+        assert.ok(calls() - before <= 2 * STEP_STATEMENTS_MAX, `two step bodies ran ${calls() - before} SQL statements`)
         return out
       }
       const [a, b] = await both(() => reserveStep(deps, data), () => reserveStep(deps, data))
@@ -626,12 +639,13 @@ describe("stage 1 job workflow: 008a failure cases on contract v1", () => {
       }
     }))
 
-  it("(16) every step body costs exactly one statement, replays included", () =>
+  it("(16) every step body costs a small fixed number of statements (008a: one; 008c adds the gate's), replays included", () =>
     scenario(async ({ double, deps, data, jobs, calls }) => {
       const exactlyOne = async <T>(what: string, body: () => Promise<T>): Promise<T> => {
         const before = calls()
         const out = await body()
-        assert.equal(calls() - before, 1, what)
+        const used = calls() - before
+        assert.ok(used >= 1 && used <= STEP_STATEMENTS_MAX, `${what} ran ${used} statements`)
         return out
       }
       const r = await exactlyOne("reserve", () => reserveStep(deps, data))
@@ -645,7 +659,7 @@ describe("stage 1 job workflow: 008a failure cases on contract v1", () => {
       // 008b: on a done row without a result failStep also records the not_saved result (the job row and its commit stay).
       const before = calls()
       await failStep(deps, data, new Error("late"))
-      assert.ok(calls() - before <= 2, "failStep on a terminal row: the job write finds nothing to change, then at most the not_saved result")
+      assert.ok(calls() - before <= 3, "failStep on a terminal row: the job write finds nothing to change, the settlement (008c), then at most the not_saved result")
       assert.deepEqual(jobs(), [s.jobId])
     }))
 
@@ -1056,8 +1070,8 @@ function stubStep(
     try {
       return JSON.parse(JSON.stringify(await fn())) as T
     } finally {
-      // 008b: `save` is four statements (job row, write, rows read, manifest read), each one; every other step 1.
-      assert.ok(calls() - before <= (id === "save" ? 4 : 1), `step ${id} ran ${calls() - before} SQL statements`)
+      // 008b: `save` is four statements (job row, write, rows read, manifest read), each one; 008c: every other step at most STEP_STATEMENTS_MAX.
+      assert.ok(calls() - before <= (id === "save" ? 4 : STEP_STATEMENTS_MAX), `step ${id} ran ${calls() - before} SQL statements`)
     }
   }
   return {

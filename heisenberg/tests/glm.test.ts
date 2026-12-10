@@ -20,17 +20,18 @@ describe("provider config", () => {
     assert.equal(c.provider, "openai")
     assert.equal(c.url, "https://api.openai.com/v1/chat/completions")
     assert.equal(c.model, "gpt-5.6-terra")
-    assert.deepEqual(c.params, { reasoning_effort: "medium" })
+    // 008c: the output cap is explicit per provider (the model's own maximum, which the spend gate's reservation assumes)
+    assert.deepEqual(c.params, { reasoning_effort: "medium", max_completion_tokens: 128_000 })
     assert.equal(c.structured, "json_schema")
   })
 
-  it("LLM_PROVIDER=glm uses the Z.ai endpoint, glm-5.3, JSON mode and no reasoning setting", () => {
+  it("LLM_PROVIDER=glm uses the Z.ai endpoint, glm-5.3, JSON mode, the explicit 128,000-token output cap and no reasoning setting", () => {
     const c = providerConfig({ LLM_PROVIDER: "glm", GLM_API_KEY: "g" })
     assert.equal(c.provider, "glm")
     assert.equal(c.url, GLM_URL)
     assert.equal(c.apiKey, "g")
     assert.equal(c.model, "glm-5.3")
-    assert.deepEqual(c.params, {})
+    assert.deepEqual(c.params, { max_tokens: 128_000 })
     assert.equal(c.structured, "json_object")
   })
 
@@ -44,7 +45,7 @@ describe("provider config", () => {
     })
     assert.equal(c.url, "https://open.bigmodel.cn/api/paas/v4/chat/completions")
     assert.equal(c.model, "glm-5.2")
-    assert.deepEqual(c.params, { reasoning_effort: "high" })
+    assert.deepEqual(c.params, { reasoning_effort: "high", max_tokens: 128_000 })
   })
 
   it("rejects an unknown provider and a missing key for the chosen one", () => {
@@ -118,9 +119,10 @@ describe("calls with LLM_PROVIDER=glm", () => {
       { role: "system", content: "sys" },
       { role: "user", content: "usr" },
     ])
-    for (const key of ["reasoning_effort", "response_format", "temperature", "max_tokens", "max_completion_tokens"]) {
+    for (const key of ["reasoning_effort", "response_format", "temperature", "max_completion_tokens"]) {
       assert.equal(key in body, false, key)
     }
+    assert.equal(body.max_tokens, 128_000, "GLM's output cap is max_tokens, not the OpenAI-only max_completion_tokens")
   })
 
   it("sends reasoning_effort only when GLM_REASONING_EFFORT is set", async () => {

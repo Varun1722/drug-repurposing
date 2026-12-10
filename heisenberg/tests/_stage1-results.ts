@@ -108,7 +108,7 @@ export async function doneJob(db: Db, key: StageJobKey, request: Obj, result: un
 
 /** A run of OWNER with both recorded stages `done`, ready to save. */
 export async function runWithDoneJobs(db: Db): Promise<{ runId: string; candKey: StageJobKey; overlapKey: StageJobKey }> {
-  const runId = await createRun(db, OWNER, "rheumatoid arthritis")
+  const runId = await createRun(db, OWNER, "rheumatoid arthritis", undefined, { approve: true })
   const candKey = keyFor(runId, "candidates")
   const overlapKey = keyFor(runId, "treatment_overlap")
   await doneJob(db, candKey, candidatesRequest(), CAND_FIXTURE.result, CAND_FIXTURE.job_id)

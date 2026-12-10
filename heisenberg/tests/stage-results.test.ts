@@ -96,7 +96,7 @@ async function world(fn: (w: World) => Promise<void>): Promise<void> {
 async function worldFor(kind: "candidates" | "treatment_overlap", result: Obj, request: Obj, fn: (w: World & { input: Obj }) => Promise<void>) {
   const { db, close } = await newTestDb()
   try {
-    const runId = await createRun(db, OWNER, "rheumatoid arthritis")
+    const runId = await createRun(db, OWNER, "rheumatoid arthritis", undefined, { approve: true })
     const input = kind === "candidates" ? candidatesInput(result, request) : overlapInput(result, request)
     await doneJob(db, keyFor(runId, kind), request, result, input.jobId)
     await fn({ db, runId, input })
@@ -557,7 +557,7 @@ describe("saveStageOutput: treatment overlap", () => {
 describe("recordNotSaved", () => {
   it("(10) with no job row: a stage_results row with no job, no_answer, no sources, not_saved with the reason word", () =>
     world(async ({ db }) => {
-      const runId = await createRun(db, OWNER, "no job here")
+      const runId = await createRun(db, OWNER, "no job here", undefined, { approve: true })
       const out = await recordNotSaved(db, keyFor(runId, "candidates"), null, "service_unavailable")
       assert.equal(out.stageJobId, null)
       assert.equal(out.saveState, "not_saved")
@@ -573,7 +573,7 @@ describe("recordNotSaved", () => {
 
   it("first writer wins: a second call with another reason returns the first row, writes nothing", () =>
     world(async ({ db }) => {
-      const runId = await createRun(db, OWNER, "no job here")
+      const runId = await createRun(db, OWNER, "no job here", undefined, { approve: true })
       const first = await recordNotSaved(db, keyFor(runId, "candidates"), null, "service_unavailable")
       const second = await recordNotSaved(db, keyFor(runId, "candidates"), null, "internal_error")
       assert.deepEqual(second, first)
@@ -600,7 +600,7 @@ describe("the storage rules of stage_results (database checks on write)", () => 
 
   it("accepts the baseline not_saved row, and refuses a second row for the same (run, step, round)", () =>
     world(async ({ db }) => {
-      const runId = await createRun(db, OWNER, "checks")
+      const runId = await createRun(db, OWNER, "checks", undefined, { approve: true })
       await db.execute(base(runId, 1))
       const err = await thrown(() => db.execute(base(runId, 1)))
       assert.equal(pgCode(err), "23505", pgText(err))
@@ -620,7 +620,7 @@ describe("the storage rules of stage_results (database checks on write)", () => 
   for (const [what, set, name] of refused) {
     it(`refuses ${what}`, () =>
       world(async ({ db }) => {
-        const runId = await createRun(db, OWNER, "checks")
+        const runId = await createRun(db, OWNER, "checks", undefined, { approve: true })
         const err = await thrown(() => db.execute(base(runId, 1, set)))
         assert.equal(pgCode(err), "23514", pgText(err))
         if (name) assert.match(pgText(err), name)
@@ -706,7 +706,7 @@ describe("compareStoredToArtifact", () => {
   it("(11) what was just saved equals the artifact: no throw (and a 3-row artifact in its order)", async () => {
     const { db, close } = await newTestDb()
     try {
-      const runId = await createRun(db, OWNER, "rows")
+      const runId = await createRun(db, OWNER, "rows", undefined, { approve: true })
       const result = resultWithRows(3)
       const input = candidatesInput(result, { ...candidatesRequest(), top_k: 100 })
       await doneJob(db, keyFor(runId, "candidates"), input.request, result, input.jobId)
@@ -812,14 +812,14 @@ describe("getRunStageOutcomes", () => {
     world(async ({ db, runId }) => {
       assert.equal(await getRunStageOutcomes(db, OTHER_OWNER, runId), null)
       assert.equal(await getRunStageOutcomes(db, OWNER, "11111111-2222-4333-8444-555555555555"), null)
-      const empty = await createRun(db, OWNER, "nothing started")
+      const empty = await createRun(db, OWNER, "nothing started", undefined, { approve: true })
       assert.deepEqual(await getRunStageOutcomes(db, OWNER, empty), [])
     }))
 
   it("the three states are separate: a reserved, a submitted-with-polls and a failed stage, with no result row yet", async () => {
     const { db, close } = await newTestDb()
     try {
-      const runId = await createRun(db, OWNER, "states")
+      const runId = await createRun(db, OWNER, "states", undefined, { approve: true })
       const cand = keyFor(runId, "candidates")
       await reserveStageJob(db, cand, EPOCH, digestOf("candidates", candidatesRequest()), 4)
       let out = (await getRunStageOutcomes(db, OWNER, runId))!
@@ -916,7 +916,7 @@ describe("getRunStageOutcomes", () => {
 
   it("a stage with no job row and a not_saved result is listed with the reason (case 10's read side)", () =>
     world(async ({ db }) => {
-      const runId = await createRun(db, OWNER, "no job")
+      const runId = await createRun(db, OWNER, "no job", undefined, { approve: true })
       await recordNotSaved(db, keyFor(runId, "candidates"), null, "service_unavailable")
       const [c] = (await getRunStageOutcomes(db, OWNER, runId))!
       assert.equal(c.kind, "candidates")

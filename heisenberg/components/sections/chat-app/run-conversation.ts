@@ -50,6 +50,7 @@ export const STALE_RUN_MS = 60 * 60 * 1000;
 export function runProgress(run: { status: RunStatus; updatedAt: number }, now: number): "running" | "completed" | "error" | "cancelled" {
   if (run.status === "done") return "completed";
   if (run.status === "failed") return "error";
+  if (run.status === "cancelled") return "cancelled";
   return now - run.updatedAt < STALE_RUN_MS ? "running" : "cancelled";
 }
 
@@ -150,6 +151,7 @@ const SAVED_LABEL: Record<RunStatus, string> = {
   done: "Saved run (finished)",
   failed: "Saved run (failed)",
   running: "Saved run (not finished)",
+  cancelled: "Saved run (cancelled)",
 };
 
 /** A drug's docking numbers come from its best result: the table has one row per drug name. */

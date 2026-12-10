@@ -16,7 +16,8 @@ export async function testRun(): Promise<{
 }> {
   const { db, close } = await newTestDb()
   setDb(db)
-  const runId = await createRun(db, "user_test", "test disease")
+  // 008c: a paid route needs an approved run; the browser approves on the researcher's behalf (run-session.ts).
+  const runId = await createRun(db, "user_test", "test disease", undefined, { approve: true })
   return {
     runId,
     close: async () => {

@@ -248,7 +248,7 @@ describe("a database that already has saved runs, migrated", () => {
 
 describe("a page opened before the rename", () => {
   it("can still ask for a report: its request carries the old names and gets the same numbers in the tables", async () => {
-    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "ok" } }] }) })
+    http = mockFetch({ "api.openai.com": res(200, { choices: [{ finish_reason: "stop", message: { content: "ok" } }], usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 } }) })
     const [old] = OLD_EVENT.results
     const body = { disease: "lupus", allResults: [old], targets: [{ protein: "BTK", pdbId: "3GEN", pdbContentB64: null, ligands: [] }], runId }
     const out = await report(new Request("http://t/api/report", { method: "POST", body: JSON.stringify(body) }))

@@ -11,6 +11,7 @@ import {
   routeBudget,
   toWarning,
   type FailureWarning,
+  RunStoppedError,
 } from "@/lib/retry"
 import type { LLMCallOptions } from "@/lib/llm"
 import type { ReviewDrug } from "@/lib/types"
@@ -317,7 +318,7 @@ async function handlePost(req: Request) {
     }
 
     // Spends one call of the caller's run before any paid work (lib/runs.ts).
-    const run = await claimRunCall(user.userId, runId)
+    const run = await claimRunCall(user.userId, runId, "review")
     if (run instanceof Response) return run
 
     const encoder = new TextEncoder()
@@ -516,9 +517,12 @@ async function handlePost(req: Request) {
             warnings,
           })
         } catch (err) {
-          reportError("review", err)
           const message = err instanceof Error ? err.message : "Unknown error"
-          await saveRunStep(user.userId, run.runId, { step: "review", status: "failed", error: message, warnings })
+          // A cancel or a limit is a stop, not a failure: nothing is reported and no step is saved as failed.
+          if (!(err instanceof RunStoppedError)) {
+            reportError("review", err)
+            await saveRunStep(user.userId, run.runId, { step: "review", status: "failed", error: message, warnings })
+          }
           send({ type: "error", message })
         }
 

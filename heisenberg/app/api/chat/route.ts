@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { requireUser } from "@/lib/auth"
 import { appendChat, claimRunCall, saveForRun } from "@/lib/runs"
 import { queryPrompt } from "@/lib/llm"
-import { errorPayload } from "@/lib/retry"
+import { errorPayload, RunStoppedError } from "@/lib/retry"
 import { reportError, traced } from "@/lib/observability"
 
 export const maxDuration = 60
@@ -48,7 +48,7 @@ async function handlePost(req: Request) {
     }
 
     // Spends one call of the caller's run before any paid work (lib/runs.ts).
-    const run = await claimRunCall(user.userId, runId)
+    const run = await claimRunCall(user.userId, runId, "chat")
     if (run instanceof Response) return run
 
     let contextStr = ""
@@ -83,7 +83,7 @@ async function handlePost(req: Request) {
     )
     return NextResponse.json({ answer, ...(saved ? { warnings: [saved] } : {}) })
   } catch (error) {
-    reportError("chat", error)
+    if (!(error instanceof RunStoppedError)) reportError("chat", error)
     const { status, body } = errorPayload(error)
     return NextResponse.json(body, { status })
   }
