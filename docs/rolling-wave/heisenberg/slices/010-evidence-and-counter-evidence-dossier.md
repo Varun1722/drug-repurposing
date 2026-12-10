@@ -28,6 +28,121 @@ Connect ClinicalTrials.gov for one candidate and condition. Preserve the study, 
 - Invariants and placement: TS validates registry IDs, first-public and retrieval dates before Postgres write and on replay. Keep registration, reported outcome and stopping reason separate.
 - Dropped data and gate: record inaccessible pages and unmatched interventions; independently check the stopped-trial and timeout cases above against the registry. Formal check: none.
 
+**Contract (approved 2026-12-10, decisions D1 to D8 answered).** For one saved candidate and its run's disease, search ClinicalTrials.gov once under pinned options, fetch each listed study record, and store the search with every request it made and every response byte for byte as one immutable, run-scoped record; reopen it offline with every check re-run. Each study keeps registration, intervention match, status, reported outcome and stopping reason as separate fields, each located in the stored registry JSON (007b's locator rule: the value is re-read at its path on write and on read). Nothing here reads a stopping reason, a status or a registration as an efficacy result: the record has no efficacy, direction or result field. No LLM, Exa, paid or stage 1 call; no claim, dossier entry, route or page (D3, D8); no deploy, no Neon write (migration 0014 is applied by the user after merge). Frozen Stage 1 files, `services/stage1/config/`, `gate_b/` and `services/stage1/data` are not edited.
+
+Scouting before this draft (2026-12-10, disclosed: 6 free GETs and the terms page): `/api/v2/version` gave `apiVersion` 2.0.5, `dataTimestamp` 2026-12-10T10:00:05; `query.intr=azathioprine&query.cond=rheumatoid arthritis` 14 studies (one stopped with a reason, below); `teriflunomide` 0; `leflunomide` with a stopped-status filter 6; one study record (NCT02281799).
+
+**Registry and query (D1).** ClinicalTrials.gov REST API v2; three GET endpoints, JSON; URLs built by one function, which a test compares with the fixture's recorded URLs:
+1. `/api/v2/version` → `{ apiVersion, dataTimestamp }`, read once, at the start of the search, and recorded as `registry_at_start`: the registry version when the search began. The registry appears to refresh once a day (`dataTimestamp` 10:00:05; an inference), so a search that runs across a refresh may read records from two versions; the record says "at start", not "the version of every record". The registry keeps no dated snapshots, so a replay is only ever from stored bytes.
+2. `/api/v2/studies?query.intr=<drug_name>&query.cond=<disease name>&filter.advanced=AREA[StudyFirstPostDate]RANGE[MIN,<cutoff>]&fields=NCTId&countTotal=true&pageSize=<page_size>&format=json`, plus `pageToken` for later pages: the listed ids and `totalCount`.
+3. `/api/v2/studies/<NCT id>?format=json`: the full record of each listed id, at most `studies_max`.
+
+The registry's search expands terms and searches other fields, so a listed study is a query match, not an intervention or condition match; both are re-derived from the record (rules below). Scouting shows why: NCT02281799, listed for azathioprine and rheumatoid arthritis, names pancreatitis and inflammatory bowel disease as its conditions.
+
+**Fixture (D2; recorded 2026-12-10T17:16Z by `heisenberg/scripts/record-010a.ts`: 18 calls, each answered 200 on its first attempt).** `heisenberg/tests/fixtures/ctgov-010a/` (820 KB): every response byte for byte (`version.<drug>.json`, `search.<drug>.p1.json`, `NCT<id>.json`, the largest 242,039 bytes) and `capture.<drug>.json` (options, terms with attribution, and per request: URL, `retrieved_at`, HTTP status, attempts, bytes, sha256, file). Both searches read `apiVersion` 2.0.5, `dataTimestamp` 2026-12-10T10:00:05 (the date ClinicalTrials.gov processed the data). Responses unmodified; a dated snapshot, which may not be current.
+- Azathioprine (`EC:00147`, the saved run's known control; 007a's three-row fixture) × "Rheumatoid arthritis" (`MONDO:0008383`): `totalCount` 14, all 14 records fetched. Interventions: 5 name azathioprine (NCT01941095, NCT02281799, NCT03414502, NCT03449758, NCT07138898), 9 do not (among them NCT04066803 "MTX, Folic Acid, DMARDs" and NCT00531817 "Permitted DMARDs"). Conditions: 10 list rheumatoid arthritis exactly, 4 do not (NCT01033656, NCT02281799, NCT07138898, NCT07843381). Stopped: one, NCT02281799 (WITHDRAWN, `whyStopped` "No Participants Enrolled", conditions pancreatitis and inflammatory bowel diseases, no posted results). Posted results: 5 (NCT00531817, NCT00720798, NCT01646385, NCT01941095, NCT03449758). In NCT01941095 and NCT03449758 azathioprine sits in the experimental arm named for tocilizumab or sarilumab: an arm's type is the arm's, not the drug's role.
+- Teriflunomide (`EC:01600`, the 009 prediction's candidate) × "Rheumatoid arthritis": `totalCount` 0, the real zero-match case.
+
+**Calls and limits (D6).** Explicit options, no defaults, recorded in the record and hashed: `cutoff` 2026-12-09 (Gate B's); `page_size` 100 (≤ 100); `pages_max` 2 (≤ 5); `studies_max` 20 (≤ 20); `attempts_max` 3 (≤ 3); `attempt_timeout_ms` 10,000; `deadline_ms` 60,000 (≤ 120,000, and never past the run's own 008c deadline); `pace_ms` 1,500 between requests (about 40 a minute; no rate limit is published on the API pages, checked 2026-12-10); `response_bytes_max` 1 MiB (007b's artifact cap), counted while streaming, never truncated. Options are refused unless the caps fit the deadline without retries: (1 + `pages_max` + `studies_max`) × `pace_ms` ≤ `deadline_ms` (23 × 1.5 s = 34.5 s ≤ 60 s). Also pinned: search record ≤ 256 KiB canonical; trial searches per candidate ≤ 5 (trigger).
+- Estimate per search: `calls_max` = (1 version + `pages_max` + `studies_max`) × `attempts_max` = (1 + 2 + 20) × 3 = 69 attempts, ≤ 69 MiB read, ≤ 23 artifacts stored. All free: 0 µUSD, no spend reservation.
+- Recording the fixture: 1 + 1 + 14 (azathioprine) + 1 + 1 (teriflunomide) = **18 calls expected, at most 54** with retries; about 30 s at the pace. Demo: one live timeout run (≤ 2 requests × 3 attempts) and the independent registry checks (≤ 3): **at most 9**.
+- 008c: before every attempt the live search calls `readRunHalt(db, runId)`; a cancelled, unapproved, stopped or late run gets no further attempt, and the search ends `stopped` with 008c's own word (`cancelled`, `deadline`, `approval_required`, `budget_exhausted`). The recorder runs outside any run; its halt function returns null, with a comment naming this approval. Trial calls are not added to `RunEstimate` (free, and no workflow step makes them yet; roadmap, 010c).
+
+**States (each its own word, never inferred from another).**
+- Per request: `fetched`; `timeout` (an attempt's timeout or the search deadline ended it: retry.ts's kind `timeout`); `inaccessible` (a non-200 status after retries, a connection failure, or a body that is not UTF-8 JSON or fails its schema; with the HTTP status, retry.ts's kind and a scrubbed snippet of at most 160 characters); `oversized` (over `response_bytes_max`; nothing stored); `invalid_record` (a study whose NCT id or a required date fails validation: its bytes are stored, the bad value is never used as an id or a date); `not_requested`, with reason `page_cap`, `study_cap`, `deadline` or `stopped`.
+- Search outcome, derived from the request states by one pure function and re-derived on read: `zero_matches` (page 1 fetched, `totalCount` 0); `matches` (every listed id within the caps fetched); `incomplete` (`totalCount` known; each page or study not fetched is listed with its state); `timeout`, `inaccessible`, `oversized`, `stopped` (page 1 not fetched: `total_count` null, never 0).
+
+**Search JSON, version 1** (`trial_searches.search`; sha256 over 007a's canonical JSON):
+```
+{ schema_version: 1, registry: "clinicaltrials.gov/api/v2",
+  options: { cutoff, query: { intervention, condition }, page_size, pages_max, studies_max, attempts_max,
+             attempt_timeout_ms, deadline_ms, pace_ms, response_bytes_max },
+  calls_max,                                          // attempts made ≤ calls_max
+  registry_at_start: { api_version, data_timestamp } | null,   // /version, read once at the start; null when that request was not fetched
+  terms: { licence, url, last_updated, attribution },
+  requests: [{ kind: "version" | "page" | "study", url, nct_id | null, state, reason | null, attempts,
+               http_status | null, retrieved_at | null, artifact: { sha256, bytes } | null }],
+  outcome: { state, total_count | null, ids_listed: count, ids_fetched: count },
+  studies: [StudyV1],                                 // one per fetched study, by NCT id
+  dropped: [{ nct_id, reason }] }                     // after_cutoff, duplicate_id, invalid_record
+StudyV1 = { nct_id: Located,
+  registration: { brief_title, first_submitted, first_posted, first_posted_type, last_update_posted: Located,
+                  phases: Located[], conditions: Located[], condition_match: "exact" | "none", updated_after_cutoff: boolean },
+  intervention: { state: "matched", matches: [{ name: Located, matched_on: "name" | "other_name", type: Located, arm_types: Located[] }] }
+              | { state: "unmatched", names: Located[] },
+  status: { overall_status: Located, status_verified: Located },
+  stopping_reason: { state: "pinned", value: Located } | { state: "not_reported" | "not_applicable", reason },
+  reported_outcome: { state: "posted", results_first_posted: Located, primary_outcomes: [{ title: Located, type: Located }] }
+                  | { state: "not_posted", reason } }
+Located = { path: (string | number)[], value }        // value equals the stored artifact's value at path
+```
+Rules beyond the schema (applied when building, re-applied on read):
+- Matching is exact and case-insensitive after trimming. An intervention matches when its `name` or one of its `otherNames` equals `query.intervention`; its arms' types come from `armGroups` by label, verbatim. A condition matches when one listed condition equals the run's disease name. No fuzzy match, stemming or synonym list; unmatched names are kept verbatim.
+- `stopping_reason` is `pinned` only from `whyStopped`, verbatim. A stopped status (`TERMINATED`, `WITHDRAWN`, `SUSPENDED`) without one is `not_reported`; any other status is `not_applicable`. Code never classifies a stopping reason.
+- `reported_outcome` is `posted` only when `hasResults` is true and the results section is present; it locates outcome titles and types, never numbers, effects or directions.
+- Status words and stopping reasons are the registry's own, verbatim (008b).
+- Ids: `^NCT\d{8}$`; a study record's id equals the id its page listed and its URL asked for; an id listed twice is dropped once as `duplicate_id`.
+- Dates: `first_submitted`, `first_posted`, `last_update_posted` and `results_first_posted` are calendar dates (`YYYY-MM-DD`, real days); `status_verified` is the registry's `YYYY-MM`. `first_posted ≤ cutoff`, else the study is dropped `after_cutoff` (the query filter is the first check, this the second). `updated_after_cutoff` is true when `last_update_posted > cutoff`: the stored content may postdate the cutoff. Every `retrieved_at` is an ISO datetime with offset, not before its study's `first_posted` and not after the save. `data_timestamp` is `YYYY-MM-DDTHH:MM:SS` (the registry gives no zone), stored verbatim.
+- The query names the candidate: `query.intervention` equals the candidate row's `drug_name`, `query.condition` its manifest's `disease.name`.
+
+**Forward rule for 010c** (stated now, enforced there): a 009 outcome entry citing a trial is `observation_kind: "trial_registration"`, `result: "registration_only"`, unless it cites `reported_outcome` fields; a status or stopping reason is never the basis of `negative` or `null_result`.
+
+**Storage (D3, D4): migration `0014_trial_searches`** (read it and apply it once to a fresh PGlite before review; adds one table and triggers, changes no row).
+- `trial_searches`: `id uuid pk` · `run_id → runs on delete cascade` · `candidate_id`, `FK (candidate_id, run_id) → candidate_hypotheses (id, run_id) on delete cascade` · `search jsonb` · `search_sha256` · `created_at` · `unique (id, run_id)` · `unique (candidate_id, search_sha256)`.
+- Triggers: no update and delete only by cascade (0013's `dossier_immutable_fn`); `trial_searches_candidate_cap` (AFTER INSERT, candidate row locked `FOR NO KEY UPDATE`) at most 5 per candidate, else `over_cap`.
+- Raw bytes go to 007b's `evidence_artifacts` (hash-addressed and CHECKed; `ON CONFLICT DO NOTHING`; inserted in sha256 order).
+- Save: one statement (owner, candidate, and the query checks above in SQL; artifacts and row; `ON CONFLICT DO NOTHING`, then the replay's row); a refusal's reason from one fresh read (tigerstyle §4.7). Read: one statement; every artifact re-hashed; the record rebuilt from the stored artifacts and request metadata and compared byte for byte with the stored JSON; ids and dates re-validated.
+- Export: schema revision 1 does not carry trial searches, and its `not_exported` list cannot change without changing the bytes of stored revisions. So `exportDossier` refuses a run that holds a trial search (`unsupported_version`; checked again in the guarded insert; nothing written). 010c carries them in revision 2 (roadmap).
+
+**Functions** (names are the contract between the implementer and the independent test author):
+```ts
+// lib/ctgov.ts: the only module that calls the network
+CTGOV_API = "https://clinicaltrials.gov/api/v2"
+TRIAL_PAGE_SIZE_MAX = 100; TRIAL_PAGES_MAX = 5; TRIAL_STUDIES_MAX = 20; TRIAL_ATTEMPTS_MAX = 3; TRIAL_DEADLINE_MS_MAX = 120_000
+TRIAL_RESPONSE_BYTES_MAX = EVIDENCE_ARTIFACT_BYTES_MAX; TRIAL_SEARCH_BYTES_MAX = 256 * 1024; TRIAL_SEARCHES_PER_CANDIDATE_MAX = 5
+ctgovUrls(options) → { version: string; page(token: string | null): string; study(nctId: string): string }
+searchTrials(options, deps: { fetch, now, sleep, halt: () => Promise<RunHalt | null> }) → Promise<TrialCapture>
+// TrialCapture = { options, requests: [{ kind, url, nct_id, state, reason, attempts, http_status, retrieved_at, bytes: Uint8Array | null }] }
+// lib/trial-records.ts: pure build, save and read; never calls fetch
+buildTrialSearch(capture, names: { drugName, diseaseName }, terms) → TrialSearchV1
+saveTrialSearch(db, ownerId, runId, { candidateId, capture, terms }) → { searchId } | null
+getTrialSearches(db, ownerId, runId, candidateId) → SavedTrialSearch[] | null       // [] for none; in created order
+TrialRecordError kinds: invalid | restricted | over_cap | unsupported_version | conflict
+```
+`null` means: not the caller's run, candidate not in it, or a non-uuid id; nothing written. Options outside their limits, a malformed cutoff or an empty query are refused `invalid` before any request.
+
+- Lane: science/security (what a researcher reads about a trial; leakage into Gate B; a live source). Models: Opus 5.5 for the implementer, the independent test author and both reviewers (the user's override of the Fable row); Haiku only for mechanical chores.
+- Limits and budgets: above. Per search ≤ 69 attempts, ≤ 69 MiB read, ≤ 23 artifacts; the fixture's measured size is reported at recording.
+- Invariants (where checked twice): (I1) each `Located` value equals the stored artifact's value at its path: build and read. (I2) the stored record equals its rebuild from the stored artifacts and request metadata: two code paths. (I3) ids and dates validated at build and read; a stored row edited to a malformed id or date trips its own assert. (I4) the outcome comes from request states only; `timeout` has no `total_count`; `zero_matches` needs a fetched page 1. (I5) attempts ≤ `calls_max`; no request after a halt; every request within `deadline_ms`. (I6) no field is derived from status, stopping reason or registration as efficacy, and the record has no result or direction field. (I7) the query names the candidate's drug and the run's disease: SQL at save, asserted at read.
+- Failure cases (each a test; every refusal also checks nothing was written; storage through PGlite and the neon-http stand-in):
+  1. **Stopped trial with a recruitment reason:** NCT02281799 keeps `WITHDRAWN` and "No Participants Enrolled" verbatim, `reported_outcome` `not_posted`, `condition_match` `none`; a crafted `TERMINATED` record with "Slow enrollment" and posted results keeps both, separately; neither record carries a result, direction or efficacy word.
+  2. **Timeout against zero matches:** page 1 timing out gives `timeout` with `total_count` null; the teriflunomide fixture gives `zero_matches` with 0; both saved and reread as different outcomes; a deadline reached mid-search gives `incomplete` with the unrequested studies listed `deadline`.
+  3. **Inaccessible page:** a 500 after retries, a 404 study, a non-JSON body and a body failing its schema each give `inaccessible` with status and kind, listed; the other studies are kept.
+  4. **Unmatched intervention:** NCT04066803 keeps `unmatched` with every name verbatim; an `otherNames` match gives `matched_on: "other_name"`.
+  5. **Malformed id or date:** a listed `NCT123`, a record id differing from its URL's, `first_posted` 2014-02-30 or 2014-11 give `invalid_record` (bytes stored, no id or date used); a malformed cutoff refused with zero fetch calls; a stored row edited to a malformed id, `first_posted` or `retrieved_at` trips its own read assert (each alone).
+  6. **Oversized page:** a body over 1 MiB, with and without `content-length`, gives `oversized`; nothing stored or truncated; the read stops after the cap.
+  7. **Replay with no network:** with global `fetch` throwing, `getTrialSearches` through a new connection and `buildTrialSearch` over the fixture return identical bytes; 0 fetch calls.
+  8. **Caps and halts:** `totalCount` over `page_size × pages_max` gives `page_cap`; more ids than `studies_max` gives `study_cap`; a cancelled, unapproved or late run stops before the next attempt; attempts never exceed `calls_max`.
+  9. **Cutoff:** a study first posted after the cutoff is dropped `after_cutoff`; a study updated after it is flagged.
+  10. **Storage:** a replayed save returns the same id; `UPDATE` and direct `DELETE` refused; a sixth search `over_cap`; another owner's run null; a query naming another drug or disease refused; a licence off the allowlist `restricted`; a run export holding a trial search refused; an edited `Located` value or record trips its read assert.
+- Placement: TypeScript only. The implementer owns `lib/ctgov.ts`, `lib/trial-records.ts`, `lib/db-schema.ts`, `drizzle/0014_trial_searches.sql` and its meta, `lib/evidence-records.ts` (the allowlist, D5), `lib/dossier-export.ts` (the refusal) and `scripts/demo-010a.ts`. The independent test author owns every new file under `tests/` and `scripts/readback-010a.ts`, and never reads the implementation. The main session owns the fixtures, the recorder `scripts/record-010a.ts`, this file and `docs/roadmap.md`. No Python, protocol (008a/008c), `retry.ts`, `spend.ts` or `runs.ts` change.
+- Dropped data: `dropped` (`after_cutoff`, `duplicate_id`, `invalid_record`, each with its id); requests `not_requested` with their reason; failed requests with status and kind; unmatched interventions and conditions verbatim; nothing truncated (over a cap is a recorded state or a refusal); the export refuses rather than omits.
+- Held-out data (013p, D7): rheumatoid arthritis is Gate B v3's demonstration case in the development partition; a test reads the frozen v3 manifest and fails if the fixture's disease is a calibration or held-out case. The cutoff is Gate B's. No runtime guard in 010a, because nothing but the recorder and the demo calls `searchTrials`; the guard arrives with the first route or workflow step (roadmap, 010c).
+- Rights (D5): ClinicalTrials.gov's Terms and Conditions (last updated 2023-01-31; read in a browser 2026-12-10) are not CC0. Data are free to all; a distribution should attribute ClinicalTrials.gov, keep the data current, display the date ClinicalTrials.gov processed them, and state modifications; no proprietary claim; outside the US the data carry an international copyright, and some data may be subject to third parties' copyright.
+- Formal check: none. Independent checks against the registry instead (demo).
+
+**Gate and demo.** Independent tests from this contract; the `heisenberg/` gates (`pnpm lint`; `npx next typegen && npx tsc --noEmit`, then `git show HEAD:heisenberg/next-env.d.ts > heisenberg/next-env.d.ts`; `pnpm test`); `services/stage1` `uv run ruff check` and `uv run pytest` (confirming only); migration 0014 read and applied once to a fresh PGlite; no page (D8). Two Opus reviewers (science and wording: stopping reason against efficacy, timeout against zero, missingness, registration is not efficacy, no leak into 013p's held-out data; correctness and trust boundary: id and date validation on write and replay, caps and deadline, no live call on replay), each running `ponytail-review` plus the six tigerstyle §12 checks and deleting each check alone to see a test fail. Demo: NCT02281799 traced from the search to its stored record, its stopping reason kept and not read as efficacy; a live timeout (1 ms attempt timeout) and the zero-match search reported differently; an offline replay with `fetch` throwing; independent checks against the registry: the stopped trial's status and reason through a second path (the API's CSV format), and the timed-out query rerun at normal settings showing 14, not 0.
+
+**Decisions (user, 2026-12-10).**
+- D1, registry and endpoint: API v2, `/version` once at search start, the id search, then one `/studies/<NCT id>` per listed id, so every record is the source record byte for byte. Rejected: full records inside the search page (a page can pass the 1 MiB cap); a slimmed page with `fields=` only (1–2 calls, but it keeps only the fields asked for, not the source record, and leaves 010c less). The version read at the start is called `registry_at_start`, not a release pin for every record.
+- D2, what to record: Azathioprine × rheumatoid arthritis (stopped trial NCT02281799, condition-unmatched, kept as is) and Teriflunomide × rheumatoid arthritis (the real zero-match search). Rejected: a new leflunomide candidate fixture (NCT00521924); teriflunomide alone with crafted stopped trials only.
+- D3, how a trial becomes evidence: a run-scoped trial search record with located fields; no claim or dossier entry in 010a; 009's revision-1 export refuses a run holding one until 010c's revision 2. Rejected: a global record without a run link; 007b claim and evidence rows now.
+- D4, migration: `0014_trial_searches`, as above.
+- D5, rights: "ClinicalTrials.gov terms 2023-01-31" joins `REDISTRIBUTABLE_LICENCES`; the fixture is committed with attribution, `dataTimestamp` as the processing date, "unmodified", and "a dated snapshot, which may not be current". The user checked `lib/dossier-export.ts`: a rights policy can only narrow the allowlist and an export omits what its policy does not name, so nothing is exported by default; 007b evidence rows may also be saved under these terms, which 010c needs. "Keep data current" cannot hold for an immutable snapshot; the dated label and `dataTimestamp` say so. Rejected: owner-only storage (the committed fixture is already a distribution, and it adds a second restricted path); git-ignored records (CI would never replay real registry bytes; this fixture is about 16 small records, unlike 005a's bulk snapshot).
+- D6, limits: as proposed, except `pace_ms` 1,500 (was 1,000): about 40 requests a minute, to stay under an unpublished rate limit.
+- D7, held-out data: a test now that the fixture's disease is a Gate B v3 development (demonstration) case; the runtime guard arrives with the first route or workflow step (010c).
+- D8, no page in 010a; 010c renders trial searches.
+
 ### 010b
 
 **Trace a literature claim.** Requires 010a.

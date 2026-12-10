@@ -1,0 +1,53 @@
+{
+  "what": "ClinicalTrials.gov search for 010a: Teriflunomide x Rheumatoid arthritis",
+  "recorded_by": "heisenberg/scripts/record-010a.ts",
+  "options": {
+    "cutoff": "2026-12-09",
+    "page_size": 100,
+    "pages_max": 2,
+    "studies_max": 20,
+    "attempts_max": 3,
+    "attempt_timeout_ms": 10000,
+    "deadline_ms": 60000,
+    "pace_ms": 1500,
+    "response_bytes_max": 1048576,
+    "query": {
+      "intervention": "Teriflunomide",
+      "condition": "Rheumatoid arthritis"
+    }
+  },
+  "terms": {
+    "licence": "ClinicalTrials.gov-terms-2023-01-31",
+    "url": "https://clinicaltrials.gov/about-site/terms-conditions",
+    "last_updated": "2023-01-31",
+    "attribution": "Source: ClinicalTrials.gov, a U.S. Government database of the National Library of Medicine. Each response is stored unmodified, byte for byte; the date ClinicalTrials.gov processed the data is the dataTimestamp of the version request. A dated snapshot, which may not be current."
+  },
+  "requests": [
+    {
+      "kind": "version",
+      "url": "https://clinicaltrials.gov/api/v2/version",
+      "nct_id": null,
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "retrieved_at": "2026-12-10T17:17:08.851Z",
+      "bytes": 71,
+      "sha256": "72b354ebc2ba6273246c1cc77a0209d73a0f7dd2e1df1573a2894b0cf911956a",
+      "file": "version.teriflunomide.json",
+      "error": null
+    },
+    {
+      "kind": "page",
+      "url": "https://clinicaltrials.gov/api/v2/studies?query.intr=Teriflunomide&query.cond=Rheumatoid+arthritis&filter.advanced=AREA%5BStudyFirstPostDate%5DRANGE%5BMIN%2C2026-12-09%5D&fields=NCTId&countTotal=true&pageSize=100&format=json",
+      "nct_id": null,
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "retrieved_at": "2026-12-10T17:17:10.362Z",
+      "bytes": 31,
+      "sha256": "b54968c05ff881a1ef7ce604b6a340248f8e2aee8637bef06da0f5693f520df8",
+      "file": "search.teriflunomide.p1.json",
+      "error": null
+    }
+  ]
+}
