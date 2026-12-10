@@ -1071,8 +1071,8 @@ def test_load_version_2_checks_against_the_stored_v1(tmp_path, monkeypatch):
     assert raised_codes(lambda: load_version(2)) == {"cases_changed"}
 
 
-def test_load_version_3_is_refused():
-    assert raised_codes(lambda: load_version(3)) == {"schema"}
+def test_load_version_4_is_refused():
+    assert raised_codes(lambda: load_version(4)) == {"schema"}
 
 
 def test_cli_verify_version_2_on_small_files(tmp_path, monkeypatch, capsys):

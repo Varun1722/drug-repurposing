@@ -1,4 +1,4 @@
-"""Gate B model review panel (013q, protocol v2): prompts, provider calls, labels, qualification.
+"""Gate B model review (013q, v2 panel; 013r, v3 single judge): prompts, calls, labels, exam.
 
     uv run --env-file <file> python -m stage1.gate_b_judge pilot --medfact PATH --out PATH
     uv run --env-file <file> python -m stage1.gate_b_judge qualify --medfact PATH --out PATH
@@ -86,13 +86,12 @@ def utf16_units(text: str) -> int:
 def check_rubric(spec: dict) -> None:
     """The module's label constants equal the spec's: a pair check before any run."""
     rubric = spec["annotators"]["rubric"]
-    stored = (
-        list(rubric["support_labels"]),
-        list(rubric["counts_as_unsupported"]),
-        spec["judges"]["qualification"]["label_map"],
-    )
-    if stored != (list(SUPPORT_LABELS), list(UNSUPPORTED_LABELS), LABEL_MAP):
+    stored = (list(rubric["support_labels"]), list(rubric["counts_as_unsupported"]))
+    if stored != (list(SUPPORT_LABELS), list(UNSUPPORTED_LABELS)):
         _refuse("schema", "the spec's rubric labels differ from gate_b_judge's")
+    if "qualification" in spec["judges"]:  # v3 has no MedFact exam, so no label map
+        if spec["judges"]["qualification"]["label_map"] != LABEL_MAP:
+            _refuse("schema", "the spec's rubric labels differ from gate_b_judge's")
 
 
 # --- the panel -------------------------------------------------------------------------------
@@ -190,6 +189,13 @@ class JudgeDrift(StoppedCall):
     def __init__(self, call: dict):
         detail = f"{call['role']} asked {call['api_id']}, got {call['returned_model']}"
         super().__init__(call, f"judge_drift: {detail}")
+
+
+class JudgeRefused(StoppedCall):
+    """The provider refused to answer (v3's `calls.refused`: raise): the run stops."""
+
+    def __init__(self, call: dict):
+        super().__init__(call, "Refused by the judge model")
 
 
 Transport = Callable[[str, dict, dict, float], dict]
@@ -318,6 +324,14 @@ def _zai_network_error(provider: str, body) -> bool:
     return choices[0].get("finish_reason") == ZAI_NETWORK_ERROR
 
 
+def _stop_if_refused(record: dict, calls: dict) -> None:
+    """v3 stores a provider refusal, then stops the run; v2 has no `refused` key and keeps going."""
+    if "refused" in calls:
+        assert calls["refused"] == "raise", calls["refused"]
+        if record["outcome"] == "refused":
+            raise JudgeRefused(record)
+
+
 def call_model(
     model: ModelConfig,
     prompt: str,
@@ -385,6 +399,7 @@ def call_model(
             input_tokens=reply["tokens"][0],
             output_tokens=reply["tokens"][1],
         )
+        _stop_if_refused(record, calls)
         return record
     return record
 
@@ -941,6 +956,21 @@ def _passing(record: dict, wanted: dict, spec: dict) -> bool:
     return _verdict(counts[0], counts[1], missing, rules)
 
 
+def _require_waived(models: dict[str, ModelConfig], prompt_hashes: dict[str, str], spec: dict):
+    judges = spec["judges"]
+    waived = {
+        (m["role"], m["api_id"], m["effort"]) for m in judges["qualification_waiver"]["models"]
+    }
+    for role in (r["role"] for r in spec["annotators"]["roles"] if r["state"] == "model"):
+        assert role in models, sorted(models)
+        asked = (role, models[role].api_id, models[role].effort)
+        if asked not in waived:
+            _refuse("not_waived", f"{asked} is not in the qualification waiver {sorted(waived)}")
+    pinned = {f["role"]: f["sha256"] for f in judges["prompts"]["files"]}
+    if prompt_hashes != pinned:
+        _refuse("prompt_hash", f"the prompts {prompt_hashes} are not the pinned {pinned}")
+
+
 def require_qualified(
     models: dict[str, ModelConfig],
     records: list[dict],
@@ -949,8 +979,13 @@ def require_qualified(
     spec: dict,
     first_held_out_judged_at: str | None,
 ) -> None:
-    """The run's judges (not the d2_reviewer) need one passing record, current and on time."""
+    """v2: the run's judges (not the d2_reviewer) need one passing record, current and on time.
+
+    v3: they need a waiver entry for their model and effort, and the pinned prompts."""
     assert set(prompt_hashes) == set(prompt_paths(spec)), sorted(prompt_hashes)
+    if "qualification_waiver" in spec["judges"]:
+        _require_waived(models, prompt_hashes, spec)
+        return
     roles = _judge_roles(spec)
     assert all(role in models for role in roles), sorted(models)
     wanted = {role: (models[role].api_id, models[role].effort) for role in roles}

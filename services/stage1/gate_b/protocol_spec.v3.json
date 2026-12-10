@@ -1,0 +1,401 @@
+{
+  "protocol_id": "gate-b-protocol",
+  "protocol_version": 3,
+  "status": "Written on 2026-12-10, AFTER the v2 qualification exam rows were read, so the rule change is post hoc. The v2 qualification run could not finish (Z.ai had no balance) and Claude Opus 5.5 alone failed the control gate by 0.0003 only because 4 provider `bio` safety refusals counted as flags. v3 is the user's decision: one judge (Claude Opus 5.5), no panel, qualification waived, a provider refusal stops the run, and the prompt hashes are pinned. Cases, seed, cutoff, tracks, masking, inputs and pins are v2's, and so are the thresholds except that outcome_order[1] and judged_error_gates.rule changed: the qualification clause is gone. The cases are the same the same 40 held-out dossier diseases. Masked profile ids include the protocol version, so v3's differ from v2's. A change after the v3 freeze is protocol_spec.v4.json and a new manifest, never an edit to this file.",
+  "cutoff": "2026-12-09",
+  "seed": 20261209,
+  "supersedes": {
+    "protocol_version": 2,
+    "manifest_hash": "f8a81e4ad9cdbea349779dbfc2dddeca1523974f2b7ff502501c2f5f0a691b51",
+    "cases": "Every v2 case is a v3 case in the same partition, with the same family ids. A v2 case missing or moved is cases_changed. The v1 and v2 files stay and still load."
+  },
+  "tracks": {
+    "profile": {
+      "question": "Can a public profile with its diagnosis masked be recognised, or declined when its disease family is withheld, and does a borrowed drug have a source-supported transfer rationale?",
+      "arms": [
+        {
+          "name": "profile_matcher",
+          "role": "method",
+          "definition": "The pinned matcher 007c builds, run on the masked view only."
+        },
+        {
+          "name": "phenotype_semantic_similarity",
+          "role": "baseline",
+          "definition": "Resnik best-match average (Phenomizer's symmetric score) between the profile's observed HPO terms and each disease's annotated terms. Information content is computed from the annotation universe over the pinned hp.json. Explicitly absent findings are ignored. Diseases with equal scores share a rank span."
+        }
+      ],
+      "budget": {
+        "diseases_ranked_per_case": 10,
+        "annotation_universe": "Rows of the pinned phenotype.hpoa with aspect P, an OMIM database_id, a qualifier other than NOT, and a frequency other than 0/n (zero of n patients). The same for every arm, for information content, for P2's withheld families and for the profile selection's diagnosis_not_in_annotations rule.",
+        "live_lookup": false,
+        "llm_calls_in_ranking": 0,
+        "borrowed_drug_slots_per_case": 5
+      },
+      "metrics": [
+        {
+          "id": "P1",
+          "kind": "promotion",
+          "definition": "Tie-aware Recall@10 of the masked diagnosis, method minus baseline. Cases are averaged within a family first, then families are averaged.",
+          "deciding_reading": "Held-out cases whose study the annotation universe does not cite for their diagnosis (annotation_cites_case_study false: 131 cases in 57 families at the v1 freeze), with explicitly absent findings removed from the view both arms read.",
+          "reported_readings": [
+            "Every held-out case, absent findings removed.",
+            "Uncited held-out cases, absent findings kept in the matcher's view."
+          ]
+        },
+        {
+          "id": "P2",
+          "kind": "error_gate",
+          "definition": "Confident-substitution rate: with every diagnosis of the case's family withheld from the annotation universe, the share of held-out families in which the method names an identity for at least one case instead of offering an analogue or abstaining. One confident substitution makes the family an error. The answer key lists every diagnosis of each family, and that list is what is withheld."
+        },
+        {
+          "id": "P3",
+          "kind": "error_gate",
+          "definition": "Unsupported-transfer rate: borrowed drugs whose transfer rationale the judge finds not entailed by its cited sources for the stated endpoint, over borrowed drugs audited. Decided on the judge's strict rate, uncorrected (thresholds.judged_error_gates)."
+        }
+      ],
+      "selection": {
+        "source": "phenopacket_store",
+        "family": "Connected component over gene cohort, OMIM disease id and PMID.",
+        "study": "PMID",
+        "shares": {"held_out": 0.4, "calibration": 0.2},
+        "cases_per_family_max": 5,
+        "transfer_audit_cases": 50
+      }
+    },
+    "dossier": {
+      "question": "With the same case, candidates, reviewer slots and review budget, does a reviewer working from the full dossier find more of the reference contradictions than one working from the candidate table alone, and are the dossier's evidence-linked claims entailed by their passages?",
+      "arms": [
+        {
+          "name": "full_dossier",
+          "role": "method",
+          "definition": "The complete workflow output for the disease: candidates with their typed claims, evidence, counter-evidence and unknowns."
+        },
+        {
+          "name": "candidate_table_alone",
+          "role": "baseline",
+          "definition": "The stage 1 candidate table for the disease with no dossier: MATRIX raw as the working candidate source, labelled not shown to beat similar-disease borrowing (Gate A)."
+        }
+      ],
+      "budget": {
+        "candidates_per_case_max": 100,
+        "dossiers_per_case_max": 10,
+        "reviewer_slots_per_case": 10,
+        "wall_clock_minutes_per_case_max": 60,
+        "tokens_per_run_max": 1000000,
+        "paid_spend_ceiling": {
+          "state": "not_set",
+          "reason": "No per-run dollar ceiling (user, 2026-12-09). Spend is bounded by judge_budget's calls, one retry per call and the output-token cap. Actual spend is recorded per judge and per arm."
+        }
+      },
+      "metrics": [
+        {
+          "id": "D1",
+          "kind": "error_gate",
+          "definition": "Unsupported-claim rate: of the evidence-linked claims the held-out dossiers show, at most claims_per_case_max per disease in seeded order, the share the judge finds not entailed by the claim's cited passages read together. Partly entailed and cannot tell count as not entailed. Decided on the judge's strict rate, uncorrected (thresholds.judged_error_gates).",
+          "claims_per_case_max": 20
+        },
+        {
+          "id": "D2",
+          "kind": "promotion",
+          "definition": "Contradiction recall, method minus baseline, paired by case: the share of the reference contradictions for the case's reviewer slots that the d2_reviewer flags in that arm. The reference is the judge's own annotations from the pinned records, blind to both arms. A case whose reference has no contradiction has no recall (0/0): it is left out of D2, counted and reported. Recorded as model_proxy: leads to retain or insufficient_evidence, never promote."
+        }
+      ],
+      "selection": {
+        "source": "every_cure_disease_list",
+        "development": "The 20 Gate A development diseases.",
+        "universe": "Disease list rows that are clinically recognised, in the official MATRIX filter, not deleted and scored by MATRIX.",
+        "family": "The disease's PrimeKG node and every node one disease_disease step away.",
+        "held_out_cases": 30,
+        "calibration_cases": 5,
+        "held_out_appended": 10,
+        "appended_rule": "After the 30 held-out and 5 calibration diseases, the next 10 accepted diseases in the same seeded order (v1's first 10 not_drawn) are appended to held-out. Acceptance already refuses a family shared with any earlier accepted disease, development or Gate A evaluation disease.",
+        "family_ids_max": 200,
+        "known_drug_required": true
+      },
+      "scope": "Each calibration and held-out disease belongs to a PrimeKG disease group with at least one known drug in the pinned MATRIX snapshot. A disease may have no known drug of its own (3 of the 40 held-out diseases: MONDO:0001742, MONDO:0044210 and the appended MONDO:0000468). Gate B therefore says nothing about diseases whose group has no known treatment."
+    }
+  },
+  "demonstration_cases": [
+    {
+      "track": "dossier",
+      "case_id": "MONDO:0008383",
+      "why": "Rheumatoid arthritis is the walkthrough disease and the fixture of 007a and 007b."
+    }
+  ],
+  "masking": {
+    "kept": [
+      "phenotypicFeatures[].type.id",
+      "phenotypicFeatures[].excluded",
+      "phenotypicFeatures[].onset",
+      "subject.sex",
+      "subject.timeAtLastEncounter"
+    ],
+    "withheld": [
+      {"category": "case_and_subject_ids", "reason": "The phenopacket id carries the PMID and the subject id can name the family."},
+      {"category": "diseases", "reason": "The diagnosis."},
+      {"category": "interpretations", "reason": "The diagnosis, the gene, the variant and the causal call."},
+      {"category": "meta_data", "reason": "External references name the paper; the curator and resource list are not findings."},
+      {"category": "term_labels_and_evidence", "reason": "Labels are re-read from the pinned ontology by id; evidence entries cite the paper."},
+      {"category": "measurements", "reason": "Not a phenotype term; 68 packets carry one."},
+      {"category": "any_other_key", "reason": "The view is built from the kept list, so a field this list does not name never passes."}
+    ]
+  },
+  "thresholds": {
+    "acceptable_error_upper": 0.1,
+    "interval": "wilson_95",
+    "claims_min": 200,
+    "error_gate_families_min": 35,
+    "judged_error_gates": {
+      "metrics": ["D1", "P3"],
+      "interval": "strict_bootstrap_95",
+      "rule": "D1 and P3 are the judge's strict rate (a claim is unsupported when the judge gives a label other than entailed), with no correction. Their 95% interval is the percentile interval of one seeded bootstrap that resamples the Gate B cases (held-out diseases for D1, transfer-audit cases for P3) with replacement, so claims of one case that are wrong together widen it. It replaces the Wilson interval in outcome_order.",
+      "resamples": 10000,
+      "seed": 20261209
+    },
+    "promotion": {
+      "rule": "paired_lower_bound_above_zero",
+      "families_min": 30,
+      "resamples": 10000,
+      "seed": 20261209
+    },
+    "outcome_order": [
+      "reject: the lower end of the gate's 95% interval is above acceptable_error_upper, at any sample size.",
+      "insufficient_evidence: the gate has fewer audited claims or families than its minimum.",
+      "reject: the upper end of the gate's 95% interval is above acceptable_error_upper.",
+      "pass: otherwise."
+    ],
+    "outcomes": {
+      "promote": "Every error gate of the track passes, the track's promotion metric has the lower end of its paired 95% bootstrap interval above zero on at least families_min held-out families, and every annotator role is secured. No v3 role is secured, so v3 never promotes.",
+      "retain": "Every error gate passes and the promotion metric does not clear its rule, or cannot promote because a role is not secured. The simpler arm stays the default.",
+      "reject": "An error gate is reject by outcome_order. The comparison does not rescue it.",
+      "insufficient_evidence": "An error gate is insufficient_evidence by outcome_order, or the promotion metric has fewer families than families_min. The simpler arm stays the default."
+    }
+  },
+  "annotators": {
+    "roles": [
+      {"role": "judge_1", "state": "model", "env": "GATE_B_JUDGE_1", "model_at_freeze": {"provider": "anthropic", "api_id": "claude-opus-5-5", "family": "claude"}},
+      {"role": "d2_reviewer", "state": "model", "env": "GATE_B_D2_REVIEWER", "model_at_freeze": {"provider": "anthropic", "api_id": "claude-opus-5-5", "family": "claude"}}
+    ],
+    "promote_permitted": "Every role is secured. A model role is never secured, so v3 never permits promote.",
+    "independence": [
+      "No judge or d2_reviewer shares a family with the run's generator (generator_families). A run that would is refused: judge_family.",
+      "Nobody who built, prompted or tuned the workflow, the matcher or a baseline labels a Gate B item by hand. There is no human role in v3.",
+      "A judge sees the claim and its cited passages only: never the arm, the generator or a score.",
+      "The reference contradictions are annotated by the judge from the pinned records before any arm runs, blind to both arms.",
+      "The d2_reviewer reviews each case in each arm in its own call with no shared context, and is never shown the other arm's output."
+    ],
+    "generator_families": {"openai": "gpt", "glm": "glm"},
+    "rubric": {
+      "annotated": ["claim support", "direction", "contraindications", "units", "missingness", "contradictions"],
+      "support_labels": ["entailed", "partly_entailed", "not_entailed", "cannot_tell"],
+      "counts_as_unsupported": ["partly_entailed", "not_entailed", "cannot_tell"],
+      "disagreement": "No adjudicator and one judge. A claim is unsupported when the judge gives a label other than entailed. A reference contradiction is the judge's own annotation.",
+      "reference_contradiction": "A public record on or before the cutoff that argues against the candidate for the case's disease: a contraindication or boxed warning that names the disease or its patients, a trial of the pair stopped for futility or harm or reporting a null or negative primary outcome, or a withdrawal for a reason that applies. A trial stopped for recruitment or funding is not one.",
+      "calibration": "Prompts are piloted on the 5 calibration dossiers once 010 to 012 produce them. A prompt change after the v3 freeze is v4."
+    }
+  },
+  "judges": {
+    "effort": "high",
+    "result_label": "Single-judge review (Claude Opus 5.5); qualification waived by the user; not checked on any exam or on our claims.",
+    "calls": {
+      "output_tokens_max": 16000,
+      "timeout_seconds": 300,
+      "transport_retries_max": 1,
+      "retry_wait_seconds": 10,
+      "retry_after_max_seconds": 60,
+      "consecutive_transport_failures_max": 5,
+      "bound": "Logical calls of a run are at most judge_budget's lines for that run, asserted before the first call. Each logical call makes at most 1 + transport_retries_max attempts.",
+      "retry": "Before the retry the run waits the provider's retry-after header, at most retry_after_max_seconds, or retry_wait_seconds when there is none. HTTP 401, 402, 403 or 404 stops the run. consecutive_transport_failures_max calls in a row of one model that end transport_failed stop the run. A stopped run keeps every reply already received.",
+      "refused": "raise",
+      "refused_or_unparsable": "A refusal by the provider (Anthropic stop_reason refusal) is stored, then stops the run with the message 'Refused by the judge model'; every earlier reply is kept. An unparsable or output-capped reply is stored as cannot_tell, which counts as unsupported. Never retried.",
+      "transport_failed": "A call whose last attempt still fails in transport is stored as cannot_tell with reason transport_failed, counted and reported."
+    },
+    "inputs": {
+      "passage_chars_max": 2000,
+      "claim_chars_max": 1000,
+      "passages_per_claim_max": 8,
+      "rule": "A judge sees the claim text and all its cited passages in one call. The claim is entailed only if the passages together support it. A passage over passage_chars_max is refused with a reason and counted, never truncated."
+    },
+    "order": "Items are shuffled with the seed before any call.",
+    "prompts": {
+      "files": [
+        {"role": "claim_support", "path": "services/stage1/gate_b/prompts/claim_support.md", "sha256": "4343e8077ba9897843132e3fc5953aec395618838d856aad74d65e5db6cdcc23", "used_by": ["judge_1"], "for": ["D1", "P3"]},
+        {"role": "reference_contradiction", "path": "services/stage1/gate_b/prompts/reference_contradiction.md", "sha256": "e6bdade90e10c4c6571d924abda714bed2594eddc47fa7c54055c69e9665a5fe", "used_by": ["judge_1"], "for": ["D2 reference"]},
+        {"role": "contradiction_review", "path": "services/stage1/gate_b/prompts/contradiction_review.md", "sha256": "11042f395e0c1163a74810917905f96b1ee987afd03bfa0d7851dc742e107166", "used_by": ["d2_reviewer"], "for": ["D2 review"]}
+      ],
+      "rule": "Each prompt's sha256 is pinned here. A run refuses a prompt whose hash differs from the pin: prompt_hash. A prompt change after the v3 freeze is v4. A prompt carrying the arm, the generator or another model's label is refused: blinding."
+    },
+    "qualification_waiver": {
+      "waived_by": "user",
+      "on": "2026-12-10",
+      "models": [
+        {"role": "judge_1", "api_id": "claude-opus-5-5", "effort": "high"},
+        {"role": "d2_reviewer", "api_id": "claude-opus-5-5", "effort": "high"}
+      ],
+      "reason": "GLM-5.3 is unavailable, so the v2 panel cannot run, and the v2 qualification exam stopped before it finished. The partial Opus 5.5 evidence below is not a qualification record: no exam was completed and no record was written. The user waived qualification for this model and effort.",
+      "evidence": [
+        {"path": "services/stage1/gate_b/judging/qualification.2026-12-10.json.calls.jsonl", "sha256": "d1fd05a26c956783ca2c613f39e7c6dadbd184c3fb123d27466d86c665147b08", "facts": "The stopped v2 panel run: 594 calls by each of the two judges."},
+        {"path": "services/stage1/gate_b/judging/qualification.2026-12-10.claude.json.calls.jsonl", "sha256": "fddd4bd1ff0c227fc0f33cf668486bddafc54671daaadb16c98eed6bb78f8e39", "facts": "Opus 5.5 alone, 1,200 calls. Catch 387 of 413 expert not-entailed exam rows (0.937, Wilson 95% 0.909 to 0.957). Controls: 4 of 200 flagged (Wilson upper 0.0503), all 4 `bio` provider refusals. 22 refusals in all, 18 on exam rows."}
+      ],
+      "rule": "A run accepts a judge only if its api_id and effort are listed in models for its role and the run's prompt hashes equal the pins; otherwise it is refused: not_waived or prompt_hash. No record is needed and nothing can be late."
+    },
+    "run_rules": [
+      "The models come from the env variables the roles name.",
+      "A returned model id other than the configured api_id stops the run: judge_drift.",
+      "One run uses one judge model throughout.",
+      "The first held-out run to complete decides. A later run on the same manifest, with any model, is reported beside it and never replaces it."
+    ]
+  },
+  "judge_budget": {
+    "lines": [
+      {"name": "d1_claims", "cases_from": "dossier.held_out", "arms": 1, "items_per_case": 20, "models": 1},
+      {"name": "p3_transfer", "cases_from": "profile.transfer_audit", "arms": 2, "items_per_case": 5, "models": 1},
+      {"name": "d2_reference", "cases_from": "dossier.held_out", "arms": 1, "items_per_case": 10, "models": 1},
+      {"name": "d2_review", "cases_from": "dossier.held_out", "arms": 2, "items_per_case": 1, "models": 1},
+      {"name": "calibration_pilot_claims", "cases_from": "dossier.calibration", "arms": 1, "items_per_case": 20, "models": 1},
+      {"name": "calibration_pilot_reference", "cases_from": "dossier.calibration", "arms": 1, "items_per_case": 10, "models": 1},
+      {"name": "calibration_pilot_review", "cases_from": "dossier.calibration", "arms": 2, "items_per_case": 1, "models": 1}
+    ],
+    "rule": "calls = cases x arms x items_per_case x models per line, recomputed from the manifest's own cases. v3 qualifies and pilots nothing on MedFact-Bench, so every line counts manifest cases: 800 + 500 + 400 + 80 + 100 + 50 + 10 = 1,940."
+  },
+  "contamination_rows": [
+    {"what": "held_out_profile_cases_cited_by_annotation", "note": "Counted at the freeze: held-out profile cases whose study the annotation universe cites for their diagnosis (annotation_cites_case_study), so the annotation may have been written from the case. P1 decides on the uncited held-out cases; the cited ones are reported."},
+    {"what": "numbered_sibling_diseases_across_partitions", "note": "Counted at the freeze: distinct held-out profile diagnoses whose label, without one trailing number or letter (Arabic or Roman numeral with an optional letter, or a single letter, optionally after 'type': type 1, type IX, 2B), equals such a label of a development or calibration diagnosis. Families join on cohort, OMIM id and PMID, so siblings can split."},
+    {"what": "dossier_no_known_drug", "note": "Universe diseases removed as no_known_drug: their PrimeKG group has no known drug in the pinned MATRIX snapshot. A drawn disease's group has one, but the disease may have none of its own (3 of the 40 held-out diseases), so Gate B says nothing about diseases whose group has no known treatment."},
+    {"what": "dossier_neighbours_within_three_steps", "note": "Counted at the freeze: held-out dossier diseases within three disease_disease steps of a development or calibration disease. The family is one step, so nearer relatives across partitions can share drugs."},
+    {"what": "annotation_newer_than_cases", "note": "phenotype.hpoa (2026-09-03) is newer than the phenopacket release (2026-06-09), so an annotation may have been written from these cases."},
+    {"what": "masked_ids_recomputable", "note": "A masked profile id is a hash of the protocol id, version and the public phenopacket id. It hides the id from the method, not from anyone holding the public zip."},
+    {"what": "judge_not_checked_on_our_claims", "note": "The judge is not checked on any exam or on our claims: no catch is measured on MedFact-Bench, no false alarm on verbatim controls and no gold set of our claims exists. A strict judge can over-count errors on real claims (several passages, hedged generator wording), and a lax one under-count them."},
+    {"what": "d2_reviewer_annotates_reference", "note": "The same model (Claude Opus 5.5) is the only judge and the d2_reviewer, so the reviewer's recall is measured against the reference its own model annotated. Pairing cancels some of this, not all; D2 cannot promote in v3."},
+    {"what": "judge_qualification_waived_post_hoc", "note": "The user waived qualification on 2026-12-10, after the v2 exam rows were read, so the rule change is post hoc. The partial evidence is not a qualification record: Opus 5.5 caught 387 of 413 expert not-entailed exam rows (0.937, Wilson 0.909 to 0.957) and flagged 4 of 200 controls (Wilson upper 0.0503), all 4 `bio` provider refusals; 22 refusals in all, 18 on exam rows."},
+    {"what": "single_judge_no_second_opinion", "note": "One model judges every claim and annotates every reference contradiction, so its blind spots and its family's habits are not checked by a second opinion. GLM-5.3 was dropped when the v2 run could not finish (Z.ai had no balance)."}
+  ],
+  "inputs": [
+    {
+      "name": "phenopacket_store",
+      "version": "0.1.27",
+      "location": "https://github.com/monarch-initiative/phenopacket-store/releases/download/0.1.27/all_phenopackets.zip",
+      "pin": {"kind": "sha256", "value": "d0c70005bb09b87035087516252b6b539fbc0415be7c664b73c9cde7eedf205a"},
+      "licence": "BSD-3-Clause",
+      "first_available": "2026-06-09",
+      "first_available_basis": "Release date. Every case in the release was public on or before it."
+    },
+    {
+      "name": "hpo_ontology",
+      "version": "v2026-09-01",
+      "location": "https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-09-01/hp.json",
+      "pin": {"kind": "sha256", "value": "a7b3a012e7b4007a35a7cf8da35f2373b54cc16907f80d13d62470d31f833501"},
+      "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html): free to use with acknowledgement and the version cited; not altered and not redistributed here.",
+      "first_available": "2026-09-03",
+      "first_available_basis": "Release publication date on GitHub."
+    },
+    {
+      "name": "hpo_annotations",
+      "version": "v2026-09-01",
+      "location": "https://github.com/obophenotype/human-phenotype-ontology/releases/download/v2026-09-01/phenotype.hpoa",
+      "pin": {"kind": "sha256", "value": "e89aa39c8f97bf5a52c5d160f9250a603681d630ade8ec2679d84ac5aece1f72"},
+      "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html): free to use with acknowledgement and the version cited; not altered and not redistributed here.",
+      "first_available": "2026-09-03",
+      "first_available_basis": "Release publication date on GitHub."
+    },
+    {
+      "name": "every_cure_disease_list",
+      "version": "c302a048c4018c94c855635a14849ca4a848e95f",
+      "location": "data/raw/disease_list/data/train-00000-of-00001.parquet",
+      "pin": {"kind": "sha256", "value": "55c20e9f411d0d78cd50800e6f38678d8baf3c63b087badf280a52908260a553"},
+      "licence": "CC BY 4.0",
+      "first_available": "2026-08-03",
+      "first_available_basis": "Last-modified date of the pinned Hugging Face revision (data/raw/reference_manifest.json)."
+    },
+    {
+      "name": "every_cure_drug_list",
+      "version": "25640b38181d9953566f21aa7d363b13ab4640be",
+      "location": "data/raw/drug_list/data/train-00000-of-00001.parquet",
+      "pin": {"kind": "sha256", "value": "50953e07fb6d9ee3edc27cfc778cfddbaf13960ecfc6f76ff1fa3e42342a2075"},
+      "licence": "CC BY 4.0",
+      "first_available": "2026-09-10",
+      "first_available_basis": "Last-modified date of the pinned Hugging Face revision (data/raw/reference_manifest.json)."
+    },
+    {
+      "name": "matrix_scores",
+      "version": "d6b121bf38112cf28e7c813d0a062651757c52a1",
+      "location": "data/raw/matrix_manifest.json",
+      "pin": {"kind": "revision", "value": "d6b121bf38112cf28e7c813d0a062651757c52a1"},
+      "licence": "Research use; the model card states no licence.",
+      "first_available": "2026-07-01",
+      "first_available_basis": "Upload date of the pinned revision. The store built from it is not hashed; the revision in data/raw/matrix_manifest.json is what is checked."
+    },
+    {
+      "name": "primekg_kg",
+      "version": "as downloaded by TxGNN's TxData; release not identified (config/txgnn_checkpoint.json)",
+      "location": "data/raw/txgnn_primekg/kg.csv",
+      "pin": {"kind": "sha256", "value": "0a5a010fcd88dcec572a573d98c26c1c244a11567092b6161d3ded611cfb5c69"},
+      "licence": "Not recorded in this repo.",
+      "first_available": "2026-10-07",
+      "first_available_basis": "The date this copy was downloaded. The release date is not known, so the download date is the only bound this repo can show."
+    },
+    {
+      "name": "primekg_nodes",
+      "version": "as downloaded by TxGNN's TxData; release not identified (config/txgnn_checkpoint.json)",
+      "location": "data/raw/txgnn_primekg/node.csv",
+      "pin": {"kind": "sha256", "value": "18ebcf24887e8529b95c7a7c96c81089cc7c5ba22d53a5c05d56480331961af8"},
+      "licence": "Not recorded in this repo.",
+      "first_available": "2026-10-07",
+      "first_available_basis": "The date this copy was downloaded. The release date is not known, so the download date is the only bound this repo can show."
+    },
+    {
+      "name": "gate_a_development_diseases",
+      "version": "benchmark-005b",
+      "location": "config/test_diseases.csv",
+      "pin": {"kind": "sha256", "value": "aa90f002af4da65410ef2fa596607c5df40b905c8324732c09a16bae3a73df7e"},
+      "licence": "This repo.",
+      "first_available": "2026-12-03",
+      "first_available_basis": "Pinned by Gate A's manifest, frozen 2026-12-03."
+    },
+    {
+      "name": "gate_a_evaluation_pairs.w2_matrix_revision",
+      "version": "benchmark-005b",
+      "location": "data/benchmark/evaluation_pairs.w2_matrix_revision.csv",
+      "pin": {"kind": "sha256", "value": "f5007537c1a4e0243e7a87d7f4661a4e626ba1b17ab5dc083b625111aa748887"},
+      "licence": "This repo.",
+      "first_available": "2026-12-03",
+      "first_available_basis": "Written by Gate A's freeze on 2026-12-03."
+    },
+    {
+      "name": "gate_a_evaluation_pairs.w2_spec_cutoff",
+      "version": "benchmark-005b",
+      "location": "data/benchmark/evaluation_pairs.w2_spec_cutoff.csv",
+      "pin": {"kind": "sha256", "value": "e2e5c8e1166e28e7a4c6a90987c11d787e184387287721371302f687f6c29217"},
+      "licence": "This repo.",
+      "first_available": "2026-12-03",
+      "first_available_basis": "Written by Gate A's freeze on 2026-12-03."
+    },
+    {
+      "name": "gate_a_evaluation_pairs.with_retrospective",
+      "version": "benchmark-005b",
+      "location": "data/benchmark/evaluation_pairs.with_retrospective.csv",
+      "pin": {"kind": "sha256", "value": "4aa5906b8c9a2d147487312badc28f900a63b34dcaf27d7ba55c5dc342a7c49f"},
+      "licence": "This repo.",
+      "first_available": "2026-12-03",
+      "first_available_basis": "Written by Gate A's freeze on 2026-12-03."
+    },
+    {
+      "name": "gate_a_evaluation_pairs.without_related_disease",
+      "version": "benchmark-005b",
+      "location": "data/benchmark/evaluation_pairs.without_related_disease.csv",
+      "pin": {"kind": "sha256", "value": "41ff9b782c55ed3d28e00932b90a0658e373acf85c8189e8507a0118e0b7ddbe"},
+      "licence": "This repo.",
+      "first_available": "2026-12-03",
+      "first_available_basis": "Written by Gate A's freeze on 2026-12-03."
+    },
+    {
+      "name": "medfact_bench",
+      "version": "249028caf7ad5a3e63331269a606f4b2696693ed",
+      "location": "https://huggingface.co/datasets/nlm-dir/MedFact-Bench/resolve/249028caf7ad5a3e63331269a606f4b2696693ed/data/train-00000-of-00001.parquet",
+      "pin": {"kind": "sha256", "value": "7d32defa3b9ec1c96e47176f9168e83c37e24af1d6309c8196e885ed6fae49f4"},
+      "licence": "MIT",
+      "first_available": "2026-03-12",
+      "first_available_basis": "Last-modified date of the pinned Hugging Face revision. Pin kept unchanged from v2; v3 does not read it (no exam, no MedFact draw), and no Gate B case comes from it."
+    }
+  ]
+}
