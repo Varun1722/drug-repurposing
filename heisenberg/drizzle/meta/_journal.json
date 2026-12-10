@@ -99,6 +99,13 @@
       "when": 1796905426304,
       "tag": "0013_dossier_registry",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796925973196,
+      "tag": "0014_trial_searches",
+      "breakpoints": true
     }
   ]
 }

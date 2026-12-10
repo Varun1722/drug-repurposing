@@ -20,7 +20,7 @@
     "licence": "ClinicalTrials.gov-terms-2023-01-31",
     "url": "https://clinicaltrials.gov/about-site/terms-conditions",
     "last_updated": "2023-01-31",
-    "attribution": "Source: ClinicalTrials.gov, a U.S. Government database of the National Library of Medicine. Each response is stored unmodified, byte for byte; the date ClinicalTrials.gov processed the data is the dataTimestamp of the version request. A dated snapshot, which may not be current."
+    "attribution": "Source: ClinicalTrials.gov, a U.S. Government database of the National Library of Medicine. Every stored response body is unmodified, byte for byte; registry_at_start holds the registry's dataTimestamp, read once at the start of the search (the date ClinicalTrials.gov processed the data), or null when it was not read. A dated snapshot, which may not be current."
   },
   "requests": [
     {

@@ -756,3 +756,38 @@ export const dossierExports = pgTable(
 
 // The registry's numbering, caps and immutability, and the cap on claims per candidate, are triggers: see
 // drizzle/0013_*.sql.
+
+/**
+ * One ClinicalTrials.gov search for a saved candidate (slice 010a), as version-tagged JSON written and read by
+ * lib/trial-records.ts; its response bodies are evidence_artifacts rows named by sha256 inside `search`. Never
+ * updated or deleted except by a run's or candidate's deletion, at most 5 per candidate: see the triggers at the end
+ * of drizzle/0014_*.sql.
+ */
+export const trialSearches = pgTable(
+  "trial_searches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id").notNull(),
+    search: jsonb("search").$type<unknown>().notNull(),
+    /** sha256 of the search's canonical JSON. */
+    searchSha256: text("search_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // A search can only be about a candidate of its own run.
+    foreignKey({
+      name: "trial_searches_candidate_run_fk",
+      columns: [t.candidateId, t.runId],
+      foreignColumns: [candidateHypotheses.id, candidateHypotheses.runId],
+    }).onDelete("cascade"),
+    unique("trial_searches_id_run_uq").on(t.id, t.runId),
+    // The export's refusal (lib/dossier-export.ts) and run deletion look searches up by run.
+    index("trial_searches_run_idx").on(t.runId),
+    // A replayed save finds the existing row; getTrialSearches reads by candidate.
+    unique("trial_searches_candidate_sha_uq").on(t.candidateId, t.searchSha256),
+    check("trial_searches_ck", sql`${t.searchSha256} ~ '^[0-9a-f]{64}$'`),
+  ]
+)

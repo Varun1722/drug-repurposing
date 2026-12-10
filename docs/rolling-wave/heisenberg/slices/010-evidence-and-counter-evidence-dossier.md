@@ -104,7 +104,7 @@ ctgovUrls(options) → { version: string; page(token: string | null): string; st
 searchTrials(options, deps: { fetch, now, sleep, halt: () => Promise<RunHalt | null> }) → Promise<TrialCapture>
 // TrialCapture = { options, requests: [{ kind, url, nct_id, state, reason, attempts, http_status, retrieved_at, bytes: Uint8Array | null }] }
 // lib/trial-records.ts: pure build, save and read; never calls fetch
-buildTrialSearch(capture, names: { drugName, diseaseName }, terms) → TrialSearchV1
+buildTrialSearch(capture, terms) → TrialSearchV1   // the query names the drug and disease; the save ties them to the candidate (Amendment 1)
 saveTrialSearch(db, ownerId, runId, { candidateId, capture, terms }) → { searchId } | null
 getTrialSearches(db, ownerId, runId, candidateId) → SavedTrialSearch[] | null       // [] for none; in created order
 TrialRecordError kinds: invalid | restricted | over_cap | unsupported_version | conflict
@@ -142,6 +142,19 @@ TrialRecordError kinds: invalid | restricted | over_cap | unsupported_version | 
 - D6, limits: as proposed, except `pace_ms` 1,500 (was 1,000): about 40 requests a minute, to stay under an unpublished rate limit.
 - D7, held-out data: a test now that the fixture's disease is a Gate B v3 development (demonstration) case; the runtime guard arrives with the first route or workflow step (010c).
 - D8, no page in 010a; 010c renders trial searches.
+
+**Amendments (2026-12-10, during the build and after review).**
+1. `buildTrialSearch(capture, terms)`: the query in `capture.options` names the drug and disease; `saveTrialSearch` ties them to the candidate in SQL, and read assert 4 re-checks it.
+2. The live search has its own retry loop instead of `fetchWithRetry`, which calls the global `fetch` and would bypass the injected one; it reuses retry.ts's `classifyStatus`, `bodySnippet` and `scrub`. `pace_ms` replaces jittered backoff; `Retry-After` is not honoured. Every request passes `redirect: "error"`. A 404 is kind `not_found`.
+3. `dropped` entries are `{ nct_id, reason, detail }`, with `invalid_id` (a listed id that is not an NCT id; `nct_id` null) beside `duplicate_id`, `invalid_record` and `after_cutoff`. Pages past `pages_max` are one `not_requested "page_cap"` request. A page listing more than `page_size` ids, or with no `totalCount` on page 1, is `inaccessible "bad_response"`. A page or study that fails to parse keeps its bytes as an artifact.
+4. `zero_matches` needs `totalCount` 0 and no listed id; a duplicate listed id leaves `ids_listed` below `total_count`, so the outcome is `incomplete`. The version request does not count toward `matches`.
+5. A halt seen between retries ends that request `not_requested "stopped: <word>"`, keeping its attempts and status.
+6. An intervention match carries `arms: [{ label, type | null }]` (each arm that lists it), not bare arm types: an arm's type is the arm's, not the drug's role.
+7. The build re-checks the search's own limits (pair check for I5): no request with attempts after a stop or the deadline, and the `retrieved_at` values span at most `deadline_ms`. "Not after the save" allows `TRIAL_CLOCK_SKEW_MS_MAX` = 5 minutes between the app clock and the database clock.
+8. A search's stored bodies total at most `TRIAL_SEARCH_ARTIFACT_BYTES_MAX` = 8 MiB (remaining requests `not_requested "bytes_cap"`), so a candidate's read at the caps (5 searches, base64) stays under neon-http's 64 MB response limit; a module assert ties the constants.
+9. `data_timestamp` must be a real local datetime; `status_verified` a real `YYYY-MM`; a record with results needs a valid `results_first_posted`; `first_posted` after the retrieval's day is `invalid_record`.
+10. The attribution text says only what is stored: "Source: ClinicalTrials.gov, a U.S. Government database of the National Library of Medicine. Every stored response body is unmodified, byte for byte; registry_at_start holds the registry's dataTimestamp, read once at the start of the search (the date ClinicalTrials.gov processed the data), or null when it was not read. A dated snapshot, which may not be current." The two fixture captures carry the same text; the registry bytes are unchanged.
+11. `trial_searches` has an index on `run_id` (the export's check and the run cascade).
 
 ### 010b
 
