@@ -303,7 +303,9 @@ _RULES_V3 = Keys(
                     {
                         "waived_by": str,
                         "on": str,
-                        "models": [Keys({"role": str, "api_id": str, "effort": str})],
+                        "models": [
+                            Keys({"role": str, "provider": str, "api_id": str, "effort": str})
+                        ],
                         "evidence": [Keys({"path": str, "sha256": str})],
                     }
                 ),

@@ -214,6 +214,13 @@ def test_a_v3_spec_without_its_judge_blocks_is_a_shape_violation(missing):
     assert codes(edited(lambda spec: spec["judges"].pop(missing))) == {"schema"}
 
 
+def test_a_waiver_model_without_a_provider_is_a_shape_violation():
+    def drop(spec):
+        del spec["judges"]["qualification_waiver"]["models"][0]["provider"]
+
+    assert codes(edited(drop)) == {"schema"}
+
+
 def test_a_refusal_option_other_than_raise_is_a_shape_violation():
     assert codes(edited(lambda spec: spec["judges"]["calls"].update(refused="store"))) == {"schema"}
     assert codes(edited(lambda spec: spec["judges"]["calls"].pop("refused"))) == {"schema"}

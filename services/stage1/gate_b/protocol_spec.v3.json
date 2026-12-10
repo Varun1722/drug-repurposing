@@ -1,7 +1,7 @@
 {
   "protocol_id": "gate-b-protocol",
   "protocol_version": 3,
-  "status": "Written on 2026-12-10, AFTER the v2 qualification exam rows were read, so the rule change is post hoc. The v2 qualification run could not finish (Z.ai had no balance) and Claude Opus 5.5 alone failed the control gate by 0.0003 only because 4 provider `bio` safety refusals counted as flags. v3 is the user's decision: one judge (Claude Opus 5.5), no panel, qualification waived, a provider refusal stops the run, and the prompt hashes are pinned. Cases, seed, cutoff, tracks, masking, inputs and pins are v2's, and so are the thresholds except that outcome_order[1] and judged_error_gates.rule changed: the qualification clause is gone. The cases are the same the same 40 held-out dossier diseases. Masked profile ids include the protocol version, so v3's differ from v2's. A change after the v3 freeze is protocol_spec.v4.json and a new manifest, never an edit to this file.",
+  "status": "Written on 2026-12-10, AFTER the v2 qualification exam rows were read, so the rule change is post hoc. The v2 qualification run could not finish (Z.ai had no balance) and Claude Opus 5.5 alone failed the control gate by 0.0003 only because 4 provider `bio` safety refusals counted as flags. v3 is the user's decision: one judge (Claude Opus 5.5), no panel, qualification waived, a provider refusal stops the run, and the prompt hashes are pinned. Cases, seed, cutoff, tracks, masking, inputs and pins are v2's, and so are the thresholds except that outcome_order[1] and judged_error_gates.rule changed: the qualification clause is gone. The cases are exactly v2's: the same 40 held-out dossier diseases, 2,700 cases, 0 new. Masked profile ids include the protocol version, so v3's differ from v2's. A change after the v3 freeze is protocol_spec.v4.json and a new manifest, never an edit to this file.",
   "cutoff": "2026-12-09",
   "seed": 20261209,
   "supersedes": {
@@ -108,11 +108,11 @@
         "held_out_cases": 30,
         "calibration_cases": 5,
         "held_out_appended": 10,
-        "appended_rule": "After the 30 held-out and 5 calibration diseases, the next 10 accepted diseases in the same seeded order (v1's first 10 not_drawn) are appended to held-out. Acceptance already refuses a family shared with any earlier accepted disease, development or Gate A evaluation disease.",
+        "appended_rule": "v2 drew 10 appended diseases (the next 10 accepted after the 30 held-out and 5 calibration diseases, v1's first 10 not_drawn). v3 draws none of its own: its cases are exactly v2's 2,700 (0 new cases), and held_out_appended is kept only so the freeze rebuilds the same set. Acceptance already refuses a family shared with any earlier accepted disease, development or Gate A evaluation disease.",
         "family_ids_max": 200,
         "known_drug_required": true
       },
-      "scope": "Each calibration and held-out disease belongs to a PrimeKG disease group with at least one known drug in the pinned MATRIX snapshot. A disease may have no known drug of its own (3 of the 40 held-out diseases: MONDO:0001742, MONDO:0044210 and the appended MONDO:0000468). Gate B therefore says nothing about diseases whose group has no known treatment."
+      "scope": "Each calibration and held-out disease belongs to a PrimeKG disease group with at least one known drug in the pinned MATRIX snapshot. A disease may have no known drug of its own (3 of the 40 held-out diseases: MONDO:0001742, MONDO:0044210 and MONDO:0000468, one of v2's 10 appended). Gate B therefore says nothing about diseases whose group has no known treatment."
     }
   },
   "demonstration_cases": [
@@ -229,15 +229,15 @@
       "waived_by": "user",
       "on": "2026-12-10",
       "models": [
-        {"role": "judge_1", "api_id": "claude-opus-5-5", "effort": "high"},
-        {"role": "d2_reviewer", "api_id": "claude-opus-5-5", "effort": "high"}
+        {"role": "judge_1", "provider": "anthropic", "api_id": "claude-opus-5-5", "effort": "high"},
+        {"role": "d2_reviewer", "provider": "anthropic", "api_id": "claude-opus-5-5", "effort": "high"}
       ],
       "reason": "GLM-5.3 is unavailable, so the v2 panel cannot run, and the v2 qualification exam stopped before it finished. The partial Opus 5.5 evidence below is not a qualification record: no exam was completed and no record was written. The user waived qualification for this model and effort.",
       "evidence": [
         {"path": "services/stage1/gate_b/judging/qualification.2026-12-10.json.calls.jsonl", "sha256": "d1fd05a26c956783ca2c613f39e7c6dadbd184c3fb123d27466d86c665147b08", "facts": "The stopped v2 panel run: 594 calls by each of the two judges."},
         {"path": "services/stage1/gate_b/judging/qualification.2026-12-10.claude.json.calls.jsonl", "sha256": "fddd4bd1ff0c227fc0f33cf668486bddafc54671daaadb16c98eed6bb78f8e39", "facts": "Opus 5.5 alone, 1,200 calls. Catch 387 of 413 expert not-entailed exam rows (0.937, Wilson 95% 0.909 to 0.957). Controls: 4 of 200 flagged (Wilson upper 0.0503), all 4 `bio` provider refusals. 22 refusals in all, 18 on exam rows."}
       ],
-      "rule": "A run accepts a judge only if its api_id and effort are listed in models for its role and the run's prompt hashes equal the pins; otherwise it is refused: not_waived or prompt_hash. No record is needed and nothing can be late."
+      "rule": "A run accepts a model only if its provider, api_id and effort are listed in models for its role (require_waived) and the run's prompt hashes equal the pins; otherwise it is refused: not_waived or prompt_hash. No record is needed and nothing can be late."
     },
     "run_rules": [
       "The models come from the env variables the roles name.",
