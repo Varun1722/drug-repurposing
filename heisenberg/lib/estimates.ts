@@ -14,7 +14,7 @@ export interface Ceilings {
   deadlineMs: number
   /** Eligible candidates saved (CANDIDATES_PER_RUN_MAX, 008b). */
   candidatesMax: number
-  /** Full dossiers (v3 §7); no dossier code exists before 009/010, so only the estimate stores it. */
+  /** Candidate dossiers (v3 §7: candidates with a locked prediction); the database trigger `dossier_entries_dossier_cap` enforces it (009). */
   dossiersMax: number
   /** LLM tokens, prompt plus completion: Deep is the old default, Fast is 3x a ~80,000-token review plus report. */
   tokensMax: number

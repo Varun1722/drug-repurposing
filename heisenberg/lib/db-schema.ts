@@ -19,6 +19,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
@@ -670,3 +671,88 @@ export const stageResults = pgTable(
 
 // The per-run cap on candidate_hypotheses is a trigger (drizzle has no trigger syntax): see the end of
 // drizzle/0011_*.sql, `candidate_hypotheses_run_cap`.
+
+export const DOSSIER_ENTRY_KINDS = ["decision", "outcome", "correction"] as const
+
+/**
+ * A run's append-only registry (slice 009): locked predictions (`decision`), public outcomes and corrections,
+ * as version-tagged JSON written and read by lib/dossier-registry.ts. Never updated or deleted except by a
+ * run's deletion: see the triggers at the end of drizzle/0013_*.sql.
+ */
+export const dossierEntries = pgTable(
+  "dossier_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    /** 1, 2, 3 … per run, assigned by the BEFORE INSERT trigger `dossier_entries_seq` under the run row's lock. */
+    seq: integer("seq").notNull(),
+    kind: text("kind", { enum: DOSSIER_ENTRY_KINDS }).notNull(),
+    candidateId: uuid("candidate_id").notNull(),
+    /** Null iff kind is decision: an outcome's decision, or the entry a correction corrects. */
+    refersTo: uuid("refers_to"),
+    entry: jsonb("entry").$type<unknown>().notNull(),
+    /** sha256 of the entry's canonical JSON. */
+    entrySha256: text("entry_sha256").notNull(),
+    /** Database clock. */
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "dossier_entries_candidate_run_fk",
+      columns: [t.candidateId, t.runId],
+      foreignColumns: [candidateHypotheses.id, candidateHypotheses.runId],
+    }).onDelete("cascade"),
+    // An entry can only refer to an entry of its own run.
+    foreignKey({ name: "dossier_entries_refers_run_fk", columns: [t.refersTo, t.runId], foreignColumns: [t.id, t.runId] }),
+    unique("dossier_entries_id_run_uq").on(t.id, t.runId),
+    unique("dossier_entries_run_seq_uq").on(t.runId, t.seq),
+    // A replayed append finds the existing row; the same entry JSON may refer to two different entries.
+    unique("dossier_entries_run_target_sha_uq").on(t.runId, t.refersTo, t.entrySha256).nullsNotDistinct(),
+    // One locked prediction per candidate.
+    uniqueIndex("dossier_entries_decision_uq").on(t.candidateId).where(sql`${t.kind} = 'decision'`),
+    check(
+      "dossier_entries_ck",
+      sql`${t.kind} IN (${inList(DOSSIER_ENTRY_KINDS)}) AND (${t.refersTo} IS NULL) = (${t.kind} = 'decision') AND ${t.seq} > 0 AND ${t.entrySha256} ~ '^[0-9a-f]{64}$'`
+    ),
+  ]
+)
+
+/** One immutable canonical JSON export of a run's records at a registry position (slice 009), lib/dossier-export.ts. */
+export const dossierExports = pgTable(
+  "dossier_exports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    /** 1, 2, 3 … per run: the BEFORE INSERT trigger `dossier_exports_revision` refuses any but the next under the run row's lock. */
+    revision: integer("revision").notNull(),
+    schemaRevision: integer("schema_revision").notNull(),
+    asOfSeq: integer("as_of_seq").notNull(),
+    /** sha256 of the canonical JSON of the body's `options`. */
+    optionsSha256: text("options_sha256").notNull(),
+    /** The canonical JSON as text: jsonb would reorder its keys. */
+    body: text("body").notNull(),
+    bodySha256: text("body_sha256").notNull(),
+    bodyBytes: integer("body_bytes").notNull(),
+    /** The greatest created_at among the candidate, manifest and claim rows the build carried; null for a run with none. */
+    recordsAsOf: timestamp("records_as_of", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("dossier_exports_run_revision_uq").on(t.runId, t.revision),
+    // Two pins make a revision: the registry position and the records position.
+    unique("dossier_exports_key_uq").on(t.runId, t.schemaRevision, t.asOfSeq, t.optionsSha256, t.recordsAsOf).nullsNotDistinct(),
+    // The database itself refuses a body that does not match its hash or byte count.
+    check(
+      "dossier_exports_body_ck",
+      sql`${t.bodySha256} = encode(sha256(convert_to(${t.body}, 'UTF8')), 'hex') AND ${t.bodyBytes} = octet_length(convert_to(${t.body}, 'UTF8'))`
+    ),
+    check("dossier_exports_ck", sql`${t.revision} > 0 AND ${t.asOfSeq} >= 0`),
+  ]
+)
+
+// The registry's numbering, caps and immutability, and the cap on claims per candidate, are triggers: see
+// drizzle/0013_*.sql.

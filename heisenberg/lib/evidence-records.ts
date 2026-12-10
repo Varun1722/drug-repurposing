@@ -22,6 +22,9 @@ export const PASSAGE_CHARS_MAX = 2000
 /** UTF-16 code units. */
 export const CLAIM_TEXT_CHARS_MAX = 1000
 export const EVIDENCE_PER_CLAIM_MAX = 8
+/** Claims about one candidate (Gate B's D1 cap is 20 claims per disease); the trigger `claim_records_candidate_cap` enforces it. */
+export const CLAIMS_PER_CANDIDATE_MAX = 20
+const CLAIM_CAP_CONSTRAINT = "claim_records_candidate_cap"
 /** Licences whose content may be stored and shown to every user. */
 export const REDISTRIBUTABLE_LICENCES: readonly string[] = ["CC0-1.0"]
 /** The assertion class of each source kind; set by code, never an input. */
@@ -64,7 +67,7 @@ const LocatorSchema = z.strictObject({
   end: z.number().int(),
 })
 
-const ClaimV1Schema = z.strictObject({
+export const ClaimV1Schema = z.strictObject({
   schema_version: z.literal(SCHEMA_VERSION),
   text: nonEmpty.max(CLAIM_TEXT_CHARS_MAX),
   state: ClaimStateSchema,
@@ -72,7 +75,7 @@ const ClaimV1Schema = z.strictObject({
 })
 export type ClaimV1 = z.output<typeof ClaimV1Schema>
 
-const EvidenceV1Schema = z.strictObject({
+export const EvidenceV1Schema = z.strictObject({
   schema_version: z.literal(SCHEMA_VERSION),
   // Any text here, so the read can assert it against the source kind instead of failing to parse.
   assertion_class: nonEmpty,
@@ -168,18 +171,24 @@ function parseArtifact(bytes: Uint8Array): unknown {
   }
 }
 
-/** The string slice the locator points at, or null when the path or range does not reach one. */
-function passageAt(root: unknown, locator: z.output<typeof LocatorSchema>): string | null {
+/** The value at a path of keys and indexes into a parsed artifact, or undefined when the path does not reach one. */
+export function valueAt(root: unknown, path: readonly (string | number)[]): unknown {
   let node = root
-  for (const step of locator.path) {
+  for (const step of path) {
     if (typeof step === "number") {
-      if (!Array.isArray(node) || step >= node.length) return null
+      if (!Array.isArray(node) || step >= node.length) return undefined
       node = node[step]
     } else {
-      if (node === null || typeof node !== "object" || Array.isArray(node) || !Object.hasOwn(node, step)) return null
+      if (node === null || typeof node !== "object" || Array.isArray(node) || !Object.hasOwn(node, step)) return undefined
       node = Object.getOwnPropertyDescriptor(node, step)?.value
     }
   }
+  return node
+}
+
+/** The string slice the locator points at, or null when the path or range does not reach one. */
+function passageAt(root: unknown, locator: z.output<typeof LocatorSchema>): string | null {
+  const node = valueAt(root, locator.path)
   const { start, end } = locator
   if (typeof node !== "string" || start < 0 || start >= end || end > node.length) return null
   return node.slice(start, end)
@@ -225,6 +234,18 @@ function stateProblem(state: ClaimV1["state"], reason: string | null, evidence: 
 
 /** What claim_sha256 is over: the claim and its evidence records in ordinal order. */
 const claimHash = (claim: unknown, records: readonly unknown[]) => sha256(canonicalJson({ claim, evidence: records }))
+
+/** Whether a trigger raised this constraint; drivers wrap the Postgres error, so its cause chain is searched (as runCapViolation). */
+export function hasConstraint(error: unknown, constraint: string): boolean {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && typeof current === "object" && current !== null; depth++) {
+    const named = "constraint" in current ? current.constraint : undefined
+    const message = "message" in current ? current.message : undefined
+    if (named === constraint || (typeof message === "string" && message.includes(constraint))) return true
+    current = "cause" in current ? current.cause : undefined
+  }
+  return false
+}
 
 // ---------- save ----------
 
@@ -340,12 +361,7 @@ export async function saveClaim(
   const records = parsed.evidence.map((e, n) => buildRecord(e, n, artifacts))
   if (!isRunId(runId) || !isRunId(parsed.candidateId)) return null
 
-  const claim: ClaimV1 = {
-    schema_version: SCHEMA_VERSION,
-    text: parsed.text,
-    state: parsed.state,
-    unverified_reason: parsed.unverifiedReason,
-  }
+  const claim: ClaimV1 = { schema_version: SCHEMA_VERSION, text: parsed.text, state: parsed.state, unverified_reason: parsed.unverifiedReason }
   const artifactsJson = artifactsSqlJson(artifacts)
   const evidenceJson = JSON.stringify(
     records.map((record, ordinal) => ({
@@ -356,11 +372,13 @@ export async function saveClaim(
     }))
   )
 
-  // shortcut: no cap on claims per candidate, 009 adds it (roadmap §9.5)
+  // Claims per candidate: the AFTER INSERT trigger `claim_records_candidate_cap` raises, and this maps it to over_cap.
   // One statement, so it is atomic on neon-http (no transactions) and PGlite alike. The owner and
   // candidate check is c: no candidate of the caller's run, no artifact, claim or evidence row. The
   // no-op DO UPDATEs make a repeated save return the existing ids.
-  const result = await db.execute(sql`
+  let result
+  try {
+    result = await db.execute(sql`
     WITH c AS (
       SELECT h.id, h.run_id FROM candidate_hypotheses h JOIN runs r ON r.id = h.run_id
       WHERE r.id = ${runId} AND r.owner_id = ${ownerId} AND h.id = ${parsed.candidateId}
@@ -387,6 +405,10 @@ export async function saveClaim(
       RETURNING id, ordinal
     )
     SELECT cl.id AS claim_id, e.id AS evidence_id FROM cl LEFT JOIN e ON true ORDER BY e.ordinal`)
+  } catch (error) {
+    if (hasConstraint(error, CLAIM_CAP_CONSTRAINT)) throw new EvidenceRecordError("over_cap", `candidate holds more than ${CLAIMS_PER_CANDIDATE_MAX} claims`)
+    throw error
+  }
   // Db is generic over the driver, so execute() is typed unknown; neon-http and PGlite both return { rows }.
   const written = result as unknown as { rows: { claim_id: string; evidence_id: string | null }[] }
   const rows = written.rows
@@ -481,24 +503,17 @@ function openArtifact(sha: string, bytes: number, mediaType: string, base64: str
 }
 
 /**
- * The candidate's claims, without calling any service, in save order (created_at, then id), each
- * with its evidence by ordinal. Null when the run is not the caller's, the candidate is not in that
- * run, or either id is not a uuid; [] for a candidate with none.
+ * One statement over a run of the caller's: the run row and its candidate rows (one, or all when candidate is
+ * null) come back even without claims, which tells "none" from "not yours". Claims, evidence and artifacts are
+ * joined on one id each, so the run-id agreement in openClaim is a real check. Each artifact's content comes
+ * once, on its first row.
  */
-export async function getCandidateClaims(
-  db: Db,
-  ownerId: string,
-  runId: string,
-  candidateId: string
-): Promise<SavedClaim[] | null> {
-  if (!isRunId(runId) || !isRunId(candidateId)) return null
-  // Postgres matches a uuid in any case but returns it lower case; the read checks compare strings.
-  const run = runId.toLowerCase()
-  const candidate = candidateId.toLowerCase()
-  // One statement: the run and candidate rows come back even without claims, which tells "none" from
-  // "not yours". Claims, evidence and artifacts are joined on one id each, so the run-id agreement in
-  // openClaim is a real check. Each artifact's content comes once, on its first row.
-  const rows = await db
+function selectClaimRows(db: Db, ownerId: string, run: string, candidate: string | null) {
+  const candidateJoin =
+    candidate === null
+      ? eq(candidateHypotheses.runId, runs.id)
+      : and(eq(candidateHypotheses.runId, runs.id), eq(candidateHypotheses.id, candidate))
+  return db
     .select({
       candidateId: candidateHypotheses.id,
       claimId: claimRecords.id,
@@ -520,27 +535,30 @@ export async function getCandidateClaims(
         THEN encode(${evidenceArtifacts.content}, 'base64') END`,
     })
     .from(runs)
-    .leftJoin(candidateHypotheses, and(eq(candidateHypotheses.runId, runs.id), eq(candidateHypotheses.id, candidate)))
+    .leftJoin(candidateHypotheses, candidateJoin)
     .leftJoin(claimRecords, eq(claimRecords.candidateId, candidateHypotheses.id))
     .leftJoin(evidenceRecords, eq(evidenceRecords.claimId, claimRecords.id))
     .leftJoin(evidenceArtifacts, eq(evidenceArtifacts.sha256, evidenceRecords.artifactSha256))
     .where(and(eq(runs.id, run), eq(runs.ownerId, ownerId)))
-    .orderBy(asc(claimRecords.createdAt), asc(claimRecords.id), asc(evidenceRecords.ordinal))
-  if (rows.length === 0 || rows[0].candidateId === null) return null
-  if (rows[0].claimId === null) return []
+    .orderBy(asc(claimRecords.candidateId), asc(claimRecords.createdAt), asc(claimRecords.id), asc(evidenceRecords.ordinal))
+}
 
+/** The joined rows as claims in row order, each opened (re-checked) against the candidate it was joined to. */
+function openClaimRows(rows: Awaited<ReturnType<typeof selectClaimRows>>, run: string): SavedClaim[] {
   const artifacts = new Map<string, PreparedArtifact>()
-  const claims = new Map<string, StoredClaim>()
+  const claims = new Map<string, { stored: StoredClaim; candidate: string }>()
   for (const row of rows) {
-    const { claimId, claimRunId, claimCandidateId, claim, claimSha256 } = row
+    const { candidateId, claimId, claimRunId, claimCandidateId, claim, claimSha256 } = row
+    if (claimId === null) continue // a candidate without claims
     assert(
-      claimId !== null && claimRunId !== null && claimCandidateId !== null && claimSha256 !== null,
+      candidateId !== null && claimRunId !== null && claimCandidateId !== null && claimSha256 !== null,
       "a joined claim row has null columns"
     )
-    let stored = claims.get(claimId)
-    if (stored === undefined) {
-      stored = { claimId, runId: claimRunId, candidateId: claimCandidateId, claim, claimSha256, evidence: [] }
-      claims.set(claimId, stored)
+    let open = claims.get(claimId)
+    if (open === undefined) {
+      const stored = { claimId, runId: claimRunId, candidateId: claimCandidateId, claim, claimSha256, evidence: [] }
+      open = { stored, candidate: candidateId }
+      claims.set(claimId, open)
     }
     const { evidenceId, evidenceRunId, evidenceClaimId, ordinal, artifactRef, record, recordSha256 } = row
     if (evidenceId === null) continue
@@ -552,11 +570,43 @@ export async function getCandidateClaims(
         recordSha256 !== null,
       "a joined evidence row has null columns"
     )
-    stored.evidence.push({ evidenceId, runId: evidenceRunId, claimId: evidenceClaimId, ordinal, artifactRef, record, recordSha256 })
+    open.stored.evidence.push({ evidenceId, runId: evidenceRunId, claimId: evidenceClaimId, ordinal, artifactRef, record, recordSha256 })
     const { artifactSha256, artifactBytes, mediaType, content } = row
     if (content === null) continue
     assert(artifactSha256 !== null && artifactBytes !== null && mediaType !== null, "a joined artifact row has null columns")
     artifacts.set(artifactSha256, openArtifact(artifactSha256, artifactBytes, mediaType, content))
   }
-  return [...claims.values()].map((stored) => openClaim(stored, run, candidate, artifacts))
+  return [...claims.values()].map(({ stored, candidate }) => openClaim(stored, run, candidate, artifacts))
+}
+
+/**
+ * The candidate's claims, without calling any service, in save order (created_at, then id), each
+ * with its evidence by ordinal. Null when the run is not the caller's, the candidate is not in that
+ * run, or either id is not a uuid; [] for a candidate with none.
+ */
+export async function getCandidateClaims(
+  db: Db,
+  ownerId: string,
+  runId: string,
+  candidateId: string
+): Promise<SavedClaim[] | null> {
+  if (!isRunId(runId) || !isRunId(candidateId)) return null
+  // Postgres matches a uuid in any case but returns it lower case; the read checks compare strings.
+  const run = runId.toLowerCase()
+  const rows = await selectClaimRows(db, ownerId, run, candidateId.toLowerCase())
+  if (rows.length === 0 || rows[0].candidateId === null) return null
+  return openClaimRows(rows, run)
+}
+
+/**
+ * Every claim of the run in one statement, ordered by candidate id, then save order (created_at, id), each
+ * re-checked exactly as getCandidateClaims does. Null when the run is not the caller's or runId is not a uuid;
+ * [] for a run with none.
+ */
+export async function getRunClaims(db: Db, ownerId: string, runId: string): Promise<SavedClaim[] | null> {
+  if (!isRunId(runId)) return null
+  const run = runId.toLowerCase()
+  const rows = await selectClaimRows(db, ownerId, run, null)
+  if (rows.length === 0) return null
+  return openClaimRows(rows, run)
 }

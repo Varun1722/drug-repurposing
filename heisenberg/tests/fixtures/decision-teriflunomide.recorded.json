@@ -1,0 +1,29 @@
+{
+  "provenance": {
+    "what": "Slice 009's locked prediction about the example candidate Teriflunomide EC:01600 for rheumatoid arthritis (candidate-ra.recorded.json, list candidates). The input to lockPrediction; ids are assigned when the run's records are saved, so citations name claims of claim-teriflunomide.recorded.json by position.",
+    "wording": "Written by the 009 delivery session and approved by the user on 2026-12-10 (contract decision D3). Every sentence of the rationale says no more than the cited claims and the candidate record; the statement is a prediction, not a finding.",
+    "licence": "Written for this repository; no third-party text except the label phrases quoted in the rationale, which come from the CC0 openFDA ARAVA label (openfda-arava-label.raw.json)."
+  },
+  "candidate": { "list": "candidates", "drug_ec_id": "EC:01600" },
+  "disease": { "mondo_id": "MONDO:0008383", "name": "Rheumatoid arthritis" },
+  "cites": {
+    "fixture": "claim-teriflunomide.recorded.json",
+    "claims": [
+      { "index": 0, "evidence_ordinals": [0, 1, 2] },
+      { "index": 1, "evidence_ordinals": [] }
+    ]
+  },
+  "entry": {
+    "schema_version": 1,
+    "kind": "decision",
+    "verdict": "investigate",
+    "proposed_effect": "unknown",
+    "effect_basis": "the cited indication passage names the disease, not an endpoint",
+    "endpoint": { "state": "not_reported", "reason": "the cited label passages state no endpoint" },
+    "statement": "Teriflunomide given as itself to adults with active rheumatoid arthritis is expected to act as leflunomide does in that population.",
+    "rationale": "The US label for ARAVA (leflunomide) states that ARAVA is indicated for adults with active rheumatoid arthritis and that teriflunomide, an active metabolite of leflunomide, is responsible for essentially all of leflunomide's in vivo activity (claim 1). The candidate table does not mark Teriflunomide as known for rheumatoid arthritis because its known-use flags match exact drug ids. No record of teriflunomide itself given to people with rheumatoid arthritis was searched (claim 2, unverified).",
+    "disconfirming_check": "A controlled study of teriflunomide itself in adults with active rheumatoid arthritis that reports no effect over its comparator, or a public record that teriflunomide given as itself does not reach the plasma concentrations leflunomide produces.",
+    "decisive_unknown": "Whether teriflunomide itself has been given to people with rheumatoid arthritis, and with what result: not searched (trial records are 010a's).",
+    "decided_by": { "state": "pinned", "value": "recorded by the 009 delivery session; wording approved by the user on 2026-12-10" }
+  }
+}
