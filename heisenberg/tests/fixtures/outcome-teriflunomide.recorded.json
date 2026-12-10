@@ -1,0 +1,75 @@
+{
+  "provenance": {
+    "what": "Slice 009's public outcome for the locked Teriflunomide prediction (decision-teriflunomide.recorded.json): one claim over two passages of the stored openFDA AUBAGIO (teriflunomide) label, saved through 007b's saveClaim, and the outcome entry that cites it.",
+    "artifact_file": "heisenberg/tests/fixtures/openfda-aubagio-label.raw.json, the openFDA response byte for byte as retrieved",
+    "artifact_sha256": "217dba25f3aff3465101d10ba35f927b76534d971c3dd52109f6612b4a78ea34",
+    "artifact_bytes": 117020,
+    "media_type": "application/json",
+    "licence": "openFDA content is public domain under CC0 1.0 (https://open.fda.gov/license/, checked 2026-12-10: 'CC0 1.0 Universal'). openFDA says its results are unvalidated; the text is the manufacturer's labeling as listed with FDA, which openFDA says FDA has neither altered nor verified and which may differ from the approved labeling. AUBAGIO is a trademark; CC0 does not cover trademarks. openFDA serves only the latest label version, so this file is the replay copy of version 28.",
+    "search": "ClinicalTrials.gov API v2 lists no study of teriflunomide in rheumatoid arthritis (query.intr=teriflunomide, query.cond=rheumatoid arthritis: 0 studies, 2026-12-10), so no efficacy observation exists to record.",
+    "science_note": "The label states an exposure comparison and an indication for multiple sclerosis. It reports no observation in rheumatoid arthritis, so the outcome is inconclusive for the prediction; it does not disconfirm the exposure part of the disconfirming check. The label was available before the prediction was locked, so it is not a test of it. A missing rheumatoid arthritis indication is not evidence against."
+  },
+  "source": {
+    "kind": "openfda_drug_label",
+    "url": "https://api.fda.gov/drug/label.json?search=set_id:%224650d12c-b9c8-4525-b07f-a2d773eca155%22&limit=1",
+    "set_id": "4650d12c-b9c8-4525-b07f-a2d773eca155",
+    "spl_id": "fafc0928-a014-4dfc-8f46-e0d8aa6690bc",
+    "spl_version": "28",
+    "effective_date": "2026-02-20",
+    "source_last_updated": "2026-12-09",
+    "retrieved_at": "2026-12-10T11:11:37+00:00"
+  },
+  "terms": { "licence": "CC0-1.0", "url": "https://open.fda.gov/license/" },
+  "dates": {
+    "release": { "state": "pinned", "value": "2026-02-20" },
+    "first_available": { "state": "pinned", "value": "2026-02-25" }
+  },
+  "dates_note": "first_available is the date DailyMed published SPL version 28 (history for this set id, checked 2026-12-10); the sentence may appear in earlier versions, which would only move it further before the lock.",
+  "normalizer": { "state": "pinned", "value": "manual: written by hand in this fixture; no automatic normalizer exists yet" },
+  "claim": {
+    "text": "The US label for AUBAGIO (teriflunomide) states that at recommended doses teriflunomide and leflunomide result in a similar range of plasma concentrations of teriflunomide, and that AUBAGIO is indicated for relapsing forms of multiple sclerosis in adults.",
+    "state": "linked",
+    "unverified_reason": null,
+    "evidence": [
+      {
+        "locator": { "path": ["results", 0, "pharmacokinetics", 0], "start": 142, "end": 262 },
+        "passage": "At recommended doses, teriflunomide and leflunomide result in a similar range of plasma concentrations of teriflunomide.",
+        "conditions": { "state": "pinned", "value": "recommended doses of teriflunomide and of leflunomide" },
+        "direction": { "state": "not_applicable", "reason": "states a similar range, not a measured effect or a direction of difference" },
+        "units": { "state": "not_applicable", "reason": "no quantity is stated" }
+      },
+      {
+        "locator": { "path": ["results", 0, "indications_and_usage", 0], "start": 24, "end": 234 },
+        "passage": "AUBAGIO ® is indicated for the treatment of relapsing forms of multiple sclerosis (MS), to include clinically isolated syndrome, relapsing-remitting disease, and active secondary progressive disease, in adults.",
+        "conditions": { "state": "pinned", "value": "adults with relapsing forms of multiple sclerosis" },
+        "direction": { "state": "not_applicable", "reason": "a labeled indication, not a measured effect" },
+        "units": { "state": "not_applicable", "reason": "no quantity is stated" }
+      }
+    ]
+  },
+  "entry": {
+    "schema_version": 1,
+    "kind": "outcome",
+    "observation_kind": "label_statement",
+    "addresses": "exposure",
+    "result": "inconclusive",
+    "statement": "The US AUBAGIO (teriflunomide) label states that at recommended doses teriflunomide and leflunomide result in a similar range of plasma concentrations of teriflunomide; its indication is relapsing forms of multiple sclerosis in adults. It reports no observation in rheumatoid arthritis, and does not disconfirm the exposure part of the check.",
+    "source_status": { "state": "not_applicable", "reason": "a drug label has no study status; the record is SPL version 28, effective 2026-02-20" },
+    "population": { "state": "not_reported", "reason": "the exposure passage states no population" },
+    "comparator": { "state": "pinned", "value": "leflunomide at its recommended doses, as the passage states" },
+    "controls": { "state": "not_applicable", "reason": "a label statement; the passage describes no control group" },
+    "uncertainty": { "state": "not_reported", "reason": "the passage states no interval or variability" },
+    "first_available": { "state": "pinned", "value": "2026-02-25" },
+    "independence": "a different label and labeler; Genzyme is a Sanofi company, as is ARAVA's labeler (sanofi-aventis U.S. LLC), so not independent in authorship"
+  },
+  "correction": {
+    "what": "The demo's correction entry, refers_to the decision. It corrects nothing scientific; it records that the rationale's 'claim 1' and 'claim 2' are positions in the cited list, not ids.",
+    "entry": {
+      "schema_version": 1,
+      "kind": "correction",
+      "corrects": "rationale: the references 'claim 1' and 'claim 2'",
+      "text": "'claim 1' and 'claim 2' are the first and second claims in this prediction's cites.claim_ids, in that order.",
+      "reason": "the rationale was written before the claims had ids"
+    }
+  }
+}
