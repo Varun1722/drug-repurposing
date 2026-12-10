@@ -461,3 +461,65 @@ def refused_v2(
         load_protocol(**write_files_v2(tmp_path, manifest, answer_key, spec, predecessor))
     assert codes(error.value.violations) == codes(report.violations)
     return codes(report.violations)
+
+
+# --- 013r: protocol v3 on the same small world ------------------------------------------------
+#
+# The small v3 spec is the real v3 spec shrunk as the v2 one is. It draws the small v2 cases again
+# (same seed, same counts, 2 appended diseases carried over) and appends none. One judge, so the
+# judge budget is 4 held-out cases x (20 + 10 + 2) + 2 audit cases x 10 + 1 calibration case x
+# (20 + 10 + 2) = 128 + 20 + 32 = 180.
+
+REAL_SPEC_V3_PATH = REAL_SPEC_PATH.with_name("protocol_spec.v3.json")
+SMALL_JUDGE_LINES_V3 = [
+    ("d1_claims", "dossier.held_out", 4, 1, 20, 1, 80),
+    ("p3_transfer", "profile.transfer_audit", 2, 2, 5, 1, 20),
+    ("d2_reference", "dossier.held_out", 4, 1, 10, 1, 40),
+    ("d2_review", "dossier.held_out", 4, 2, 1, 1, 8),
+    ("calibration_pilot_claims", "dossier.calibration", 1, 1, 20, 1, 20),
+    ("calibration_pilot_reference", "dossier.calibration", 1, 1, 10, 1, 10),
+    ("calibration_pilot_review", "dossier.calibration", 1, 2, 1, 1, 2),
+]
+SMALL_JUDGE_TOTAL_V3 = 180
+
+
+def real_spec_v3() -> dict:
+    return json.loads(REAL_SPEC_V3_PATH.read_text(encoding="utf-8"))
+
+
+def small_spec_v3(predecessor: dict) -> dict:
+    """The real v3 spec shrunk; `predecessor` is the small v2 manifest it supersedes."""
+    spec = copy.deepcopy(real_spec_v3())
+    spec["tracks"]["profile"]["selection"]["transfer_audit_cases"] = 2
+    spec["tracks"]["dossier"]["selection"].update(
+        held_out_cases=2, calibration_cases=1, held_out_appended=2, family_ids_max=3
+    )
+    spec["thresholds"].update(acceptable_error_upper=0.5, claims_min=4, error_gate_families_min=4)
+    spec["thresholds"]["promotion"]["families_min"] = 2
+    spec["supersedes"]["manifest_hash"] = predecessor["manifest_hash"]
+    return spec
+
+
+def freeze_v3(world: World | None = None) -> tuple[dict, dict, dict, dict]:
+    """(manifest, answer key, spec, predecessor): the small v2 freeze is the predecessor of a v3
+    freeze on `world` (the small world by default)."""
+    predecessor, _, _, _ = freeze_v2()
+    spec = small_spec_v3(predecessor)
+    world = small_world(spec) if world is None else world
+    manifest, answer_key = compute_freeze(
+        copy.deepcopy(spec), world, frozen_on=FROZEN_ON, predecessor=copy.deepcopy(predecessor)
+    )
+    return manifest, answer_key, spec, predecessor
+
+
+def refused_v3(
+    tmp_path: Path, manifest: dict, answer_key: dict, spec: dict, predecessor: dict
+) -> set[str]:
+    """The v3 pair check (file names do not matter to the loader): the codes `check_protocol` names, which `load_protocol` must also raise."""
+    report = check_protocol(
+        manifest, answer_key=key_bytes(answer_key), spec=spec, predecessor=predecessor
+    )
+    with pytest.raises(ProtocolError) as error:
+        load_protocol(**write_files_v2(tmp_path, manifest, answer_key, spec, predecessor))
+    assert codes(error.value.violations) == codes(report.violations)
+    return codes(report.violations)

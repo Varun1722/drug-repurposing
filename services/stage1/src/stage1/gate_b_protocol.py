@@ -32,7 +32,7 @@ def paths(version: int) -> tuple[Path, Path, Path]:
 
 
 MANIFEST, ANSWER_KEY, SPEC = paths(1)
-SUPPORTED_VERSIONS = (1, 2)
+SUPPORTED_VERSIONS = (1, 2, 3)
 
 PARTITIONS = ("development", "calibration", "held_out")
 TRACKS = ("profile", "dossier")
@@ -57,15 +57,9 @@ CHECKED_KEYS = (
 )
 ARM_KEYS = ("name", "role", "definition")
 TRANSFER_AUDIT = "profile.transfer_audit"
-# v2's judge_budget sources: the manifest's own cases, or the judges' MedFact-Bench draw
-JUDGE_SOURCES = (
-    "dossier.held_out",
-    "dossier.calibration",
-    TRANSFER_AUDIT,
-    "judges.qualification",
-    "judges.spent_pilot",
-    "judges.pilot",
-)
+# judge_budget sources: the manifest's own cases (all v3 has), or v2's MedFact-Bench draw
+MANIFEST_SOURCES = ("dossier.held_out", "dossier.calibration", TRANSFER_AUDIT)
+JUDGE_SOURCES = (*MANIFEST_SOURCES, "judges.qualification", "judges.spent_pilot", "judges.pilot")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _ABSENT = object()  # a key that is not there, as distinct from one holding null
 
@@ -295,6 +289,31 @@ _RULES_V2 = Keys(
 )
 _ANSWER_V2 = Keys({**_ANSWER.required, "family_diagnosis_ids": [str]}, exact=True)
 
+# v3 (013r): v2's rules with one judge and a qualification waiver in place of the MedFact exam.
+_RULES_V3 = Keys(
+    {
+        **_RULES_V2.required,
+        "judges": Keys(
+            {
+                "calls": Keys({"refused": str}),
+                "prompts": Keys(
+                    {"files": [Keys({"role": str, "path": str, "sha256": str, "used_by": [str]})]}
+                ),
+                "qualification_waiver": Keys(
+                    {
+                        "waived_by": str,
+                        "on": str,
+                        "models": [
+                            Keys({"role": str, "provider": str, "api_id": str, "effort": str})
+                        ],
+                        "evidence": [Keys({"path": str, "sha256": str})],
+                    }
+                ),
+            }
+        ),
+    }
+)
+
 
 # --- small helpers ---------------------------------------------------------------------------
 
@@ -467,11 +486,14 @@ def reviewer_minutes(manifest: dict) -> dict:
     return _reviewer_time(manifest["rules"], manifest)
 
 
-def _judge_calls(rules: dict, manifest: dict) -> dict:
+def _medfact_items(rules: dict) -> dict:
+    """v2's MedFact-Bench draw counts its rows and controls as cases; v3 has no such draw."""
+    if _is_v3(rules):
+        return {}
     qualification = rules["judges"]["qualification"]
     components = len(qualification["components"])
     controls = qualification["controls"]
-    items = {  # the MedFact-Bench draw counts its rows and controls as cases
+    return {
         "judges.qualification": (qualification["items_per_component"] + controls["per_component"])
         * components,
         "judges.spent_pilot": qualification["spent_pilot"]["items_per_component"] * components,
@@ -480,6 +502,10 @@ def _judge_calls(rules: dict, manifest: dict) -> dict:
         )
         * components,
     }
+
+
+def _judge_calls(rules: dict, manifest: dict) -> dict:
+    items = _medfact_items(rules)
     lines = []
     for line in rules["judge_budget"]["lines"]:
         source = line["cases_from"]
@@ -525,7 +551,12 @@ def _hash_violations(manifest: dict, answer_key: bytes, spec: dict) -> list[str]
 
 
 def _is_v2(rules) -> bool:
-    return isinstance(rules, dict) and rules.get("protocol_version") == 2
+    """v2's rule set, which v3 extends."""
+    return isinstance(rules, dict) and rules.get("protocol_version") in (2, 3)
+
+
+def _is_v3(rules) -> bool:
+    return isinstance(rules, dict) and rules.get("protocol_version") == 3
 
 
 def rules_shape_violations(rules) -> list[str]:
@@ -549,17 +580,39 @@ def rules_shape_violations(rules) -> list[str]:
     return out
 
 
+def _v3_shape_violations(rules: dict) -> list[str]:
+    """What v3 removes: no second judge, no MedFact exam, no judge counted twice."""
+    out = []
+    if "qualification" in rules["judges"]:
+        out.append("schema: rules.judges.qualification is v2's; v3 has qualification_waiver")
+    if any(role["role"] == "judge_2" for role in rules["annotators"]["roles"]):
+        out.append("schema: rules.annotators.roles has judge_2; v3 has one judge")
+    if rules["judges"]["calls"]["refused"] != "raise":
+        out.append("schema: rules.judges.calls.refused is not 'raise'")
+    if _as_date(rules["judges"]["qualification_waiver"]["on"]) is None:
+        out.append("schema: rules.judges.qualification_waiver.on is not a date")
+    out += [
+        f"schema: judge_budget line {line['name']} has {line['models']} models; v3 has one judge"
+        for line in rules["judge_budget"]["lines"]
+        if line["models"] != 1
+    ]
+    return out
+
+
 def _rules_v2_shape_violations(rules: dict) -> list[str]:
-    out = shape_violations(rules, _RULES_V2, "rules")
+    out = shape_violations(rules, _RULES_V3 if _is_v3(rules) else _RULES_V2, "rules")
     if out:
         return out
     if _as_date(rules["cutoff"]) is None:
         out.append(f"schema: rules.cutoff {rules['cutoff']!r} is not a date")
     if "reviewer_time" in rules:
         out.append("schema: rules.reviewer_time is v1's; v2 budgets judge calls (judge_budget)")
+    sources = MANIFEST_SOURCES if _is_v3(rules) else JUDGE_SOURCES
     for line in rules["judge_budget"]["lines"]:
-        if line["cases_from"] not in JUDGE_SOURCES:
+        if line["cases_from"] not in sources:
             out.append(f"schema: judge_budget line {line['name']} counts {line['cases_from']!r}")
+    if _is_v3(rules):
+        out += _v3_shape_violations(rules)
     d1 = [metric for metric in rules["tracks"]["dossier"]["metrics"] if metric["id"] == "D1"]
     if len(d1) != 1 or not _type_ok(d1[0].get("claims_per_case_max"), int):
         out.append("schema: rules.tracks.dossier.metrics needs one D1 with claims_per_case_max")
@@ -963,20 +1016,23 @@ def _answer_violations(
 
 def _predecessor_record_violations(predecessor, rules: dict) -> list[str]:
     """The predecessor is the manifest the rules supersede, whole and with case rows."""
+    before = f"v{rules['protocol_version'] - 1}"
     if not isinstance(predecessor, dict) or not isinstance(predecessor.get("cases"), list):
-        return ["cases_changed: the v1 manifest is not an object with a list of cases"]
+        return [f"cases_changed: the {before} manifest is not an object with a list of cases"]
     wanted = rules["supersedes"]["manifest_hash"]
     stored = predecessor.get("manifest_hash")
     if stored != wanted:
-        return [f"cases_changed: the v1 manifest has hash {stored!r}, the rules supersede {wanted}"]
+        return [
+            f"cases_changed: the {before} manifest has hash {stored!r}, the rules supersede {wanted}"
+        ]
     try:
         recomputed = manifest_hash(predecessor)
     except (TypeError, ValueError):
         recomputed = None
     if recomputed != stored:
-        return ["cases_changed: the v1 manifest was edited after it was frozen"]
+        return [f"cases_changed: the {before} manifest was edited after it was frozen"]
     return [
-        f"cases_changed: v1 {line.removeprefix('schema: ')}"
+        f"cases_changed: {before} {line.removeprefix('schema: ')}"
         for index, case in enumerate(predecessor["cases"])
         for line in shape_violations(case, _CASE, f"cases[{index}]")
     ]
@@ -985,9 +1041,10 @@ def _predecessor_record_violations(predecessor, rules: dict) -> list[str]:
 def _predecessor_violations(
     manifest: dict, predecessor: dict | None, rules: dict
 ) -> tuple[list[str], int]:
-    """v2 keeps every v1 case as it was; the only new cases are the appended held-out diseases."""
+    """v2 keeps every v1 case as it was and appends held-out diseases; v3 keeps every v2 case."""
+    before = f"v{rules['protocol_version'] - 1}"
     if predecessor is None:
-        return ["cases_changed: no v1 manifest was given to check the v2 cases against"], 0
+        return [f"cases_changed: no {before} manifest was given to check the cases against"], 0
     malformed = _predecessor_record_violations(predecessor, rules)
     if malformed:
         return malformed, 0
@@ -997,11 +1054,11 @@ def _predecessor_violations(
     for case_id, old in earlier.items():
         new = current.get(case_id)
         if new is None:
-            out.append(f"cases_changed: v1 case {case_id} is missing")
+            out.append(f"cases_changed: {before} case {case_id} is missing")
             continue
         changed = [key for key in ("track", "partition", "family_ids") if new[key] != old[key]]
         if changed:
-            out.append(f"cases_changed: v1 case {case_id} has another {', '.join(changed)}")
+            out.append(f"cases_changed: {before} case {case_id} has another {', '.join(changed)}")
     seed = rules["seed"]
     # The draw walks one seeded order, so an appended disease comes after every v1 drawn one.
     drawn = [
@@ -1019,10 +1076,11 @@ def _predecessor_violations(
             )
         elif last_drawn is not None and _seed_digest(seed, case["case_id"]) < last_drawn:
             out.append(
-                f"cases_changed: appended {case['case_id']} comes before a v1 drawn disease "
+                f"cases_changed: appended {case['case_id']} comes before a {before} drawn disease "
                 "in the seeded order"
             )
-    wanted = rules["tracks"]["dossier"]["selection"]["held_out_appended"]
+    # v2 appended the held-out diseases to v1's draw; v3 draws exactly v2's cases and appends none
+    wanted = 0 if _is_v3(rules) else rules["tracks"]["dossier"]["selection"]["held_out_appended"]
     if len(added) != wanted:
         out.append(f"cases_changed: {len(added)} new cases, the rules append {wanted}")
     return out, len(earlier)
@@ -1254,7 +1312,7 @@ def load_protocol(
 
 
 def load_version(version: int) -> Protocol:
-    """One stored version; v2 is checked against the v1 manifest, itself loaded and checked."""
+    """One stored version; each version above 1 is checked against the previous manifest (v2 against v1, v3 against v2), itself loaded and checked."""
     if version not in SUPPORTED_VERSIONS:
         raise ProtocolError([f"schema: protocol version {version!r} is not {SUPPORTED_VERSIONS}"])
     predecessor = load_version(version - 1).manifest if version > 1 else None

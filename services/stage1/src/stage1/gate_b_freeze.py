@@ -220,7 +220,7 @@ def _build_profile(
     """Profile cases, their answers and the transfer-audit ids."""
     seed = spec["seed"]
     selection = spec["tracks"]["profile"]["selection"]
-    v2 = spec["protocol_version"] == 2
+    v2 = spec["protocol_version"] >= 2
     if len({packet.case_id for packet in world.packets}) != len(world.packets):
         raise ProtocolError(["schema: two phenopackets share a case id"])
     families = _profile_families(world.packets)
@@ -335,8 +335,8 @@ def _build_dossier(spec: dict, world: World, dropped: Counter) -> tuple[list[dic
     universe = [
         d.mondo_id for d in world.diseases if d.in_universe and d.mondo_id not in development
     ]
-    # v2 appends the next accepted diseases of the same order to held-out; v1 has no such rule
-    appended = selection["held_out_appended"] if spec["protocol_version"] == 2 else 0
+    # v2 and v3 append the next accepted diseases of the same order to held-out; v1 has no such rule
+    appended = selection["held_out_appended"] if spec["protocol_version"] >= 2 else 0
     drawn = selection["held_out_cases"] + selection["calibration_cases"]
     accepted = 0
     for mondo_id in seeded_order(spec["seed"], universe):
@@ -446,7 +446,7 @@ def _contamination(
             "not stratified further, so D1's claims_min may still not be reached.",
         },
     ]
-    if spec["protocol_version"] != 2:
+    if spec["protocol_version"] < 2:
         return rows
     # v2 keeps v1's rows, takes the spec's note where it names one, and adds the spec's rows.
     notes = {row["what"]: row["note"] for row in spec["contamination_rows"]}
@@ -506,7 +506,7 @@ def compute_freeze(
         "answer_key_sha256": hashlib.sha256(answer_key_bytes(answer_key)).hexdigest(),
     }
     manifest["counts"] = partition_counts(cases)
-    if spec["protocol_version"] == 2:
+    if spec["protocol_version"] >= 2:
         manifest["judge_budget"] = judge_calls(manifest)
     else:
         manifest["reviewer_time"] = reviewer_minutes(manifest)
@@ -641,7 +641,7 @@ def annotation_universe(
     row. v2: only rows of the spec's annotation universe count, for both (aspect P, an OMIM id,
     no NOT qualifier, a frequency other than 0/n).
     """
-    v2 = spec["protocol_version"] == 2
+    v2 = spec["protocol_version"] >= 2
     annotated: set[str] = set()
     pmids: dict[str, set[str]] = defaultdict(set)
     rows = csv.DictReader(
