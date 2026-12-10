@@ -1,0 +1,2111 @@
+{
+  "id": "e7ac105f-57c5-468e-a232-5bd75582e89a",
+  "prevId": "bb62ef6a-3914-4a61-b6bb-e6df14de26ea",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.candidate_hypotheses": {
+      "name": "candidate_hypotheses",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "manifest_id": {
+          "name": "manifest_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "list": {
+          "name": "list",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "drug_ec_id": {
+          "name": "drug_ec_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "row": {
+          "name": "row",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "row_sha256": {
+          "name": "row_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "candidate_hypotheses_run_idx": {
+          "name": "candidate_hypotheses_run_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "candidate_hypotheses_run_id_runs_id_fk": {
+          "name": "candidate_hypotheses_run_id_runs_id_fk",
+          "tableFrom": "candidate_hypotheses",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "candidate_hypotheses_manifest_run_fk": {
+          "name": "candidate_hypotheses_manifest_run_fk",
+          "tableFrom": "candidate_hypotheses",
+          "tableTo": "run_manifests",
+          "columnsFrom": [
+            "manifest_id",
+            "run_id"
+          ],
+          "columnsTo": [
+            "id",
+            "run_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "candidate_hypotheses_manifest_list_drug_uq": {
+          "name": "candidate_hypotheses_manifest_list_drug_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "manifest_id",
+            "list",
+            "drug_ec_id"
+          ]
+        },
+        "candidate_hypotheses_id_run_uq": {
+          "name": "candidate_hypotheses_id_run_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "run_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.chat_messages": {
+      "name": "chat_messages",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content": {
+          "name": "content",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seq": {
+          "name": "seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "chat_messages_seq_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "chat_messages_run_seq_idx": {
+          "name": "chat_messages_run_seq_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "seq",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "chat_messages_run_id_runs_id_fk": {
+          "name": "chat_messages_run_id_runs_id_fk",
+          "tableFrom": "chat_messages",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.claim_records": {
+      "name": "claim_records",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "candidate_id": {
+          "name": "candidate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claim": {
+          "name": "claim",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claim_sha256": {
+          "name": "claim_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "claim_records_run_id_runs_id_fk": {
+          "name": "claim_records_run_id_runs_id_fk",
+          "tableFrom": "claim_records",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "claim_records_candidate_run_fk": {
+          "name": "claim_records_candidate_run_fk",
+          "tableFrom": "claim_records",
+          "tableTo": "candidate_hypotheses",
+          "columnsFrom": [
+            "candidate_id",
+            "run_id"
+          ],
+          "columnsTo": [
+            "id",
+            "run_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "claim_records_id_run_uq": {
+          "name": "claim_records_id_run_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "run_id"
+          ]
+        },
+        "claim_records_candidate_sha_uq": {
+          "name": "claim_records_candidate_sha_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "candidate_id",
+            "claim_sha256"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dock_jobs": {
+      "name": "dock_jobs",
+      "schema": "",
+      "columns": {
+        "job_id": {
+          "name": "job_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "round": {
+          "name": "round",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'running'"
+        },
+        "remote_cancel": {
+          "name": "remote_cancel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "dock_jobs_run_idx": {
+          "name": "dock_jobs_run_idx",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dock_jobs_run_id_runs_id_fk": {
+          "name": "dock_jobs_run_id_runs_id_fk",
+          "tableFrom": "dock_jobs",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.docking_results": {
+      "name": "docking_results",
+      "schema": "",
+      "columns": {
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "round": {
+          "name": "round",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "protein": {
+          "name": "protein",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "drug": {
+          "name": "drug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pdb_id": {
+          "name": "pdb_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stage": {
+          "name": "stage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pose_score": {
+          "name": "pose_score",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cnn_affinity": {
+          "name": "cnn_affinity",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vina_affinity": {
+          "name": "vina_affinity",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confidence": {
+          "name": "confidence",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "affinity": {
+          "name": "affinity",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mechanism": {
+          "name": "mechanism",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fda_status": {
+          "name": "fda_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "poses": {
+          "name": "poses",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dock_settings": {
+          "name": "dock_settings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "docking_results_run_id_runs_id_fk": {
+          "name": "docking_results_run_id_runs_id_fk",
+          "tableFrom": "docking_results",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "docking_results_run_id_round_protein_drug_pk": {
+          "name": "docking_results_run_id_round_protein_drug_pk",
+          "columns": [
+            "run_id",
+            "round",
+            "protein",
+            "drug"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dossier_entries": {
+      "name": "dossier_entries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seq": {
+          "name": "seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "candidate_id": {
+          "name": "candidate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refers_to": {
+          "name": "refers_to",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "entry": {
+          "name": "entry",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entry_sha256": {
+          "name": "entry_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "dossier_entries_decision_uq": {
+          "name": "dossier_entries_decision_uq",
+          "columns": [
+            {
+              "expression": "candidate_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"dossier_entries\".\"kind\" = 'decision'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dossier_entries_run_id_runs_id_fk": {
+          "name": "dossier_entries_run_id_runs_id_fk",
+          "tableFrom": "dossier_entries",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dossier_entries_candidate_run_fk": {
+          "name": "dossier_entries_candidate_run_fk",
+          "tableFrom": "dossier_entries",
+          "tableTo": "candidate_hypotheses",
+          "columnsFrom": [
+            "candidate_id",
+            "run_id"
+          ],
+          "columnsTo": [
+            "id",
+            "run_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dossier_entries_refers_run_fk": {
+          "name": "dossier_entries_refers_run_fk",
+          "tableFrom": "dossier_entries",
+          "tableTo": "dossier_entries",
+          "columnsFrom": [
+            "refers_to",
+            "run_id"
+          ],
+          "columnsTo": [
+            "id",
+            "run_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "dossier_entries_id_run_uq": {
+          "name": "dossier_entries_id_run_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "run_id"
+          ]
+        },
+        "dossier_entries_run_seq_uq": {
+          "name": "dossier_entries_run_seq_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "run_id",
+            "seq"
+          ]
+        },
+        "dossier_entries_run_target_sha_uq": {
+          "name": "dossier_entries_run_target_sha_uq",
+          "nullsNotDistinct": true,
+          "columns": [
+            "run_id",
+            "refers_to",
+            "entry_sha256"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "dossier_entries_ck": {
+          "name": "dossier_entries_ck",
+          "value": "\"dossier_entries\".\"kind\" IN ('decision', 'outcome', 'correction') AND (\"dossier_entries\".\"refers_to\" IS NULL) = (\"dossier_entries\".\"kind\" = 'decision') AND \"dossier_entries\".\"seq\" > 0 AND \"dossier_entries\".\"entry_sha256\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.dossier_exports": {
+      "name": "dossier_exports",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "schema_revision": {
+          "name": "schema_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "as_of_seq": {
+          "name": "as_of_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "options_sha256": {
+          "name": "options_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body_sha256": {
+          "name": "body_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body_bytes": {
+          "name": "body_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "records_as_of": {
+          "name": "records_as_of",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "dossier_exports_run_id_runs_id_fk": {
+          "name": "dossier_exports_run_id_runs_id_fk",
+          "tableFrom": "dossier_exports",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "dossier_exports_run_revision_uq": {
+          "name": "dossier_exports_run_revision_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "run_id",
+            "revision"
+          ]
+        },
+        "dossier_exports_key_uq": {
+          "name": "dossier_exports_key_uq",
+          "nullsNotDistinct": true,
+          "columns": [
+            "run_id",
+            "schema_revision",
+            "as_of_seq",
+            "options_sha256",
+            "records_as_of"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "dossier_exports_body_ck": {
+          "name": "dossier_exports_body_ck",
+          "value": "\"dossier_exports\".\"body_sha256\" = encode(sha256(convert_to(\"dossier_exports\".\"body\", 'UTF8')), 'hex') AND \"dossier_exports\".\"body_bytes\" = octet_length(convert_to(\"dossier_exports\".\"body\", 'UTF8'))"
+        },
+        "dossier_exports_ck": {
+          "name": "dossier_exports_ck",
+          "value": "\"dossier_exports\".\"revision\" > 0 AND \"dossier_exports\".\"as_of_seq\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.evidence_artifacts": {
+      "name": "evidence_artifacts",
+      "schema": "",
+      "columns": {
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "bytes": {
+          "name": "bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "media_type": {
+          "name": "media_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content": {
+          "name": "content",
+          "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "evidence_artifacts_content_ck": {
+          "name": "evidence_artifacts_content_ck",
+          "value": "\"evidence_artifacts\".\"sha256\" = encode(sha256(\"evidence_artifacts\".\"content\"), 'hex') AND \"evidence_artifacts\".\"bytes\" = octet_length(\"evidence_artifacts\".\"content\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.evidence_records": {
+      "name": "evidence_records",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claim_id": {
+          "name": "claim_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ordinal": {
+          "name": "ordinal",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "artifact_sha256": {
+          "name": "artifact_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record": {
+          "name": "record",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record_sha256": {
+          "name": "record_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "evidence_records_artifact_sha256_evidence_artifacts_sha256_fk": {
+          "name": "evidence_records_artifact_sha256_evidence_artifacts_sha256_fk",
+          "tableFrom": "evidence_records",
+          "tableTo": "evidence_artifacts",
+          "columnsFrom": [
+            "artifact_sha256"
+          ],
+          "columnsTo": [
+            "sha256"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "evidence_records_claim_run_fk": {
+          "name": "evidence_records_claim_run_fk",
+          "tableFrom": "evidence_records",
+          "tableTo": "claim_records",
+          "columnsFrom": [
+            "claim_id",
+            "run_id"
+          ],
+          "columnsTo": [
+            "id",
+            "run_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "evidence_records_claim_ordinal_uq": {
+          "name": "evidence_records_claim_ordinal_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "claim_id",
+            "ordinal"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.lookup_cache": {
+      "name": "lookup_cache",
+      "schema": "",
+      "columns": {
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "lookup_cache_source_key_pk": {
+          "name": "lookup_cache_source_key_pk",
+          "columns": [
+            "source",
+            "key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.overlap_records": {
+      "name": "overlap_records",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record": {
+          "name": "record",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "record_sha256": {
+          "name": "record_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "overlap_records_run_id_runs_id_fk": {
+          "name": "overlap_records_run_id_runs_id_fk",
+          "tableFrom": "overlap_records",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "overlap_records_key_uq": {
+          "name": "overlap_records_key_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "run_id",
+            "record_sha256"
+          ]
+        },
+        "overlap_records_id_run_uq": {
+          "name": "overlap_records_id_run_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "run_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "overlap_records_sha_ck": {
+          "name": "overlap_records_sha_ck",
+          "value": "\"overlap_records\".\"record_sha256\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.run_manifests": {
+      "name": "run_manifests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "manifest": {
+          "name": "manifest",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "manifest_sha256": {
+          "name": "manifest_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "run_manifests_run_id_runs_id_fk": {
+          "name": "run_manifests_run_id_runs_id_fk",
+          "tableFrom": "run_manifests",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "run_manifests_id_run_uq": {
+          "name": "run_manifests_id_run_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "run_id"
+          ]
+        },
+        "run_manifests_run_sha_uq": {
+          "name": "run_manifests_run_sha_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "run_id",
+            "manifest_sha256"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.run_steps": {
+      "name": "run_steps",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "round": {
+          "name": "round",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "output": {
+          "name": "output",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "warnings": {
+          "name": "warnings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "run_steps_run_id_runs_id_fk": {
+          "name": "run_steps_run_id_runs_id_fk",
+          "tableFrom": "run_steps",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "run_steps_run_step_round_uq": {
+          "name": "run_steps_run_step_round_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "run_id",
+            "step",
+            "round"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.runs": {
+      "name": "runs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "disease": {
+          "name": "disease",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "favorite": {
+          "name": "favorite",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'running'"
+        },
+        "stage": {
+          "name": "stage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "summary": {
+          "name": "summary",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "prompt_versions": {
+          "name": "prompt_versions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "calls": {
+          "name": "calls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "tokens": {
+          "name": "tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'deep'"
+        },
+        "estimate": {
+          "name": "estimate",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "estimate_sha256": {
+          "name": "estimate_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_estimate_sha256": {
+          "name": "approved_estimate_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_at": {
+          "name": "approved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approval_basis": {
+          "name": "approval_basis",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deadline_at": {
+          "name": "deadline_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancelled_at": {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stop_reason": {
+          "name": "stop_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stopped_at": {
+          "name": "stopped_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reserved_microusd": {
+          "name": "reserved_microusd",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "spent_microusd": {
+          "name": "spent_microusd",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "reserved_tokens": {
+          "name": "reserved_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "in_flight": {
+          "name": "in_flight",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "overrun_microusd": {
+          "name": "overrun_microusd",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "seq": {
+          "name": "seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "runs_seq_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "runs_owner_seq_idx": {
+          "name": "runs_owner_seq_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "seq",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "runs_mode_ck": {
+          "name": "runs_mode_ck",
+          "value": "\"runs\".\"mode\" IN ('fast', 'deep')"
+        },
+        "runs_counters_ck": {
+          "name": "runs_counters_ck",
+          "value": "\"runs\".\"calls\" >= 0 AND \"runs\".\"tokens\" >= 0 AND \"runs\".\"reserved_microusd\" >= 0 AND \"runs\".\"spent_microusd\" >= 0 AND \"runs\".\"reserved_tokens\" >= 0 AND \"runs\".\"in_flight\" >= 0 AND \"runs\".\"overrun_microusd\" >= 0"
+        },
+        "runs_approval_ck": {
+          "name": "runs_approval_ck",
+          "value": "(\"runs\".\"approved_estimate_sha256\" IS NULL AND \"runs\".\"approved_at\" IS NULL AND \"runs\".\"approval_basis\" IS NULL AND \"runs\".\"deadline_at\" IS NULL)\n        OR (\"runs\".\"approved_estimate_sha256\" IS NOT NULL AND \"runs\".\"approved_estimate_sha256\" = \"runs\".\"estimate_sha256\"\n          AND \"runs\".\"approved_at\" IS NOT NULL AND \"runs\".\"deadline_at\" IS NOT NULL AND \"runs\".\"approval_basis\" IS NOT NULL AND \"runs\".\"approval_basis\" IN ('request', 'approve_route'))"
+        },
+        "runs_stop_ck": {
+          "name": "runs_stop_ck",
+          "value": "(\"runs\".\"stop_reason\" IS NULL) = (\"runs\".\"stopped_at\" IS NULL) AND (\"runs\".\"cancelled_at\" IS NULL OR \"runs\".\"stop_reason\" IS NOT NULL)\n        AND (\"runs\".\"stop_reason\" IS NULL OR \"runs\".\"stop_reason\" IN ('cancelled', 'budget_exhausted', 'deadline', 'overrun'))"
+        },
+        "runs_estimate_ck": {
+          "name": "runs_estimate_ck",
+          "value": "(\"runs\".\"estimate\" IS NULL) = (\"runs\".\"estimate_sha256\" IS NULL) AND (\"runs\".\"approved_estimate_sha256\" IS NULL OR \"runs\".\"estimate_sha256\" IS NOT NULL)"
+        },
+        "runs_ceiling_ck": {
+          "name": "runs_ceiling_ck",
+          "value": "\"runs\".\"overrun_microusd\" > 0 OR \"runs\".\"spent_microusd\" + \"runs\".\"reserved_microusd\" <= CASE \"runs\".\"mode\" WHEN 'fast' THEN 2500000 ELSE 10000000 END"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.spend_reservations": {
+      "name": "spend_reservations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'reserved'"
+        },
+        "basis": {
+          "name": "basis",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "estimate_microusd": {
+          "name": "estimate_microusd",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "estimate_tokens": {
+          "name": "estimate_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actual_microusd": {
+          "name": "actual_microusd",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actual_tokens": {
+          "name": "actual_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "overrun": {
+          "name": "overrun",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "dispatched_at": {
+          "name": "dispatched_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "settled_at": {
+          "name": "settled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "spend_reservations_run_id_runs_id_fk": {
+          "name": "spend_reservations_run_id_runs_id_fk",
+          "tableFrom": "spend_reservations",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "spend_reservations_run_key_uq": {
+          "name": "spend_reservations_run_key_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "run_id",
+            "key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "spend_kind_ck": {
+          "name": "spend_kind_ck",
+          "value": "\"spend_reservations\".\"kind\" IN ('llm', 'exa', 'dock', 'stage1')"
+        },
+        "spend_state_ck": {
+          "name": "spend_state_ck",
+          "value": "\"spend_reservations\".\"state\" IN ('reserved', 'dispatched', 'settled', 'released')\n        AND (\"spend_reservations\".\"state\" = 'settled') = coalesce(\"spend_reservations\".\"actual_microusd\" IS NOT NULL AND \"spend_reservations\".\"actual_tokens\" IS NOT NULL\n          AND \"spend_reservations\".\"basis\" IN ('measured', 'refused', 'estimated', 'estimate_unconfirmed'), false)\n        AND (\"spend_reservations\".\"state\" = 'released') = coalesce(\"spend_reservations\".\"basis\" = 'released' AND \"spend_reservations\".\"actual_microusd\" IS NULL AND \"spend_reservations\".\"actual_tokens\" IS NULL, false)\n        AND (\"spend_reservations\".\"state\" IN ('reserved', 'dispatched')) = (\"spend_reservations\".\"basis\" IS NULL AND \"spend_reservations\".\"actual_microusd\" IS NULL AND \"spend_reservations\".\"actual_tokens\" IS NULL)\n        AND (\"spend_reservations\".\"state\" NOT IN ('dispatched', 'settled') OR \"spend_reservations\".\"dispatched_at\" IS NOT NULL) AND (\"spend_reservations\".\"state\" <> 'reserved' OR \"spend_reservations\".\"dispatched_at\" IS NULL)\n        AND (\"spend_reservations\".\"state\" IN ('settled', 'released')) = (\"spend_reservations\".\"settled_at\" IS NOT NULL)"
+        },
+        "spend_actual_ck": {
+          "name": "spend_actual_ck",
+          "value": "\"spend_reservations\".\"overrun\" OR \"spend_reservations\".\"actual_microusd\" IS NULL OR \"spend_reservations\".\"actual_tokens\" IS NULL OR (\"spend_reservations\".\"actual_microusd\" <= \"spend_reservations\".\"estimate_microusd\" AND \"spend_reservations\".\"actual_tokens\" <= \"spend_reservations\".\"estimate_tokens\")"
+        },
+        "spend_nonneg_ck": {
+          "name": "spend_nonneg_ck",
+          "value": "\"spend_reservations\".\"estimate_microusd\" >= 0 AND \"spend_reservations\".\"estimate_tokens\" >= 0 AND coalesce(\"spend_reservations\".\"actual_microusd\", 0) >= 0 AND coalesce(\"spend_reservations\".\"actual_tokens\", 0) >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.stage_jobs": {
+      "name": "stage_jobs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "round": {
+          "name": "round",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "service_epoch": {
+          "name": "service_epoch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_sha256": {
+          "name": "request_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "remote_job_id": {
+          "name": "remote_job_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'reserved'"
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "remote_error": {
+          "name": "remote_error",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result_sha256": {
+          "name": "result_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "result_bytes": {
+          "name": "result_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "charge_units": {
+          "name": "charge_units",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "submit_attempts": {
+          "name": "submit_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "polls": {
+          "name": "polls",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "submitted_at": {
+          "name": "submitted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "stage_jobs_run_id_runs_id_fk": {
+          "name": "stage_jobs_run_id_runs_id_fk",
+          "tableFrom": "stage_jobs",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "stage_jobs_key_uq": {
+          "name": "stage_jobs_key_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "run_id",
+            "step",
+            "round"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "stage_jobs_round_ck": {
+          "name": "stage_jobs_round_ck",
+          "value": "\"stage_jobs\".\"round\" > 0"
+        },
+        "stage_jobs_state_ck": {
+          "name": "stage_jobs_state_ck",
+          "value": "\"stage_jobs\".\"state\" IN ('reserved', 'submitted', 'done', 'failed', 'cancelled', 'stopped')"
+        },
+        "stage_jobs_reason_ck": {
+          "name": "stage_jobs_reason_ck",
+          "value": "(\"stage_jobs\".\"state\" IN ('failed', 'stopped')) = (\"stage_jobs\".\"reason\" IS NOT NULL) AND (\"stage_jobs\".\"reason\" IS NULL\n        OR (\"stage_jobs\".\"state\" = 'failed' AND \"stage_jobs\".\"reason\" IN ('epoch_changed', 'job_failed', 'job_forgotten', 'poll_deadline', 'service_unavailable', 'bad_response', 'invalid_request', 'internal_error', 'unauthorized', 'key_conflict', 'unsupported_version', 'limit_exceeded', 'artifact_mismatch', 'abandoned'))\n        OR (\"stage_jobs\".\"state\" = 'stopped' AND \"stage_jobs\".\"reason\" IN ('deadline', 'budget_exhausted', 'approval_required')))"
+        },
+        "stage_jobs_done_ck": {
+          "name": "stage_jobs_done_ck",
+          "value": "(\"stage_jobs\".\"state\" = 'done') = (\"stage_jobs\".\"result_sha256\" IS NOT NULL) AND (\"stage_jobs\".\"state\" = 'done') = (\"stage_jobs\".\"result_bytes\" IS NOT NULL) AND (\"stage_jobs\".\"state\" = 'done') = (\"stage_jobs\".\"charge_units\" = 1) AND \"stage_jobs\".\"charge_units\" IN (0, 1)"
+        },
+        "stage_jobs_job_id_ck": {
+          "name": "stage_jobs_job_id_ck",
+          "value": "(\"stage_jobs\".\"state\" NOT IN ('submitted', 'done') OR \"stage_jobs\".\"remote_job_id\" IS NOT NULL) AND (\"stage_jobs\".\"submitted_at\" IS NULL) = (\"stage_jobs\".\"remote_job_id\" IS NULL)"
+        },
+        "stage_jobs_remote_error_ck": {
+          "name": "stage_jobs_remote_error_ck",
+          "value": "\"stage_jobs\".\"remote_error\" IS NULL OR \"stage_jobs\".\"reason\" = 'job_failed'"
+        },
+        "stage_jobs_finished_ck": {
+          "name": "stage_jobs_finished_ck",
+          "value": "(\"stage_jobs\".\"finished_at\" IS NOT NULL) = (\"stage_jobs\".\"state\" IN ('done', 'failed', 'cancelled', 'stopped'))"
+        },
+        "stage_jobs_request_ck": {
+          "name": "stage_jobs_request_ck",
+          "value": "\"stage_jobs\".\"request_sha256\" ~ '^[0-9a-f]{64}$'"
+        },
+        "stage_jobs_result_ck": {
+          "name": "stage_jobs_result_ck",
+          "value": "(\"stage_jobs\".\"result_sha256\" IS NULL OR \"stage_jobs\".\"result_sha256\" ~ '^[0-9a-f]{64}$') AND (\"stage_jobs\".\"result_bytes\" IS NULL OR \"stage_jobs\".\"result_bytes\" >= 0) AND \"stage_jobs\".\"submit_attempts\" >= 0 AND \"stage_jobs\".\"polls\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.stage_results": {
+      "name": "stage_results",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "round": {
+          "name": "round",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stage_job_id": {
+          "name": "stage_job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "artifact_state": {
+          "name": "artifact_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sources": {
+          "name": "sources",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "save_state": {
+          "name": "save_state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "save_reason": {
+          "name": "save_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "answer_status": {
+          "name": "answer_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "save_detail": {
+          "name": "save_detail",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "manifest_id": {
+          "name": "manifest_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "overlap_record_id": {
+          "name": "overlap_record_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "n_saved": {
+          "name": "n_saved",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "acceptance": {
+          "name": "acceptance",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'unreviewed'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "stage_results_run_id_runs_id_fk": {
+          "name": "stage_results_run_id_runs_id_fk",
+          "tableFrom": "stage_results",
+          "tableTo": "runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "stage_results_stage_job_id_stage_jobs_id_fk": {
+          "name": "stage_results_stage_job_id_stage_jobs_id_fk",
+          "tableFrom": "stage_results",
+          "tableTo": "stage_jobs",
+          "columnsFrom": [
+            "stage_job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "stage_results_manifest_run_fk": {
+          "name": "stage_results_manifest_run_fk",
+          "tableFrom": "stage_results",
+          "tableTo": "run_manifests",
+          "columnsFrom": [
+            "manifest_id",
+            "run_id"
+          ],
+          "columnsTo": [
+            "id",
+            "run_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "stage_results_overlap_run_fk": {
+          "name": "stage_results_overlap_run_fk",
+          "tableFrom": "stage_results",
+          "tableTo": "overlap_records",
+          "columnsFrom": [
+            "overlap_record_id",
+            "run_id"
+          ],
+          "columnsTo": [
+            "id",
+            "run_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "stage_results_key_uq": {
+          "name": "stage_results_key_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "run_id",
+            "step",
+            "round"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "stage_results_state_ck": {
+          "name": "stage_results_state_ck",
+          "value": "\"stage_results\".\"step\" IN ('stage1_candidates', 'stage1_treatment_overlap') AND \"stage_results\".\"round\" > 0 AND \"stage_results\".\"artifact_state\" IN ('complete', 'partial', 'no_answer', 'unverified') AND \"stage_results\".\"save_state\" IN ('saved', 'not_saved')"
+        },
+        "stage_results_reason_ck": {
+          "name": "stage_results_reason_ck",
+          "value": "\"stage_results\".\"save_reason\" IS NULL OR \"stage_results\".\"save_reason\" IN ('artifact_gone', 'artifact_mismatch', 'source_pin_mismatch', 'record_refused', 'run_not_owned', 'no_answer', 'abandoned', 'service_unavailable', 'internal_error', 'bad_response', 'unauthorized', 'limit_exceeded')"
+        },
+        "stage_results_artifact_ck": {
+          "name": "stage_results_artifact_ck",
+          "value": "CASE WHEN jsonb_typeof(\"stage_results\".\"sources\") = 'array' THEN\n        (\"stage_results\".\"artifact_state\" IN ('no_answer', 'unverified')) = (jsonb_array_length(\"stage_results\".\"sources\") = 0)\n        AND NOT jsonb_path_exists(\"stage_results\".\"sources\", '$[*] ? (@.source != \"matrix\" && @.source != \"txgnn\" && @.source != \"treatment_overlap\")')\n        AND (\"stage_results\".\"artifact_state\" IN ('no_answer', 'unverified') OR (\"stage_results\".\"artifact_state\" = 'partial') = jsonb_path_exists(\"stage_results\".\"sources\", '$[*] ? (@.status != \"ok\" && @.reason != \"matrix_only_request\")'))\n        ELSE false END"
+        },
+        "stage_results_answer_ck": {
+          "name": "stage_results_answer_ck",
+          "value": "(\"stage_results\".\"answer_status\" IS NULL OR \"stage_results\".\"answer_status\" IN ('ok', 'choose', 'unresolved', 'not_covered', 'no_evidence'))\n        AND (\"stage_results\".\"artifact_state\" = 'unverified') = (\"stage_results\".\"answer_status\" IS NULL)\n        AND (\"stage_results\".\"artifact_state\" = 'no_answer') = (\"stage_results\".\"answer_status\" IS NOT NULL AND \"stage_results\".\"answer_status\" <> 'ok')\n        AND (\"stage_results\".\"save_reason\" IS NULL OR \"stage_results\".\"save_reason\" NOT IN ('artifact_gone', 'artifact_mismatch', 'abandoned', 'service_unavailable', 'internal_error', 'bad_response', 'unauthorized', 'limit_exceeded') OR \"stage_results\".\"artifact_state\" = 'unverified')\n        AND ((\"stage_results\".\"save_reason\" IS NOT NULL AND \"stage_results\".\"save_reason\" NOT IN ('no_answer', 'source_pin_mismatch')) OR \"stage_results\".\"artifact_state\" <> 'unverified')\n        AND (\"stage_results\".\"save_reason\" IS DISTINCT FROM 'no_answer' OR \"stage_results\".\"artifact_state\" = 'no_answer')"
+        },
+        "stage_results_detail_ck": {
+          "name": "stage_results_detail_ck",
+          "value": "\"stage_results\".\"save_detail\" IS NULL OR \"stage_results\".\"save_reason\" = 'source_pin_mismatch'"
+        },
+        "stage_results_saved_ck": {
+          "name": "stage_results_saved_ck",
+          "value": "(\"stage_results\".\"save_state\" = 'saved') = (\"stage_results\".\"save_reason\" IS NULL)\n        AND (\"stage_results\".\"save_state\" = 'saved') = (\"stage_results\".\"manifest_id\" IS NOT NULL OR \"stage_results\".\"overlap_record_id\" IS NOT NULL)\n        AND NOT (\"stage_results\".\"manifest_id\" IS NOT NULL AND \"stage_results\".\"overlap_record_id\" IS NOT NULL)\n        AND (\"stage_results\".\"save_state\" = 'not_saved' OR \"stage_results\".\"stage_job_id\" IS NOT NULL)\n        AND (\"stage_results\".\"manifest_id\" IS NULL OR (\"stage_results\".\"step\" = 'stage1_candidates' AND \"stage_results\".\"artifact_state\" NOT IN ('no_answer', 'unverified')))\n        AND (\"stage_results\".\"overlap_record_id\" IS NULL OR \"stage_results\".\"step\" = 'stage1_treatment_overlap')"
+        },
+        "stage_results_nsaved_ck": {
+          "name": "stage_results_nsaved_ck",
+          "value": "\"stage_results\".\"n_saved\" >= 0 AND \"stage_results\".\"n_saved\" <= 100 AND (\"stage_results\".\"save_state\" = 'saved' OR \"stage_results\".\"n_saved\" = 0)"
+        },
+        "stage_results_acceptance_ck": {
+          "name": "stage_results_acceptance_ck",
+          "value": "\"stage_results\".\"acceptance\" IN ('unreviewed', 'accepted', 'rejected')"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

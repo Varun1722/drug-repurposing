@@ -225,7 +225,7 @@ export interface RunManifestV1 {
   parent_run_id: string | null
 }
 
-const ManifestV1Schema = z.strictObject({
+export const ManifestV1Schema = z.strictObject({
   schema_version: z.literal(MANIFEST_VERSION),
   request: RequestSchema,
   job_id: text.min(1),
