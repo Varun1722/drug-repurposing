@@ -31,8 +31,10 @@ import math
 import re
 import subprocess
 import tempfile
+import time
 import uuid
 from pathlib import Path
+from typing import Any, Callable
 
 import modal
 from pydantic import BaseModel
@@ -58,6 +60,7 @@ DOCK_LIGAND_TIMEOUT_SECONDS = 600
 MAX_TARGETS_PER_JOB = 10
 MAX_LIGANDS_PER_JOB = 50
 JOB_TIMEOUT_SECONDS = 3600  # hard ceiling on one job's total wall-clock time
+POLL_FINISHED_SECONDS = 1.0  # between checks of the ligand calls: one cheap read each, and a cancel is seen within it
 
 LIGAND_BOX_PADDING = 4.0   # GNINA/Vina's own --autobox_add default
 POCKET_BOX_PADDING = 4.0
@@ -508,8 +511,60 @@ def dock_ligand_task(
         return {"ok": False, "name": name, "error": str(e)}
 
 
+def _cancel_key(job_id: str) -> str:
+    return f"{job_id}:cancelled"
+
+
+def job_is_cancelled(jobs: Any, job_id: str) -> bool:
+    """True once /cancel marked the job. `jobs` is the modal.Dict (any mapping with .get in tests). The flag lives
+    under its OWN key, so an orchestrator's stale whole-entry write cannot erase it; the old `cancelled` field of
+    the entry is read too, for a job cancelled by an earlier version of this worker."""
+    return bool(jobs.get(_cancel_key(job_id))) or bool((jobs.get(job_id) or {}).get("cancelled"))
+
+
+def cancel_job(jobs: Any, job_id: str, call_cancel: Callable[[str], None]) -> bool:
+    """Mark the job cancelled and done, append one `cancelled` event, and cancel the orchestrator's call and every
+    stored ligand call (Modal's cancel acts on one call's inputs only: nothing says it reaches the calls that
+    function made, so the children are cancelled by id). False for an unknown job id. A second cancel changes
+    nothing. The flag is written before any call is cancelled, so the orchestrator starts no new target.
+    `call_cancel(call_id)` is injected: the real one is `_cancel_call`.
+    shortcut: the modal.Dict read-modify-write is not atomic (as _append_job_event is not): an event the
+    orchestrator appends between this read and write can be lost; upgrade with a lock if a lost event matters."""
+    job = jobs.get(job_id)
+    if job is None:
+        return False
+    if job_is_cancelled(jobs, job_id):
+        return True
+    # The flag first and on its own key: it is what the orchestrator reads, and no entry write can clear it.
+    jobs[_cancel_key(job_id)] = True
+    job["done"] = True
+    job["events"].append({"type": "cancelled"})
+    jobs[job_id] = job
+    for call_id in [job.get("call_id"), *job.get("child_call_ids", [])]:
+        if call_id:
+            try:
+                call_cancel(call_id)
+            except Exception:
+                # One call that is already finished or gone must not keep the others running.
+                continue
+    return True
+
+
+def _cancel_call(call_id: str) -> None:
+    modal.FunctionCall.from_id(call_id).cancel(terminate_containers=True)
+
+
+def _set_job_field(job_id: str, key: str, value: Any) -> None:
+    job = jobs_dict.get(job_id) or {"events": [], "done": False}
+    job[key] = value
+    jobs_dict[job_id] = job
+
+
 def _append_job_event(job_id: str, event: dict) -> None:
     job = jobs_dict.get(job_id) or {"events": [], "done": False}
+    # Once cancelled the job's log is closed: the orchestrator may still be finishing a ligand.
+    if job_is_cancelled(jobs_dict, job_id):
+        return
     job["events"].append(event)
     jobs_dict[job_id] = job
 
@@ -518,6 +573,27 @@ def _mark_job_done(job_id: str) -> None:
     job = jobs_dict.get(job_id) or {"events": [], "done": False}
     job["done"] = True
     jobs_dict[job_id] = job
+
+
+def _as_finished(job_id: str, calls: list, names: list[str]):
+    """Each ligand call's output as it finishes (not in order). A call that raised (a terminated or timed-out
+    container) is a failed ligand, not a failed job. Stops early when the job is cancelled."""
+    pending = list(zip(calls, names))
+    while pending and not job_is_cancelled(jobs_dict, job_id):
+        for item in list(pending):
+            call, name = item
+            try:
+                out = call.get(timeout=0)
+            except Exception as e:
+                # Only a poll that did not finish within its tiny wait is "pending": a plain TimeoutError. Modal's
+                # FunctionTimeoutError and OutputExpiredError subclass TimeoutError, but they mean this ligand is over.
+                if type(e).__name__ == "TimeoutError":
+                    continue
+                out = {"ok": False, "name": name, "error": str(e) or type(e).__name__}
+            pending.remove(item)
+            yield out
+        if pending:
+            time.sleep(POLL_FINISHED_SECONDS)
 
 
 @app.function(cpu=0.25, memory=512, timeout=JOB_TIMEOUT_SECONDS)
@@ -529,6 +605,9 @@ def run_docking_job(job_id: str, targets: list[dict], round: int) -> None:
     all_results: list[dict] = []
     try:
         for target in targets:
+            # No new target starts once /cancel marked the job.
+            if job_is_cancelled(jobs_dict, job_id):
+                return
             protein = target["protein"]
             pdb_id = target.get("pdbId")
             pdb_b64 = target.get("pdbContentB64")
@@ -556,11 +635,23 @@ def run_docking_job(job_id: str, targets: list[dict], round: int) -> None:
             })
 
             ligands_by_name = {lig["name"]: lig for lig in ligands}
-            inputs = [(pdb_b64, lig["name"], lig["smiles"], 10) for lig in ligands]
+            # spawn, not starmap: the call ids are stored so a cancel can stop each ligand's container by id.
+            calls = [dock_ligand_task.spawn(pdb_b64, lig["name"], lig["smiles"], 10) for lig in ligands]
+            job = jobs_dict.get(job_id) or {"events": [], "done": False}
+            job["child_call_ids"] = [*job.get("child_call_ids", []), *[c.object_id for c in calls]]
+            jobs_dict[job_id] = job
+            # A cancel that landed between the spawns and this write did not know these calls: stop them here.
+            if job_is_cancelled(jobs_dict, job_id):
+                for call in calls:
+                    try:
+                        _cancel_call(call.object_id)
+                    except Exception:
+                        continue
+                return
 
             target_results: list[dict] = []
             completed = 0
-            for out in dock_ligand_task.starmap(inputs, order_outputs=False):
+            for out in _as_finished(job_id, calls, [lig["name"] for lig in ligands]):
                 completed += 1
                 if out["ok"]:
                     r = out["result"]
@@ -579,6 +670,8 @@ def run_docking_job(job_id: str, targets: list[dict], round: int) -> None:
                         "message": f"Docking failed for {out['name']} against {protein}: {out['error']}",
                     })
 
+            if job_is_cancelled(jobs_dict, job_id):
+                return
             target_results.sort(key=lambda r: r["poseScore"], reverse=True)
             all_results.extend(target_results)
             _append_job_event(job_id, {
@@ -628,12 +721,20 @@ def job_api():
 
         job_id = uuid.uuid4().hex
         jobs_dict[job_id] = {"events": [], "done": False}
-        run_docking_job.spawn(
+        call = run_docking_job.spawn(
             job_id,
             [t.model_dump() for t in req.targets],
             req.round,
         )
+        # The orchestrator's call id, so /cancel can address the job.
+        _set_job_field(job_id, "call_id", call.object_id)
         return {"jobId": job_id}
+
+    @web_app.post("/cancel/{job_id}")
+    def cancel(job_id: str):
+        if not cancel_job(jobs_dict, job_id, _cancel_call):
+            raise fastapi.HTTPException(status_code=404, detail="job not found")
+        return {"status": "cancelled"}
 
     @web_app.get("/status/{job_id}")
     def status(job_id: str, since: int = 0):
