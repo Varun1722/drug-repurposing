@@ -192,7 +192,7 @@ Section 1 stands. The rule for grey areas: **Python when code interprets science
 - [ ] Set DuckDB `temp_directory` for the treatment-overlap job (`stage1/treatment_overlap.configure_duckdb`), outside `services/stage1/data`; it sets `memory_limit` and `threads` only, and no spill was observed.
 - [x] ~~Cap stage 1 jobs in flight~~ — done in 008b: `STAGE1_JOBS_IN_FLIGHT_MAX` 4, enforced in the reserve insert and pre-checked in the start route. It is exact only while the function's global `concurrency` stays 1; raising that limit needs a lock first (see the checkbox below).
 - [x] ~~Charge or reconcile remote work that ends without a commit~~ — done in 008c: a stage 1 submit reserves before the POST and settles when its row ends (done at the price, failed, cancelled or stopped at the reservation); the sweeper settles a lost attempt at its reservation. Stage 1's price is 0 µUSD today (`STAGE1_JOB_MICROUSD`), so the charge path is tested with a test price.
-- [ ] 008c: apply migration `0012_spend_gate` to Neon after merge (`pnpm db:migrate`); nothing is applied by the slice.
+- [x] ~~008c: apply migration `0012_spend_gate` to Neon after merge~~ — found applied on 2026-12-10 (13 migrations recorded; the newest matches 0012).
 - [ ] 008c: deploy the docking worker (`modal deploy`) and check the cancel against Modal: that `FunctionCall.cancel` reaches every ligand call, and that a timed-out ligand ends as a failed ligand. Coded and tested against fakes only.
 - [ ] 008c: no UI shows the estimate or a Cancel button; `run-sessions.ts` sends `approve: true` and the cancel route has no caller yet.
 - [ ] 008c: `runs.status` stays `running` for a budget or deadline stop (the stop is in `stop_reason`); a cancel sets `cancelled`.
