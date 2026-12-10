@@ -221,6 +221,7 @@ Section 1 stands. The rule for grey areas: **Python when code interprets science
 - [ ] 007c family_withheld: a withheld disease that shares a merged PrimeKG group with a ranked card makes the run fail loudly (`family_withheld:` on the donor group), with no rule for what the card should show. Decide (drop the group, or show it without the member) before a case with such a family is recorded.
 - [ ] 007c family_withheld scans every withheld name as a whole token; a generic name (a single common word) would refuse a clean result. Add a minimum-length or stop-word rule, with a test, before running cases beyond the recorded one.
 - [ ] 010c needs a 007c development case whose top-10 cards have MATRIX known positives: every card of `PMID_27977582_male_child` is `no_known_drug`, so borrowing has run only on the hand-built world.
+- [ ] To consider later (009 D2): a POST route that lets researchers lock a prediction themselves. 009 writes predictions only through `lockPrediction` from a recorded, human-approved input, so the route would add a new public boundary: input validation, the run-owner check, rate limits and failure tests for each. Make it its own slice once someone needs it.
 - [ ] 007c cold run takes 45.5 s (warm 7–18 s), above the contract's "under 30 s" estimate. Profile it, and cache the parsed ontology and universe by input sha256 if 007c runs as a job.
 
 ### 9.6 Formal checks (tigerstyle §14)
