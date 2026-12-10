@@ -135,16 +135,42 @@ DossierError kinds: invalid | dangling | restricted | over_cap | already_locked 
 
 ## Implementation Notes
 
-- None yet.
+- 009 (branch `feat/009-export-canonical-dossier`, from `feat/new-agent` at `a413ac0`, rebased onto `5605b58` after the Gate B v3 merges; commits: the AUBAGIO fixture, the approved contract with its two input fixtures, code and tests, the build-time contract amendments). TypeScript only; no Python, protocol or frozen file changed. Opus 5.5 built, tested and reviewed it; the test author never read the implementation.
+  - `lib/dossier-registry.ts`: strict schemas for the three entry kinds; each append is one statement (owner, citation, independence and date checks in SQL, `ON CONFLICT DO NOTHING`, then the identical replay's row); a refusal's reason comes from one fresh read. `lib/dossier-export.ts`: four load statements whatever the run holds, a pure `buildDossier` that sorts everything itself, an insert guarded in the same statement by the record counts at `records_as_of`, and a readback that rebuilds the body from the records at its pins and compares bytes. The view (`components/dossier-view.tsx`) and both pages render only the stored, re-checked export.
+  - Migration `0013_dossier_registry`: two tables; numbering, cap and immutability triggers (update always refused, delete only by cascade from a run); a claim-per-candidate cap trigger on `claim_records`. It needs Postgres 15 or later (`NULLS NOT DISTINCT`); the date check is written without `pg_input_is_valid` (16+) so as not to raise that bar. Not applied to Neon.
+  - Decided during the build (Amendments 1–5 in the contract): a revision pins `records_as_of` as well as `as_of_seq`; the loader and builder signatures; the replay key includes the entry's target; the export insert refuses when records moved under it; dates must be calendar dates and an outcome's no later than its evidence's; every manifest within the pin is carried, used by a candidate or not; the view shows every claim and evidence id, the uncited claims, correction chains, each evidence's class, validator, reviewer state and pins, and the evidence page uses the revision's own licence policy.
+  - Choices the contract left open: export races end in `conflict` (no retry inside); an unknown candidate in the caller's run is `dangling`, not `null`; independence is checked against every artifact behind the decision's cited claims; `writeExportFile` fsyncs the directory and keeps a `shortcut:` (single writer).
 
 ## Test Notes
 
-- None yet.
+- 009: an independent Opus test author wrote 330 tests from the contract and the interface file (`dossier-registry` 185, `dossier-export` 105, `dossier-routes` 21, `dossier-view` 18, one fast-check property over 200 permutations) and `scripts/readback-009.ts`; every failure case (1)–(10) and each read-side assert prefix has a test that breaks only the stored side; append, export and replay also run through the neon-http stand-in (one client call per append). Two rounds of fixes were written from the review-fix list (Amendments 3–5) alone.
+- Gates on `5605b58` after the rebase: `pnpm lint` 0; `next typegen` + `tsc --noEmit` 0; `pnpm test` 2,199 of 2,199; `drizzle-kit check` clean; `ruff` clean; stage 1 `pytest` 1,255 passed, 27 skipped; `formal/job-protocol/check.sh` 21 of 21 (no protocol file changed; the new route sits under `app/api/runs/`).
+- Demo (user sign-off 2026-12-10), offline with `fetch` throwing: revision 1 (28,392 bytes) exported twice to one row; an interrupted file export left only `.partial`, the retry's file hash equals the body's; the outcome gives revision 2 (33,748 bytes, `inconclusive`, `before_lock`) while the old position still returns revision 1 byte for byte; the correction gives revision 3 with the prediction's entry and hash unchanged; a new connection on the same files and `readback-009.ts` reread all three identically; the evidence pointer opens `pharmacokinetics[0]` [142, 262) of the stored AUBAGIO label; 0 fetch calls.
+- Browser: both pages, the route and a no-licence revision checked in a real browser on a private copy of the app whose `getDb` was PGlite and whose sign-in was a fixed user (no local database speaks neon-http; Neon has no 0013). The signed-in pages against Neon and Clerk were not opened.
+- Not covered: two connections at once on real Postgres (numbering and cap triggers lock their parent row; PGlite has one connection, so the "at once" tests interleave whole statements); Neon itself.
 
 ## Review Notes
 
-- None yet.
+### 009 review (2026-12-10, two Opus reviewers, science second pass)
+
+Correctness and immutability; science and rights. Each ran `ponytail-review`, the six tigerstyle §12 checks and single-rule deletions in a private copy (about 112 and 60). The science Must touched science, so the science reviewer made a second pass and the correctness reviewer reran its survivors. Every fix has a test that fails without it.
+
+1. Must, fixed `[kind: dropped-data]`: the view hid every claim of a locked candidate that no entry cites, so a claim that cuts against the prediction disappeared exactly when it was locked.
+2. Should, fixed `[kind: replay-key]`: the same correction text on two different entries was refused as a duplicate (the replay key ignored the target).
+3. Should, fixed `[kind: contract-drift]`: a claim committing during an export with an earlier `created_at` gave a revision that could never be read back; the insert is now guarded and refuses `conflict`.
+4. Should, fixed `[kind: unchecked-pair]`: an outcome's typed date was never compared with its evidence's stored date, so a record available before the lock could read as `after_lock`; then (second pass) the comparison ran on free text, so a non-ISO evidence date disabled it. Both closed; impossible dates such as 2026-02-30 are refused.
+5. Should, fixed `[kind: dropped-data]`: correction chains, each evidence's class, validator, reviewer state and pins, the excluded candidate's reason and a manifest with no candidates were not shown or not exported.
+6. Should, fixed `[kind: contract-drift]`: the evidence page used the full allowlist while the revision it was opened from had left the passage out.
+7. Should, fixed `[kind: claim-overreach]`: claims were labelled with an evidence record's `curated` instead of their own state word.
+8. Should, fixed `[kind: missing-test]`: about 40 rules survived deletion (export races, the export key's null rule, both CHECK constraints, nine read-side checks, upper-case ids, the date rules, view rows), several because a test tripped a different rule first.
+9. Nice, fixed `[kind: dead-check]`: six read checks that the query or an earlier check already guaranteed were deleted.
+10. Nice, fixed `[kind: missingness-wording]`: `not_exported` did not name artifact bytes or the run fields a user can change.
+
+Kept, with the user's approval: the rationale's "because its known-use flags match exact drug ids" (from 007a's notes, not a stored record). Surviving deletions: backstops to a constraint that a trigger already enforces, a check reachable only by calling `buildDossier` directly, and three lower-casings reachable only by concurrent replays. `ponytail-review` ran on the final diff, fixes included, before the code commit and found nothing further.
 
 ## Completion Learnings
 
-- None yet.
+- A revision needs a pin for every record kind it carries. `as_of_seq` pinned the registry only, so a claim saved after revision 1 changed its rebuild; the implementer found it before any test ran. Pin by stored creation time, and guard the insert in the same statement: the immediate readback reuses the data the body was built from, so it cannot see a late commit.
+- Immutability triggers rule out 007a's no-op `ON CONFLICT DO UPDATE` replay; use `DO NOTHING` and select the existing row, and put the entry's target in the replay key, or two identical corrections to different entries collide.
+- A rule that compares a typed value with stored free text needs both sides validated as that type. The outcome-date rule compared text, and a non-ISO evidence date silently switched it off; only the second review's deletion run found it.
+- Promoted: none new. dropped-data, missing-test (including tests that trip another rule), contract-drift, claim-overreach and missingness-wording recurred and are already promoted (tigerstyle §4.6, §4.5, §4.3, §8); each instance is locked by a test. replay-key and unchecked-pair are first occurrences, locked by tests; validating 007b's pinned dates at save is a roadmap item, since it changes 007b's stored-data contract. dead-check recurs 007d's dead-code, which is taste, not a wrong result, so it is not promoted.
