@@ -529,8 +529,8 @@ describe("options, caps and versions (PGlite)", () => {
     })
   }
 
-  it("(9) schemaRevision 2 is unsupported_version, nothing written", async () => {
-    await assert.rejects(ex(s, seeded, head({ schemaRevision: 2 as 1 })), isKind("unsupported_version"))
+  it("(9) schemaRevision 3 is unsupported_version, nothing written", async () => {
+    await assert.rejects(ex(s, seeded, head({ schemaRevision: 3 as 1 })), isKind("unsupported_version"))
     assert.equal(await exportCount(s.pg), 0)
   })
 

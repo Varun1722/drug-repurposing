@@ -10,7 +10,7 @@ type Claim = Candidate["claims"][number];
 type Evidence = Claim["evidence"][number];
 type Entry = DossierV1["entries"][number];
 /** Where links point: the evidence page of this run, reading this revision. */
-type Place = { runId: string; revision: number };
+export type Place = { runId: string; revision: number };
 
 const TIMING_WORDS: Record<NonNullable<Entry["timing"]>, string> = {
   after_lock: "first available after the prediction was locked",
@@ -21,16 +21,16 @@ const TIMING_WORDS: Record<NonNullable<Entry["timing"]>, string> = {
 const evidenceHref = (place: Place, evidenceId: string) =>
   `/research-center/runs/${place.runId}/evidence/${evidenceId}?revision=${place.revision}`;
 
-function Id({ id }: { id: string }) {
+export function Id({ id }: { id: string }) {
   return <code className="text-xs text-muted-foreground">{id}</code>;
 }
 
-function pinText(pin: Pin): string {
+export function pinText(pin: Pin): string {
   if (pin.state === "pinned") return pin.value;
   return `${pin.state}: ${pin.reason}`;
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[12rem_1fr] gap-x-3">
       <dt className="text-muted-foreground">{label}</dt>
@@ -71,7 +71,7 @@ function EvidenceView({ e, place }: { e: Evidence; place: Place }) {
   );
 }
 
-function ClaimView({ claim, place }: { claim: Claim; place: Place }) {
+export function ClaimView({ claim, place }: { claim: Claim; place: Place }) {
   return (
     <li className="space-y-1">
       <p>
