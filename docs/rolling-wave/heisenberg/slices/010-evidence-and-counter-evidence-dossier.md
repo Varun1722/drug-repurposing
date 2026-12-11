@@ -572,6 +572,10 @@ checkRender(dossier: DossierV2): void                              // every clai
   - `services/stage1/src/stage1/profile_select.py` (new, not frozen): Amendment 6's seeded rule over at most 50 D1 cases and 100 local stage 1 runs, recorded in `lib/recorded/profile-selection.010c.json`. Pick `PMID_30658709_patient` (PFIC 4 withheld); card 1 PFIC 10 `MONDO:0030810`, Ursodeoxycholic acid `EC:01711`; 761 cases walked, 18 D1 cases, 23 stage 1 runs, 4 cards refused by the guard, 22 drugs not scored. The first pick, `PMID_34612517_F2_II_2` (`MONDO:0009934`), was rejected `donor_drug_not_scored` and is the rejected transfer's fixture.
   - Migration `0017_analogue_transfers` (edited in place before it was ever applied; not applied to Neon): the transfer table, one transfer per card per run, at most 2 per run, `donor_review_id`, and `transfer_id` on `dossier_edges`.
   - `lib/analogue-transfer.ts`: the card verbatim, the 007c decision with one borrowed drug, the donor review's strongest support and counter edges and that review's id, the human-recorded endpoint, missing link and decision, and the resemblance as a prediction apart from the observations. The run's disease must be the card's donor; decisions are immutable. The donor review gains `known_for` (MATRIX lineage) and `resembles` edges. Scripts `donor-010c.ts` and `transfer-010c.ts`; all four 010c scripts take the owner from `OWNER_ID`.
+- 010c4 (branch `feat/010c4-export-and-page`, stacked on 010c3; built in its own worktree in parallel with 010c3's review; commits: code `814f26e`, review fixes `9204ace`). Viewing a dossier means exporting it (D5). TypeScript only; no migration.
+  - `lib/dossier-export.ts` revision 2: trial searches, literature traces (each passage with its licence and attribution, or the omission reason), overlap records, the dossier run, reviews, edges, transfers and v2 decisions, each with `created_at` and sha256; `records_as_of` and the guarded insert count every kind. Caps: 16 trial searches, 64 traces, 16 MiB, refused, never cut. Readback dispatches on `schema_revision`; revision 1's bytes and refusals are unchanged (pinned by a fixture recorded from `c1174ab`). A Gate B-held disease is refused.
+  - `lib/dossier-export-v2.ts`: `checkRender` re-checks every edge, passage, count, proposal and transfer edge before the page renders; `resolvePointer` ends at a passage or a structured field.
+  - `components/dossier-v2-view.tsx`, the revision page and a pointer page per edge; `POST /api/runs/[id]/dossier` exports the registry head under every redistributable licence (the same pins return the same revision).
 
 ## Test Notes
 
@@ -582,6 +586,7 @@ checkRender(dossier: DossierV2): void                              // every clai
 - 010c1: the test author wrote `gate-b-guard` 19, `run-retrieval` 27, `exa-discover` 19, `halt-read` 19, `estimate-plan` 21 and `licences-by-source` 15 tests (and updated `estimates`, `runs`, `spend-routes`, `trial-records`); each new test was seen to fail under one mutation. Gates on `9365381`: `pnpm lint` 0; `next typegen` + `tsc --noEmit` 0; `pnpm test` 2,806 of 2,806; `ruff` clean; stage 1 `pytest` 1,281 passed, 1 skipped; `formal/job-protocol/check.sh` 21 of 21 (`estimates.ts`, `spend.ts`, `runs.ts` changed). Demo: with 010c's, run by the user from the runbook.
 - 010c2: the test author (who never read `lib/`) wrote `dossier-run` 99, `dossier-records` 58, `dossier-route` 19, `dossier-workflow` 30 and `decision-v2` 24 tests, plus `dossier-registry` updates; storage runs through PGlite with every migration, 0016 included. Gates on `c60a288`: `pnpm lint` 0; `tsc` 0; `pnpm test` 3,038 of 3,038; `check.sh` 21 of 21; no Python changed.
 - 010c3: the test author wrote `analogue-transfer` 73 and `transfer-run` 18 tests (the scripts spawned on a migrated PGlite directory) and extended `dossier-run` (99); `services/stage1/tests/test_profile_select.py` has 9. Each fix F1–F11 has a test; the Must's was seen to fail with the save-side donor check removed. Gates on `747e8d1`'s tree (as `6ebae33`): `pnpm lint` 0; `tsc` 0; `pnpm test` 3,129 of 3,129; on `e0f044a`'s (as `c1174ab`): `ruff` clean, `pytest` 1,290 passed, 1 skipped. `check.sh` not run: no covered file changed.
+- 010c4: the test author wrote `dossier-export-v2` 43 and `dossier-render-v2` 65 tests and recorded revision 1's body and rows at `c1174ab`; the fix-list tests were run against the pre-fix commit (19 render and 2 export tests failed there, as they should). Gates on `9204ace`: `pnpm lint` 0; `next typegen` + `tsc --noEmit` 0; `pnpm test` 3,239 of 3,239; `formal/job-protocol/check.sh` 21 of 21 (the new route is under `app/api/runs`). Browser: the revision page (RA, the donor run, the rejected transfer, a no-`PMC:CC BY` revision), both pointer kinds and the export route, in a private copy whose `getDb` was a file-backed PGlite seeded from the test worlds and whose sign-in was a fixed user; Neon and Clerk not opened.
 
 ## Review Notes
 
@@ -665,6 +670,21 @@ Same lanes and method, 25 single-check deletions each (correctness: 22 survived;
 
 `ponytail-review` ran on the final diff before each commit.
 
+### 010c4 review (2026-12-12, two Opus reviewers, one pass)
+
+Science and wording; correctness and immutability; 20 single-check deletions each (science: 17 survived; correctness: 13). Two Musts from the science reviewer, checked by the main session in the browser and by the fix tests failing on the pre-fix commit; no second pass.
+
+1. Must, fixed `[kind: overclaim]`: "rank 7 among 5 eligible candidates (MATRIX)": the population was the run's saved rows (≤ 100), while MATRIX ranks the whole table (1,661). Populations now come from the manifest's coverage.
+2. Must, fixed `[kind: missingness-wording]`: "status check failed" replaced `stopped: halt_failed` in one section only, and a search that stopped itself on a failed halt read rendered "trials: stopped".
+3. Should, fixed `[kind: dropped-data]`: the page dropped a selected candidate without a review, every decision after the first with its corrections and outcomes, and candidates with only claims or decisions (a 009-style run).
+4. Should, fixed `[kind: missingness-wording]`: the support box said "none confirmed" when the support search never ran; `[kind: wording]`: an override printed its reason twice and named the newest review's proposal, not the cited one.
+5. Should, fixed `[kind: attribution]`: ClinicalTrials.gov and NLM attributions were carried but not shown; `[kind: rights-scope]`: a transfer's quoted contexts were shown under a policy that omits their passage.
+6. Should, fixed `[kind: unchecked-pair]`: `checkRender` checked transfer edges against each edge's own review, not the transfer's donor review; `[kind: missing-test]`: three `checkRender` rules, the transfer race, revision 1's bytes and 17 page mutations each have a test now.
+7. Nice, fixed: unreachable checks deleted; a record saved between the export's reads is a retryable conflict, not an assert `[kind: lean]`; labels.
+8. Not fixed, roadmap: a live body over 16 MiB is refused with no recourse; judge replies and confirmation reasons may quote an omitted passage; every page view rebuilds the body.
+
+`ponytail-review` ran on the final diff before each commit.
+
 ## Completion Learnings
 
 - A registry search is a query match, not a finding: ClinicalTrials.gov's `query.cond` and `query.intr` expand terms, so 4 of the 14 studies listed for azathioprine and rheumatoid arthritis list another condition and 9 name no azathioprine intervention. Re-derive the match from the record and keep the unmatched ones; an arm's type is the arm's, not the drug's role.
@@ -689,3 +709,7 @@ Same lanes and method, 25 single-check deletions each (correctness: 22 survived;
 - 010c3: An immutable record needs its own uniqueness: without "one per card per run", two contradictory decisions sat side by side and the newer one silently won.
 - 010c3: A seeded selection can be correct and still pick a near-identity: the family mask withheld only PFIC 4, so the analogue is a sibling subtype. Say so in the human file before anyone reads it as a mechanism.
 - Promoted: none new. trust-boundary recurred and was promoted with 010c1 (tigerstyle §4 item 1); id-mix, contract-drift, dropped-data and missing-test recurred and are already promoted (§8, §4.3, §4.6, §4.5). lineage is a first occurrence (close to provenance), locked by a test; lean is taste.
+- 010c4: A count printed beside a rank must be the rank's own population: the saved-row count looked right on the test world until a seeded run showed "rank 7 among 5". Render the test worlds and read them once; a reviewer caught it from the page, not from the code.
+- 010c4: A rewording applied in one section is a second vocabulary: one place said "status check failed" and three still said `stopped: halt_failed`. Word a state in one function the whole page calls.
+- 010c4: A rights policy covers every copy of a passage's text, not only the passage field: a transfer's verbatim contexts, and still judge replies and confirmation reasons (roadmap).
+- Promoted: missingness-wording recurred again (010b, 010c1, 010c2, 010c4) despite tigerstyle §8; each case is locked by a test, and 010c4 routes every source state through one wording function. rights-scope recurred (010a) → the roadmap item now names the cheapest catch, a body-wide test under a narrowed policy, which would fail today on the known gap. overclaim, dropped-data, unchecked-pair and missing-test recurred and are already promoted (§8, §4.6, §4.5). attribution is a first occurrence, locked by a test; lean and wording are taste.
