@@ -21,7 +21,7 @@
 
 import { z } from "zod/v4"
 import { SCHEMAS } from "./llm-schemas"
-import { llmProvider, providerConfig } from "./llm-provider"
+import { judgeParams, judgeProviderConfig, llmProvider, providerConfig, type ProviderConfig } from "./llm-provider"
 import { currentRunId, observe, observeGeneration, type GenerationResult } from "./observability"
 import { PromptError, renderPrompt, type PromptValue } from "./prompts"
 import {
@@ -82,21 +82,31 @@ function measuredCharge(provider: "openai" | "glm", model: string, usage: unknow
   return { basis: "measured", microusd: Math.min(microusd, MEASURED_RECORD_MAX), tokens: Math.min(tokens, MEASURED_RECORD_MAX) }
 }
 
+/** The JSON body of one chat completion: what is sent, and what the spend gate measures against INPUT_BYTES_MAX. */
+export function chatRequestBody(model: string, params: ProviderConfig["params"], systemPrompt: string, userPrompt: string, extra: Record<string, unknown>): string {
+  const messages = [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt },
+  ]
+  return JSON.stringify({ model, messages, ...params, ...extra })
+}
+
 /**
  * One chat completion, traced as a Langfuse generation (model, messages,
  * reply, token usage). `read` turns the reply into the caller's result; it
  * runs inside the trace, so a reply it rejects shows up as a failed generation.
  */
 async function postChatCompletion<T>(
+  config: ProviderConfig,
   extra: Record<string, unknown>,
   systemPrompt: string,
   userPrompt: string,
   options: LLMCallOptions,
-  read: (choice: ChatChoice) => T,
+  read: (choice: ChatChoice, usage: unknown) => T,
   metadata: Record<string, unknown>,
   budget: CallBudget
 ): Promise<T> {
-  const { provider, url, apiKey, model, params } = providerConfig()
+  const { provider, url, apiKey, model, params } = config
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: userPrompt },
@@ -106,7 +116,7 @@ async function postChatCompletion<T>(
   // `params` is the reasoning setting and the output cap (OUTPUT_TOKENS_MAX, the model's own maximum: hidden reasoning
   // counts toward it, so a smaller cap once ended a call with no reply, finish_reason "length"). The cap bounds one
   // attempt's cost, which the spend gate reserves up front.
-  const requestBody = JSON.stringify({ model, messages, ...params, ...extra })
+  const requestBody = chatRequestBody(model, params, systemPrompt, userPrompt, extra)
   // No run in context (scripts, tests, a route that has not claimed a run): no spend gate applies.
   const runId = currentRunId()
   const paid = runId ? openGate(runId, provider, model, Buffer.byteLength(requestBody), options, budget) : undefined
@@ -154,7 +164,7 @@ async function postChatCompletion<T>(
           usage: data.usage,
           finishReason: choice.finish_reason,
         })
-        return read(choice)
+        return read(choice, data.usage)
       } finally {
         paid?.close()
       }
@@ -191,7 +201,7 @@ export async function queryLLM(
   userPrompt: string,
   options: LLMCallOptions = {}
 ): Promise<string> {
-  return postChatCompletion({}, systemPrompt, userPrompt, options, (choice) => choice.message?.content ?? "", {}, { attempts: 0, charged: 0 })
+  return postChatCompletion(providerConfig(), {}, systemPrompt, userPrompt, options, (choice) => choice.message?.content ?? "", {}, { attempts: 0, charged: 0 })
 }
 
 export type LLMOutputErrorKind =
@@ -296,8 +306,10 @@ async function structuredOnce<T extends z.ZodType>(
   budget: CallBudget
 ): Promise<z.infer<T>> {
   const jsonSchema = jsonSchemaFor(schema)
-  const jsonSchemaMode = providerConfig().structured === "json_schema"
+  const config = providerConfig()
+  const jsonSchemaMode = config.structured === "json_schema"
   return postChatCompletion(
+    config,
     jsonSchemaMode
       ? { response_format: { type: "json_schema", json_schema: { name, strict: true, schema: jsonSchema } } }
       : { response_format: { type: "json_object" } },
@@ -308,6 +320,38 @@ async function structuredOnce<T extends z.ZodType>(
     { schema: name, attempt },
     budget
   )
+}
+
+/** One literature-judge call (slice 010b): its own model and effort, a strict JSON schema, one reply. */
+export interface JudgeQuery {
+  model: string
+  effort: string
+  system: string
+  user: string
+  schemaName: string
+  jsonSchema: Record<string, unknown>
+}
+
+const judgeFormat = (q: JudgeQuery) => ({ response_format: { type: "json_schema", json_schema: { name: q.schemaName, strict: true, schema: q.jsonSchema } } })
+
+/** The request body queryJudge sends, so the judge can refuse a prompt over INPUT_BYTES_MAX before any call. */
+export function judgeRequestBody(q: JudgeQuery): string {
+  return chatRequestBody(q.model, judgeParams(q.effort), q.system, q.user, judgeFormat(q))
+}
+
+/**
+ * The literature judge's call on the OpenAI path with strict structured output: the reply's text verbatim (the judge
+ * checks it against its schema and records a failure itself, so there is no re-ask) and its token counts, null when
+ * the provider reports none. Inside a run the spend gate and token budget apply as to every call.
+ * @throws LLMOutputError for a refusal, a truncated, filtered or empty reply; ExternalCallError after retries.
+ */
+export async function queryJudge(q: JudgeQuery, options: LLMCallOptions = {}): Promise<{ reply: string; tokens: { input: number; output: number } | null }> {
+  const read = (choice: ChatChoice, usage: unknown) => {
+    const u: Record<string, unknown> = typeof usage === "object" && usage !== null ? { ...usage } : {}
+    const tokens = isCount(u.prompt_tokens) && isCount(u.completion_tokens) ? { input: u.prompt_tokens, output: u.completion_tokens } : null
+    return { reply: usableContent(choice), tokens }
+  }
+  return postChatCompletion(judgeProviderConfig(q.model, q.effort), judgeFormat(q), q.system, q.user, options, read, { schema: q.schemaName }, { attempts: 0, charged: 0 })
 }
 
 /**
@@ -328,8 +372,8 @@ function stripCodeFence(text: string): string {
   return fenced ? fenced[1] : text
 }
 
-/** The reply as a validated `schema` value, or LLMOutputError saying why it is unusable. */
-function readStructured<T extends z.ZodType>(choice: ChatChoice, schema: T): z.infer<T> {
+/** The reply's content, or LLMOutputError when the model refused, was cut off or filtered, or said nothing. */
+function usableContent(choice: ChatChoice): string {
   const message = choice?.message
   if (message?.refusal) {
     throw new LLMOutputError("refusal", `Model refused: ${message.refusal}`)
@@ -348,10 +392,16 @@ function readStructured<T extends z.ZodType>(choice: ChatChoice, schema: T): z.i
   if (!message?.content) {
     throw new LLMOutputError("empty", "Model returned no content")
   }
+  return message.content
+}
+
+/** The reply as a validated `schema` value, or LLMOutputError saying why it is unusable. */
+function readStructured<T extends z.ZodType>(choice: ChatChoice, schema: T): z.infer<T> {
+  const content = usableContent(choice)
 
   let parsed: unknown
   try {
-    parsed = JSON.parse(stripCodeFence(message.content))
+    parsed = JSON.parse(stripCodeFence(content))
   } catch {
     throw new LLMOutputError("invalid_json", "Reply was not valid JSON")
   }

@@ -9,7 +9,7 @@ prompts/
   analysis/      reasoning_decision, class_expansion
   chat/          answer
   extraction/    protein_list, protein_list_fallback, drug_protein_map
-  literature/    review_first_pass, drug_analysis, repurposing_candidates
+  literature/    review_first_pass, drug_analysis, repurposing_candidates, entailment
   paper/         abstract, introduction, results, conclusion_from_full_text
   report/        methodology, results, conclusion
 ```

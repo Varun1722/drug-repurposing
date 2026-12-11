@@ -1,0 +1,61 @@
+{
+  "recorded_by": "heisenberg/scripts/record-010b.ts",
+  "terms": [
+    {
+      "source": "ncbi_eutils",
+      "licence": "NLM-terms-2019-05-21",
+      "url": "https://www.nlm.nih.gov/databases/download/terms_and_conditions.html",
+      "attribution": "Courtesy of the U.S. National Library of Medicine. Search, identifier and record responses unmodified, byte for byte; a PubMed record's abstract is stored only under its article's CC BY or CC0 licence. A dated snapshot, which may not be current."
+    },
+    {
+      "source": "pmc_cloud",
+      "licence": "NLM-terms-2019-05-21",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/README.txt",
+      "attribution": "Courtesy of the U.S. National Library of Medicine (PMC Article Datasets metadata), unmodified. A dated snapshot, which may not be current."
+    },
+    {
+      "source": "exa",
+      "licence": "Exa-terms-of-service",
+      "url": "https://exa.ai/terms",
+      "attribution": "Exa search results: only the query, result ranks, URLs and the response's sha256 are kept (Terms of Service 4.2(a)); no response byte, title or text."
+    }
+  ],
+  "dup": [
+    {
+      "kind": "idconv",
+      "url": "https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/?ids=PMC5518147&idtype=pmcid&versions=yes&format=json&tool=drug-repurposing-pipeline",
+      "ids": [
+        "PMC5518147"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:27.363Z",
+      "bytes": 527,
+      "sha256": "1311aa80ed83515aa57d741bea28db7828fd05f7a9e9e163940118476e71f740",
+      "file": "idconv.dup.pmcid.json"
+    }
+  ],
+  "route": [
+    {
+      "kind": "efetch",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=28724365%2C31885755%2C34721377%2C36226244%2C41037123&retmode=xml&tool=drug-repurposing-pipeline",
+      "ids": [
+        "28724365",
+        "31885755",
+        "34721377",
+        "36226244",
+        "41037123"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:28.590Z",
+      "bytes": 122991,
+      "sha256": "6246a49010e80175a26b8b19a96ba430250cca427162b4820ae1e7e3fa634ac7",
+      "file": "efetch.route.xml"
+    }
+  ]
+}

@@ -58,6 +58,7 @@ Every limit is a named constant with a unit in its name, and its reason in a com
 | In-memory caches | Maximum size, or a finite key set stated in a comment | `prompts.ts` cache: one entry per prompt file |
 | Loops that end on an outside signal | A comment saying why they end | `sse.ts` read loop: stream end, or the route's `maxDuration` |
 | Queues and runs | Maximum depth and a deadline that fits the platform limit | |
+| A stored record built from source content | Cap every kept field and count where it enters; lay the record out against its byte budget and record what does not fit as a state, never a throw | 010b's `trace_cap`: per-field caps alone left a 1.6 MB worst case against a 432 KiB trace |
 
 **Check that the constants agree with each other.** Limits that depend on each other get a test, for example `drugs_max <= lookups_per_s * route_s`. The structures route once allowed 500 drugs in a 120 s route that can resolve about 450.
 

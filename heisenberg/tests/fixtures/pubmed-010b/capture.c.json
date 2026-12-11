@@ -1,0 +1,314 @@
+{
+  "what": "PubMed literature trace for 010b, claim C",
+  "recorded_by": "heisenberg/scripts/record-010b.ts",
+  "claim": {
+    "text": "In a randomized trial of 120 patients with rheumatoid arthritis, methotrexate plus leflunomide gave an overall response rate of 96.66% against 86.67% with methotrexate alone.",
+    "subject": {
+      "drug_name": "Leflunomide",
+      "relation": "analogue",
+      "basis": "Teriflunomide is an active metabolite of leflunomide (007b's linked claim, the US ARAVA label)."
+    },
+    "disease": {
+      "mondo_id": "MONDO:0008383",
+      "name": "Rheumatoid arthritis"
+    }
+  },
+  "options": {
+    "cutoff": "2026-12-09",
+    "search_ids_max": 20,
+    "sort": "pub_date",
+    "discovery_results_max": 10,
+    "records_max": 20,
+    "passages_per_record_max": 24,
+    "passage_chars_max": 10000,
+    "attempts_max": 3,
+    "attempt_timeout_ms": 10000,
+    "pace_ms": 400,
+    "deadline_ms": 60000,
+    "xml_bytes_max": 1048576,
+    "json_bytes_max": 262144,
+    "trace_artifact_bytes_max": 4194304,
+    "query": {
+      "pubmed": "leflunomide[tiab] AND methotrexate[tiab] AND \"arthritis, rheumatoid\"[mh] AND randomized controlled trial[pt] AND pubmed pmc open access[filter]",
+      "discovery": null
+    },
+    "discovery_request": null
+  },
+  "terms": [
+    {
+      "source": "ncbi_eutils",
+      "licence": "NLM-terms-2019-05-21",
+      "url": "https://www.nlm.nih.gov/databases/download/terms_and_conditions.html",
+      "attribution": "Courtesy of the U.S. National Library of Medicine. Search, identifier and record responses unmodified, byte for byte; a PubMed record's abstract is stored only under its article's CC BY or CC0 licence. A dated snapshot, which may not be current."
+    },
+    {
+      "source": "pmc_cloud",
+      "licence": "NLM-terms-2019-05-21",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/README.txt",
+      "attribution": "Courtesy of the U.S. National Library of Medicine (PMC Article Datasets metadata), unmodified. A dated snapshot, which may not be current."
+    },
+    {
+      "source": "exa",
+      "licence": "Exa-terms-of-service",
+      "url": "https://exa.ai/terms",
+      "attribution": "Exa search results: only the query, result ranks, URLs and the response's sha256 are kept (Terms of Service 4.2(a)); no response byte, title or text."
+    }
+  ],
+  "requests": [
+    {
+      "kind": "esearch",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=leflunomide%5Btiab%5D+AND+methotrexate%5Btiab%5D+AND+%22arthritis%2C+rheumatoid%22%5Bmh%5D+AND+randomized+controlled+trial%5Bpt%5D+AND+pubmed+pmc+open+access%5Bfilter%5D&retmax=20&sort=pub_date&datetype=edat&mindate=1800%2F01%2F01&maxdate=2026%2F12%2F09&retmode=json&tool=drug-repurposing-pipeline",
+      "ids": [],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:17.993Z",
+      "bytes": 499,
+      "sha256": "4496a9650da4ebb3a1c1ef3931b3a86be2f9a3fb41b530ad9bc86ebc11940ecc",
+      "file": "esearch.c.json"
+    },
+    {
+      "kind": "idconv",
+      "url": "https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/?ids=41037123%2C39117445%2C36226244%2C34721377%2C32664175%2C31621054%2C31885755%2C28724365%2C27428186&idtype=pmid&versions=yes&format=json&tool=drug-repurposing-pipeline",
+      "ids": [
+        "41037123",
+        "39117445",
+        "36226244",
+        "34721377",
+        "32664175",
+        "31621054",
+        "31885755",
+        "28724365",
+        "27428186"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:18.539Z",
+      "bytes": 2259,
+      "sha256": "5729b8ef7ca2149df2e12d822f0ae9d8f12b2ac9f210fbbd416ea445a8b31467",
+      "file": "idconv.c.pmid.json"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC12618341.1.json",
+      "ids": [
+        "PMC12618341.1"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:18.846Z",
+      "bytes": 869,
+      "sha256": "ece8e21967675aeff14a2d4c0f8db342af0e3a53c9aee124b2197ab8d644645c",
+      "file": "pmc.PMC12618341.1.json"
+    },
+    {
+      "kind": "efetch",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=41037123&retmode=xml&tool=drug-repurposing-pipeline",
+      "ids": [
+        "41037123"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:20.009Z",
+      "bytes": 20474,
+      "sha256": "0e33ae36b9185730b0ea481b68175299fa9a923a428cb9c3b97fccea8d91e957",
+      "file": "pubmed.41037123.xml"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC11409310.1.json",
+      "ids": [
+        "PMC11409310.1"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:20.305Z",
+      "bytes": 1544,
+      "sha256": "5c0ea91282cc67f3d70e86a7d79e6e081a422cf1aaeca4ec28c37482393a5f86",
+      "file": "pmc.PMC11409310.1.json"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC9550494.1.json",
+      "ids": [
+        "PMC9550494.1"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:20.673Z",
+      "bytes": 641,
+      "sha256": "8d7fe6b174a867b0c36a3eb9612ba9f81a4ec43483e3d6fe5ff5da7498aea17f",
+      "file": "pmc.PMC9550494.1.json"
+    },
+    {
+      "kind": "efetch",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=36226244&retmode=xml&tool=drug-repurposing-pipeline",
+      "ids": [
+        "36226244"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:21.787Z",
+      "bytes": 19922,
+      "sha256": "235d2d9d1b942c92d8e2065a7733ce811d00c8b2f7c41bdcbfccf548f85ab3d7",
+      "file": "pubmed.36226244.xml"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC8551364.1.json",
+      "ids": [
+        "PMC8551364.1"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:22.061Z",
+      "bytes": 1303,
+      "sha256": "d0ed07b1281b8c3e3f9eaefc8d591e451f71cba1ba07898fc1f3816d9cebc33a",
+      "file": "pmc.PMC8551364.1.json"
+    },
+    {
+      "kind": "efetch",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=34721377&retmode=xml&tool=drug-repurposing-pipeline",
+      "ids": [
+        "34721377"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:23.267Z",
+      "bytes": 33214,
+      "sha256": "f6bf69fc0be26d41cd15519212f8f531ca261c342541f62102b916d32b16f467",
+      "file": "pubmed.34721377.xml"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC7360298.1.json",
+      "ids": [
+        "PMC7360298.1"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:23.555Z",
+      "bytes": 1168,
+      "sha256": "4e2868173bf93a0b90e3658cbbfdf6ae2d750f495ed6b95fbca1a309e337e8a2",
+      "file": "pmc.PMC7360298.1.json"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC6890621.2.json",
+      "ids": [
+        "PMC6890621.2"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:23.940Z",
+      "bytes": 999,
+      "sha256": "b60657a70a44163954c0e6b8062f7075c5e365d73a47eade9dd4496a6c049835",
+      "file": "pmc.PMC6890621.2.json"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC6900949.1.json",
+      "ids": [
+        "PMC6900949.1"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:24.328Z",
+      "bytes": 1323,
+      "sha256": "f3f43b609713e0565da878fd81bab34b2d53db3115dc6f6362f7dcea93878297",
+      "file": "pmc.PMC6900949.1.json"
+    },
+    {
+      "kind": "efetch",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=31885755&retmode=xml&tool=drug-repurposing-pipeline",
+      "ids": [
+        "31885755"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:25.474Z",
+      "bytes": 23505,
+      "sha256": "28b0598d30989f43468d456493c1b25825c052ebdfbd678f533bf678600efeeb",
+      "file": "pubmed.31885755.xml"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC5518147.1.json",
+      "ids": [
+        "PMC5518147.1"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:25.759Z",
+      "bytes": 1185,
+      "sha256": "b3418c58ee1e60f474765a73c167675188d17eb12fbd919194864cc53c2e8f8b",
+      "file": "pmc.PMC5518147.1.json"
+    },
+    {
+      "kind": "efetch",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=28724365&retmode=xml&tool=drug-repurposing-pipeline",
+      "ids": [
+        "28724365"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:26.529Z",
+      "bytes": 26700,
+      "sha256": "a25447e049562d27e949511e33451c7adc5ba4c1e263ac168abfd637c6d4a1e0",
+      "file": "pubmed.28724365.xml"
+    },
+    {
+      "kind": "pmc_metadata",
+      "url": "https://pmc-oa-opendata.s3.amazonaws.com/metadata/PMC4956780.1.json",
+      "ids": [
+        "PMC4956780.1"
+      ],
+      "attempts": 1,
+      "http_status": 200,
+      "state": "fetched",
+      "reason": null,
+      "retrieved_at": "2026-12-10T21:08:26.785Z",
+      "bytes": 1489,
+      "sha256": "d6ea7f0c749bb44e16ae7d8ceb8bb4ce2c7cd217629d5197eb98b360a12e0951",
+      "file": "pmc.PMC4956780.1.json"
+    }
+  ],
+  "discovery": {
+    "query": null,
+    "retrieved_at": null,
+    "response_sha256": null,
+    "attempts": 0,
+    "results": [],
+    "state": "not_needed",
+    "reason": null
+  }
+}
