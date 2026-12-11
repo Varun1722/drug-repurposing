@@ -564,6 +564,10 @@ checkRender(dossier: DossierV2): void                              // every clai
   - Plan `disease_dossier` (Deep only, `estimate_version` 2) in `lib/estimates.ts`; `claimRunCall` checks mode and plan together and refuses `step_not_in_plan`; `docking_first` keeps version 1's bytes and hash. `dossier_judge.microusd_max` is Deep's ceiling (Amendment 4).
   - `lib/exa.ts`: Exa discovery is paid through the spend gate, one attempt, response capped, only result URLs kept, Exa's error text never stored. A refusal before the request is `not_run "stopped: <word>"`; a cancel after it is `failed`. Every halt read is bounded (`readHaltWithin`, now in `lib/spend.ts`), and a failed read stops the capture `stopped: halt_failed`.
   - Licences are checked per source kind on write and on read (`LICENCES_BY_SOURCE`); `pubmed_record` has its own attribution. Not changed: 008c's `webSearch` (Amendment 3), the stage 1 service, the job-protocol model.
+- 010c2 (branch `feat/010c2-dossier-run`, stacked on 010c1; one commit `2612abd`, built and gated as `c60a288` before the 010c1 notes landed under it). The disease-first dossier run. TypeScript only.
+  - Migration `0016_dossier_runs`: `dossier_runs`, `dossier_reviews`, `dossier_edges` (one row per edge, one pointer column per record kind with a composite foreign key to `(id, run_id)`, D4). Not applied to Neon.
+  - `lib/dossier-run.ts` (selection, pinned queries, the verdict rules of Amendment 7), `lib/dossier-records.ts` (one statement per save or read), `lib/dossier-workflow.ts` (Inngest `dossier-run`, `singleton` on the run id with `skip`; a retried or resumed step reuses what this run saved; a failed source step records `failed: <step>` and the run goes on), `lib/literature-judge.ts` inside the spend gate. Routes `POST`/`GET /api/runs/[id]/dossiers`; scripts `confirm-010c.ts` and `decide-010c.ts` read recorded human files.
+  - Decision entry version 2 (Amendment 1) in `lib/dossier-registry.ts`: cites the candidate's newest review and edges of that review. Revision 1 export refuses runs holding dossier rows or v2 decisions.
 
 ## Test Notes
 
@@ -572,6 +576,7 @@ checkRender(dossier: DossierV2): void                              // every clai
 - Demo (user sign-off 2026-12-11): NCT02281799 traced from the Azathioprine × rheumatoid arthritis search to its stored record (WITHDRAWN, "No Participants Enrolled" pinned verbatim, no posted results, condition unmatched); a live 1 ms-timeout search saved and reread as `timeout` with no count, beside Teriflunomide's `zero_matches` 0; offline replay through a new connection with `fetch` throwing, byte-identical, 0 calls; the readback re-derived both searches. Independent checks against the registry: the timed-out query rerun at normal settings lists 14; NCT02281799 through the API's CSV format is WITHDRAWN with no results, conditions pancreatitis and IBD. The CSV has no `whyStopped` column, so the stopping reason was confirmed only from the stored JSON. Live calls: 18 recording, 7 at the demo (the timeout run twice, 3 checks).
 - Not covered: two connections at once on real Postgres (roadmap §9.6); Neon itself; `Retry-After`.
 - 010c1: the test author wrote `gate-b-guard` 19, `run-retrieval` 27, `exa-discover` 19, `halt-read` 19, `estimate-plan` 21 and `licences-by-source` 15 tests (and updated `estimates`, `runs`, `spend-routes`, `trial-records`); each new test was seen to fail under one mutation. Gates on `9365381`: `pnpm lint` 0; `next typegen` + `tsc --noEmit` 0; `pnpm test` 2,806 of 2,806; `ruff` clean; stage 1 `pytest` 1,281 passed, 1 skipped; `formal/job-protocol/check.sh` 21 of 21 (`estimates.ts`, `spend.ts`, `runs.ts` changed). Demo: with 010c's, run by the user from the runbook.
+- 010c2: the test author (who never read `lib/`) wrote `dossier-run` 99, `dossier-records` 58, `dossier-route` 19, `dossier-workflow` 30 and `decision-v2` 24 tests, plus `dossier-registry` updates; storage runs through PGlite with every migration, 0016 included. Gates on `c60a288`: `pnpm lint` 0; `tsc` 0; `pnpm test` 3,038 of 3,038; `check.sh` 21 of 21; no Python changed.
 
 ## Review Notes
 
@@ -623,6 +628,22 @@ Science and wording; correctness and security. Each ran `ponytail-review`, the s
 
 `ponytail-review` ran on the final diff before the code commit.
 
+### 010c2 review (2026-12-11, two Opus reviewers, one pass)
+
+Same lanes and method. Four Musts, two per reviewer; the science Musts needed the user's ruling (Amendment 7). The reviewers re-checked the Musts only and found no new Must; their new Shoulds were fixed in the same commit.
+
+1. Must, fixed `[kind: double-spend]`: a retried step re-fetched and paid again. Search, trace and judged copy now reuse what this run saved, and a full rerun no longer repays the judge calls.
+2. Must, fixed `[kind: race]`: two quick POSTs started two whole workflows. Now `singleton` on the run id with `skip`, not `idempotency`, which would drop a re-POST for 24 h `[kind: lost-request]`; the route resumes a run with a candidate not yet reviewed.
+3. Must, fixed `[kind: missingness]`: a record found but not read (`not_in_pmc`, `malformed_xml`, `identifier_conflict`) let a review propose `abstain`; it now defers with `unread: n records` (Amendment 7).
+4. Must, fixed `[kind: claim-overreach]`: the contrary claim was entailed by a single-arm report, and a study confirmed on both sides counted on both. The claim now needs a control, and such a study counts for neither side in rule 1 and is shown as "benefit and harm in the same study".
+5. Should, fixed `[kind: dropped-data]`: an exhausted source step lost the candidate's review (now `failed: <step>`, defer); a halt at judge k > 0 lost proposals 0..k−1; an unguarded review step ended later candidates; a `lineage_cap` record was counted nowhere.
+6. Should, fixed `[kind: missingness]`: rule 1 needs complete support; `[kind: missingness-wording]`: "no contrary evidence found" when no contrary search ran; `[kind: overclaim]`: "researched N of M" counted ids listed, not records read.
+7. Should, fixed `[kind: stale-citation]`: a v2 decision could cite an older review; `[kind: unchecked-invariant]`: the read did not check that an edge's passage was confirmed; `[kind: bias]`: the edge cap dropped contradicting edges first (now one `reported_in` per confirmed record, 63 ≤ 64 asserted); `[kind: recall]`: names were searched as exact phrases.
+8. Should, fixed `[kind: timing]`: the judge step's time is bounded and asserted (5 s halt read + 40 s call + 5 s save ≤ 55 s); `[kind: unchecked-pair]`: `options_sha256` checked on save; `[kind: swallowed-error]`: GET turned an assert into a 503; `[kind: missing-test]`: survived deletions from both reports, each now with a test.
+9. Not fixed, roadmap: a single-arm harm claim; MeSH explosion in automatic term mapping; non-ASCII names refused as `query_refused` `[kind: query]`; dossier outcomes cannot cite dossier edges (Amendment 1).
+
+`ponytail-review` ran on the final diff before the commit.
+
 ## Completion Learnings
 
 - A registry search is a query match, not a finding: ClinicalTrials.gov's `query.cond` and `query.intr` expand terms, so 4 of the 14 studies listed for azathioprine and rheumatoid arthritis list another condition and 9 name no azathioprine intervention. Re-derive the match from the record and keep the unmatched ones; an arm's type is the arm's, not the drug's role.
@@ -639,3 +660,7 @@ Science and wording; correctness and security. Each ran `ponytail-review`, the s
 - 010c1: A refusal is not a failure. A stop at the Exa gate stored as `failed` misstated what happened; each gate refusal maps to a fixed word.
 - 010c1: A plan's maximum derives from the ceiling it lives under: one computed from call counts alone (79 M µUSD) exceeded the run's cap (10 M).
 - Promoted: trust-boundary → tigerstyle §4 item 1 (outside data never carries authority or reaches storage raw; it recurred after 010b's XML 1.1 input, and 010c3 repeated it). id-mix, missingness-wording, limits-disagree, claim-overreach, missing-assert and missing-test recurred and are already promoted (§8, §3, §4); swallowed-error is §12 check 2. overcharge is a first occurrence, locked by a test; lean and placement are taste.
+- 010c2: Inngest's `idempotency` is not "at most one running": it drops every repeat for 24 h, including the resume of a dead run. `singleton` with `skip`, plus reuse of saved work, gives both no double spend and a resume.
+- 010c2: A record found but not read is missing evidence, not absent evidence: `abstain`, "no contrary evidence found" and "researched N of M" each had to count what was actually read.
+- 010c2: A reused step's downstream steps must know it is reused: the trace was reused, but its PMIDs still went to the judge, so a rerun paid for proposals it then discarded.
+- Promoted: race is tigerstyle §14's subject (ordering bugs get a model); this workflow is outside the job-protocol model and its case is locked by a test on the `singleton` key. dropped-data, unchecked-pair, missingness-wording, overclaim, claim-overreach, missing-test and swallowed-error recurred and are already promoted (§4.6, §4.5, §8, §4, §12); double-spend is `check.sh`'s subject for paid calls. lost-request, stale-citation, bias, recall, query, timing and unchecked-invariant are first occurrences, locked by tests or on the roadmap.
