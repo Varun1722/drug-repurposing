@@ -4,7 +4,7 @@
 // Every function takes the caller's owner id and filters on it, so one user cannot read or write
 // another's run. Writes are statements that are safe to repeat (neon-http has no transactions).
 
-import { assert } from "./assert"
+import { assert, AssertionError } from "./assert"
 import { and, count, desc, eq, gte, sql } from "drizzle-orm"
 import { DatabaseNotConfiguredError, getDb, type Db } from "./db"
 import { cancelDockJob, pollDockJob } from "./dock-jobs"
@@ -19,7 +19,7 @@ import {
   type RunSummary,
   type StepStatus,
 } from "./db-schema"
-import { CEILINGS, DEFAULT_RUN_MODE, ceilingsFor, estimateRun, estimateSha256, stepsFor, type RunMode } from "./estimates"
+import { CEILINGS, DEFAULT_RUN_MODE, RUN_MODES, RUN_PLANS, ceilingsFor, estimateRun, estimateSha256, plansFor, stepsFor, type RunMode, type RunPlan } from "./estimates"
 import { reportError, setRunContext } from "./observability"
 import { ExternalCallError, toWarning, type FailureWarning } from "./retry"
 import type { DockingResult } from "./types"
@@ -51,7 +51,7 @@ export async function createRun(
   ownerId: string,
   disease: string,
   model?: string,
-  options: { mode?: RunMode; approve?: boolean } = {}
+  options: { mode?: RunMode; plan?: RunPlan; approve?: boolean } = {}
 ): Promise<string> {
   return (await createRunRecord(db, ownerId, disease, model, options)).runId
 }
@@ -62,10 +62,11 @@ export async function createRunRecord(
   ownerId: string,
   disease: string,
   model?: string,
-  options: { mode?: RunMode; approve?: boolean } = {}
+  options: { mode?: RunMode; plan?: RunPlan; approve?: boolean } = {}
 ): Promise<{ runId: string; estimateSha256: string }> {
   const mode = options.mode ?? DEFAULT_RUN_MODE
-  const estimate = estimateRun(mode)
+  // The plan is stored inside the estimate (absent on docking_first's version 1 bytes); PlanError for a Fast dossier run.
+  const estimate = estimateRun(mode, options.plan ?? "docking_first")
   const hash = estimateSha256(estimate)
   const approval = options.approve
     ? {
@@ -402,15 +403,18 @@ export function storageUnavailable(error: unknown): Response {
 
 export type RouteStep = "review" | "structures" | "analyze" | "expand" | "report" | "paper" | "chat" | "dock"
 
-/** A step the run's mode allows: chat is allowed in both; the rest are the mode's own steps (lib/estimates.ts). */
-const stepAllowed = (mode: RunMode, step: RouteStep) => step === "chat" || stepsFor(mode).includes(step)
+/** A step the run's mode and plan allow: chat is allowed in every plan; the rest are the plan's own steps (lib/estimates.ts). */
+const stepAllowed = (mode: RunMode, plan: RunPlan, step: RouteStep) => step === "chat" || stepsFor(mode, plan).includes(step)
+/** A run's plan as stored: `estimate.plan`, absent on a docking_first (version 1) estimate and on a run from before 008c. */
+const planOf = sql`coalesce(${runs.estimate} ->> 'plan', 'docking_first')`
 
 /**
  * Called by every paid route before any outside call: the request must name a run of the caller's that
  * is approved, not cancelled, not stopped, inside its deadline and with route calls left. Spends one call
  * (one atomic UPDATE, so parallel requests cannot overspend) and returns the run id, or a response to
- * return as is: 400 no or bad run id, 404 not the caller's run, 403 `mode_forbids` (the run's mode does not
- * allow this step), 409 `run_cancelled` or `approval_required`, 429 budget, deadline or calls used, 503
+ * return as is: 400 no or bad run id, 404 not the caller's run, 403 `mode_forbids` (a docking_first run's mode does not
+ * allow this step) or `step_not_in_plan` (a disease_dossier run has no such step: no structure or docking job can start),
+ * 409 `run_cancelled` or `approval_required`, 429 budget, deadline or calls used, 503
  * database unavailable. Without this, a signed-in user could skip POST /api/runs (and its daily cap) or reuse
  * one run forever. It never reads or writes `tokens`: lib/spend.ts owns them.
  */
@@ -430,7 +434,7 @@ export async function claimRunCall(
           eq(runs.id, runId),
           eq(runs.ownerId, ownerId),
           sql`${runs.calls} < (CASE ${runs.mode} WHEN 'fast' THEN ${ceilingsFor("fast").routeCallsMax}::integer ELSE ${ceilingsFor("deep").routeCallsMax}::integer END)`,
-          sql`${runs.mode} = ANY(${allowedModes(step)}::text[])`,
+          sql`(${runs.mode} || ':' || ${planOf}) = ANY(${allowedRunKinds(step)}::text[])`,
           sql`${runs.approvedEstimateSha256} IS NOT NULL AND ${runs.approvedEstimateSha256} = ${runs.estimateSha256}`,
           sql`${runs.cancelledAt} IS NULL AND ${runs.stopReason} IS NULL AND ${runs.deadlineAt} > now()`
         )
@@ -442,18 +446,22 @@ export async function claimRunCall(
     }
     return await refusedClaim(db, ownerId, runId, step)
   } catch (error) {
+    // A stored plan its mode does not allow is a bug, not storage being down.
+    if (error instanceof AssertionError) throw error
     return storageUnavailable(error)
   }
 }
 
-/** The modes that allow a step, as a Postgres array literal. */
-const allowedModes = (step: RouteStep) => `{${(["fast", "deep"] as const).filter((m) => stepAllowed(m, step)).join(",")}}`
+/** The `<mode>:<plan>` pairs that allow a step, as a Postgres array literal. */
+const allowedRunKinds = (step: RouteStep) =>
+  `{${RUN_MODES.flatMap((m) => plansFor(m).filter((p) => stepAllowed(m, p, step)).map((p) => `${m}:${p}`)).join(",")}}`
 
 /** Why a claim was refused, in the order a researcher can act on it. */
 async function refusedClaim(db: Db, ownerId: string, runId: string, step: RouteStep): Promise<Response> {
   const [run] = await db
     .select({
       mode: runs.mode,
+      plan: sql<string>`${planOf}`,
       calls: runs.calls,
       approved: sql<boolean>`${runs.approvedEstimateSha256} IS NOT NULL AND ${runs.approvedEstimateSha256} = ${runs.estimateSha256}`,
       cancelled: sql<boolean>`${runs.cancelledAt} IS NOT NULL`,
@@ -463,7 +471,9 @@ async function refusedClaim(db: Db, ownerId: string, runId: string, step: RouteS
     .from(runs)
     .where(and(eq(runs.id, runId), eq(runs.ownerId, ownerId)))
   if (!run) return runRefusal("Run not found.", 404)
-  if (!stepAllowed(run.mode, step)) return runRefusal("mode_forbids", 403)
+  const plan = RUN_PLANS.find((p) => p === run.plan)
+  assert(plan !== undefined && plansFor(run.mode).includes(plan), `run ${runId}: stored plan ${run.plan} is not one its mode allows`)
+  if (!stepAllowed(run.mode, plan, step)) return runRefusal(plan === "docking_first" ? "mode_forbids" : "step_not_in_plan", 403)
   if (run.cancelled) return runRefusal("run_cancelled", 409)
   if (!run.approved) return runRefusal("approval_required", 409)
   if (run.stopReason === "deadline" || run.late) return runRefusal("This run has passed its time limit. Start a new run.", 429)

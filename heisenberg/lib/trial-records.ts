@@ -28,7 +28,7 @@ import {
   type TrialSearchOptions,
 } from "./ctgov"
 import type { Db } from "./db"
-import { hasConstraint, REDISTRIBUTABLE_LICENCES, valueAt } from "./evidence-records"
+import { hasConstraint, licenceAllowed, valueAt } from "./evidence-records"
 import { isRunId } from "./runs"
 
 /** UTF-8 bytes of one search record's canonical JSON. */
@@ -188,7 +188,8 @@ const CapturedRequestSchema = z.strictObject({
 })
 const CaptureSchema = z.strictObject({ options: z.unknown(), requests: z.array(CapturedRequestSchema) })
 
-const STOP_WORDS = new Set(["cancelled", "deadline", "approval_required", "budget_exhausted"])
+/** The 008c stop words, and `halt_failed` (010c1): the capture stopped itself because it could not read the run's status; the run was not stopped. */
+const STOP_WORDS = new Set(["cancelled", "deadline", "approval_required", "budget_exhausted", "halt_failed"])
 const FAILURE_KINDS = new Set(["timeout", "connection", "rate_limited", "quota", "auth", "server", "conflict", "client", "bad_response", "not_found"])
 
 function inputProblem(error: z.ZodError): string {
@@ -421,7 +422,7 @@ function checkCapture(capture: unknown, terms: unknown): { options: TrialSearchO
   const options = checkTrialOptions(shape.data.options)
   const t = TermsSchema.safeParse(terms)
   if (!t.success) throw new TrialRecordError("invalid", `terms${inputProblem(t.error)}`)
-  if (!REDISTRIBUTABLE_LICENCES.includes(t.data.licence)) throw new TrialRecordError("restricted", "terms.licence: not redistributable")
+  if (!licenceAllowed("clinicaltrials_gov", t.data.licence)) throw new TrialRecordError("restricted", "terms.licence: not allowed for clinicaltrials_gov")
   for (const [n, r] of shape.data.requests.entries()) {
     const problem = requestProblem(r, options)
     if (problem !== null) throw refuse(n, problem)
@@ -605,7 +606,7 @@ function build(capture: unknown, terms: unknown): Built {
 
 /**
  * The search record of a capture: pure, the same bytes for the same capture. Throws TrialRecordError: `invalid` for
- * a capture or terms it cannot accept, `restricted` for a licence not on REDISTRIBUTABLE_LICENCES, `over_cap` past
+ * a capture or terms it cannot accept, `restricted` for a licence clinicaltrials_gov does not allow (LICENCES_BY_SOURCE), `over_cap` past
  * TRIAL_SEARCH_BYTES_MAX. Registry content it cannot accept becomes a request state, never an exception.
  */
 export function buildTrialSearch(capture: TrialCapture, terms: TrialTerms): TrialSearchV1 {
@@ -749,7 +750,7 @@ function openSearch(row: StoredRow, run: string, candidate: string): SavedTrialS
   const s = parsed.data
   const { query, cutoff } = s.options
   assert(query.intervention === row.drug_name && query.condition === row.disease_name, `${where}: query does not name the candidate`)
-  assert(REDISTRIBUTABLE_LICENCES.includes(s.terms.licence), `${where}: licence not redistributable`)
+  assert(licenceAllowed("clinicaltrials_gov", s.terms.licence), `${where}: licence not allowed for clinicaltrials_gov`)
 
   const isId = (v: unknown) => typeof v === "string" && NCT_ID.test(v)
   for (const study of s.studies) assert(isId(study.nct_id.value), `${where}: invalid nct id`)

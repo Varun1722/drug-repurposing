@@ -477,6 +477,47 @@ export async function readRunHalt(db: Db, runId: string): Promise<RunHalt | null
   return row.stop_reason === null ? null : { state: "stopped", reason: "budget_exhausted" }
 }
 
+/** The halt a gate refusal stands for, as readRunHalt would read it (any other stop reads as budget_exhausted). */
+export function runHaltOf(error: RunStoppedError): RunHalt {
+  if (error.reason === "cancelled") return { state: "cancelled" }
+  if (error.reason === "deadline" || error.reason === "approval_required") return { state: "stopped", reason: error.reason }
+  return { state: "stopped", reason: "budget_exhausted" }
+}
+
+/** Milliseconds one halt read may take (a run-row read); past it, or at the deadline if sooner, the capture stops `halt_failed`. */
+export const HALT_READ_MS_MAX = 5_000
+
+/**
+ * `halt()` bounded to min(HALT_READ_MS_MAX, `leftMs`) of wall time (a real timer: the read is real I/O): the halt;
+ * "deadline" without a read when no time is left; "halt_failed" when it rejects or does not settle in time, the
+ * failure sent to reportError. `halt_failed` means the capture stopped itself because it could not read the run's
+ * status; the run was not stopped. A capture that cannot tell whether its run may go on never sends blind. An
+ * AssertionError is a bug and is rethrown. Used by lib/ctgov.ts and lib/pubmed.ts before every attempt.
+ */
+export async function readHaltWithin(
+  halt: () => Promise<RunHalt | null>,
+  leftMs: number,
+  where: string
+): Promise<RunHalt | null | "halt_failed" | "deadline"> {
+  if (leftMs <= 0) return "deadline"
+  const boundMs = Math.min(HALT_READ_MS_MAX, leftMs)
+  const late = Promise.withResolvers<"late">()
+  const timer = setTimeout(() => late.resolve("late"), boundMs)
+  try {
+    // race() subscribes to the read, so a rejection after the bound is handled, never unhandled.
+    const read = await Promise.race([halt(), late.promise])
+    if (read !== "late") return read
+    reportError(where, new Error(`halt read did not settle within ${boundMs} ms`))
+    return "halt_failed"
+  } catch (error) {
+    if (error instanceof AssertionError) throw error
+    reportError(where, error)
+    return "halt_failed"
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Paid attempts: the per-attempt gate for fetchWithRetry, and a one-shot wrapper
 // ---------------------------------------------------------------------------
@@ -560,6 +601,8 @@ export interface PaidCallSpec {
   /** Turns a reply that ended an attempt into its settlement (LLM: measured from usage); default `estimated`. */
   settleReply?: (response: Response) => Promise<SettleOutcome>
   budget?: CallBudget
+  /** The caller's own end (a trace's deadline): it ends a wait for a slot, nothing reserved; absent: only waitMs does. */
+  signal?: AbortSignal
   /** Test seams. */
   sleep?: (ms: number) => Promise<void>
 }
@@ -601,6 +644,8 @@ export function openPaidCall(spec: PaidCallSpec): { gate: AttemptGate; signal: A
       if (r.reason !== "concurrency") throw refusalError(r.reason)
       if (Date.now() - started + CONCURRENCY_POLL_MS > spec.waitMs) throw refusalError("concurrency")
       await sleep(CONCURRENCY_POLL_MS)
+      // Checked between polls, so the wait outlives the caller's end by at most CONCURRENCY_POLL_MS.
+      spec.signal?.throwIfAborted()
     }
   }
 
@@ -612,6 +657,8 @@ export function openPaidCall(spec: PaidCallSpec): { gate: AttemptGate; signal: A
         await reserve(key)
         await dispatchOrRelease(spec.db, spec.runId, key)
       } catch (error) {
+        // The caller's own end during a slot wait is its reason, not storage being down.
+        if (spec.signal?.aborted && error === spec.signal.reason) throw error
         return storageDown(error)
       }
       keys.set(attempt, key)

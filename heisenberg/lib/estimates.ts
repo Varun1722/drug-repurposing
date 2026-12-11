@@ -3,11 +3,26 @@
 // ceiling does not depend on the provider. Every limit is a named constant with its unit and reason.
 
 import { createHash } from "node:crypto"
+import { assert } from "./assert"
 
 export type RunMode = "fast" | "deep"
 export const RUN_MODES = ["fast", "deep"] as const
 /** Absent mode means deep, so today's browser flow keeps its 1,000,000 tokens and 200 route calls. */
 export const DEFAULT_RUN_MODE = "deep" as const
+
+/** What a run does after stage 1: today's docking pipeline, or the disease-first dossier (slice 010c, D9; Deep only). */
+export type RunPlan = "docking_first" | "disease_dossier"
+export const RUN_PLANS = ["docking_first", "disease_dossier"] as const
+/** The plans a mode allows: a dossier run needs Deep's dossiers, deadline and budget. */
+export const plansFor = (mode: RunMode): readonly RunPlan[] => (mode === "deep" ? RUN_PLANS : ["docking_first"])
+
+/** A plan the mode does not allow (a Fast dossier run); POST /api/runs answers it 422 before any estimate. */
+export class PlanError extends Error {
+  name = "PlanError"
+  constructor(readonly kind: "plan_requires_deep") {
+    super(kind)
+  }
+}
 
 export interface Ceilings {
   /** ms from approval to the last moment a paid attempt may start (v3 §7: 10 and 60 minutes). */
@@ -133,14 +148,17 @@ export function exaReservation(numResults: number): number {
 }
 
 export interface RunEstimate {
-  estimate_version: 1
+  /** 1: a docking_first estimate, whose bytes predate plans (no `plan` key); 2: a plan other than docking_first. */
+  estimate_version: 1 | 2
+  /** Present exactly on version 2. */
+  plan?: "disease_dossier"
   mode: RunMode
   rates_as_of: string
   gpu: false
   ceilings: Ceilings
   stages: {
     step: string
-    kind: "llm" | "exa" | "dock" | "stage1"
+    kind: "llm" | "exa" | "dock" | "stage1" | "ctgov" | "pubmed"
     calls_max: number
     tokens_expected: number
     microusd_expected: number
@@ -152,7 +170,42 @@ export interface RunEstimate {
 
 export const FAST_STEPS: readonly string[] = ["stage1_candidates", "stage1_treatment_overlap", "review", "report"]
 export const DEEP_STEPS: readonly string[] = [...FAST_STEPS, "structures", "analyze", "expand", "dock", "paper"]
-export const stepsFor = (mode: RunMode): readonly string[] => (mode === "fast" ? FAST_STEPS : DEEP_STEPS)
+/** No structure, analyze, expand, dock, paper, review or report step: a dossier run cannot start a docking job. */
+export const DOSSIER_STEPS: readonly string[] = ["stage1_candidates", "stage1_treatment_overlap", "dossier_trials", "dossier_literature", "dossier_discovery", "dossier_judge"]
+
+/** The steps a run of this mode and plan may take, in order; throws PlanError for a plan the mode does not allow. */
+export function stepsFor(mode: RunMode, plan: RunPlan): readonly string[] {
+  if (!plansFor(mode).includes(plan)) throw new PlanError("plan_requires_deep")
+  switch (plan) {
+    case "docking_first":
+      return mode === "fast" ? FAST_STEPS : DEEP_STEPS
+    case "disease_dossier":
+      return DOSSIER_STEPS
+    default: {
+      const never: never = plan
+      throw new Error(`unknown plan ${String(never)}`)
+    }
+  }
+}
+
+/** A dossier judge call as planned (010b's measured calls: at most 1,422 input and 437 output tokens, 7,214 µUSD; ~2.8x headroom). */
+export const JUDGE_CALL_MICROUSD_PLANNED = 20_000
+export const JUDGE_CALL_TOKENS_PLANNED = 5_000
+/** Per dossier candidate: one trial search and two literature traces (support, contrary), at most one Exa call a trace. */
+export const DOSSIER_TRACES_PER_CANDIDATE = 2
+/** Judge calls per trace (010c D6: the first 3 available records). */
+const DOSSIER_JUDGE_CALLS_PER_TRACE = 3
+export const DOSSIER_EXA_CALLS_MAX = 20
+export const DOSSIER_JUDGE_CALLS_MAX = 60
+/** ClinicalTrials.gov attempts per run: 10 searches x (1 version + 2 pages + 20 studies) x 3 attempts (asserted against ctgov.ts's caps in run-retrieval.ts). */
+export const DOSSIER_CTGOV_ATTEMPTS_MAX = 690
+/** NCBI and PMC attempts per run: 10 x 2 traces x LIT_REQUESTS_MAX 45 x 3 attempts (asserted against pubmed.ts's caps in run-retrieval.ts). */
+export const DOSSIER_PUBMED_ATTEMPTS_MAX = 2_700
+assert(DOSSIER_EXA_CALLS_MAX === CEILINGS.deep.dossiersMax * DOSSIER_TRACES_PER_CANDIDATE, "DOSSIER_EXA_CALLS_MAX is one Exa call per trace")
+assert(
+  DOSSIER_JUDGE_CALLS_MAX === CEILINGS.deep.dossiersMax * DOSSIER_TRACES_PER_CANDIDATE * DOSSIER_JUDGE_CALLS_PER_TRACE,
+  "DOSSIER_JUDGE_CALLS_MAX is 3 judge calls per trace"
+)
 
 // Expected per stage, estimated and not measured: a typical call is ~9,000 tokens and ~$0.06 (gpt-5.6-terra),
 // the review adds one Exa search. calls_max is the route's own call count (see lib/runs.ts's old note).
@@ -168,30 +221,68 @@ const LLM_STAGE: Record<string, { calls: number; tokens: number; microusd: numbe
 /** The worst case of one attempt at a typical 21,000-byte prompt: what a stage's microusd_max multiplies. */
 const TYPICAL_PROMPT_BYTES = 21_000
 
-export function estimateRun(mode: RunMode, env: Env = process.env): RunEstimate {
-  const ceilings = ceilingsFor(mode, env)
-  const attempt = llmReservation("openai", "gpt-5.6-terra", TYPICAL_PROMPT_BYTES).microusd
-  const stages: RunEstimate["stages"] = stepsFor(mode).map((step) => {
-    if (step.startsWith("stage1_")) {
-      return { step, kind: "stage1", calls_max: 1, tokens_expected: 0, microusd_expected: STAGE1_JOB_MICROUSD, microusd_max: STAGE1_JOB_MICROUSD }
-    }
-    if (step === "dock") {
-      const total = DOCK_SUBMIT_MICROUSD * ceilings.dockSubmitsMax
-      return { step, kind: "dock", calls_max: ceilings.dockSubmitsMax, tokens_expected: 0, microusd_expected: total, microusd_max: total }
-    }
-    const s = LLM_STAGE[step]
-    return {
-      step,
-      kind: "llm",
-      calls_max: s.calls,
-      tokens_expected: s.tokens,
-      microusd_expected: s.microusd,
-      // A stage can never cost more than the run's ceiling, whatever its calls would reserve.
-      microusd_max: Math.min(ceilings.microusdMax, s.calls * attempt),
-    }
-  })
+/** One stage of a docking_first estimate, exactly as version 1 wrote it. */
+function dockingStage(step: string, ceilings: Ceilings, attempt: number): RunEstimate["stages"][number] {
+  if (step.startsWith("stage1_")) {
+    return { step, kind: "stage1", calls_max: 1, tokens_expected: 0, microusd_expected: STAGE1_JOB_MICROUSD, microusd_max: STAGE1_JOB_MICROUSD }
+  }
+  if (step === "dock") {
+    const total = DOCK_SUBMIT_MICROUSD * ceilings.dockSubmitsMax
+    return { step, kind: "dock", calls_max: ceilings.dockSubmitsMax, tokens_expected: 0, microusd_expected: total, microusd_max: total }
+  }
+  const s = LLM_STAGE[step]
   return {
-    estimate_version: 1,
+    step,
+    kind: "llm",
+    calls_max: s.calls,
+    tokens_expected: s.tokens,
+    microusd_expected: s.microusd,
+    // A stage can never cost more than the run's ceiling, whatever its calls would reserve.
+    microusd_max: Math.min(ceilings.microusdMax, s.calls * attempt),
+  }
+}
+
+/** The disease_dossier stages (010c D9). ClinicalTrials.gov and NCBI are free; Exa settles at its reservation. */
+function dossierStages(ceilings: Ceilings): RunEstimate["stages"] {
+  const stage1 = { calls_max: 1, tokens_expected: 0, microusd_expected: STAGE1_JOB_MICROUSD, microusd_max: STAGE1_JOB_MICROUSD }
+  const free = { tokens_expected: 0, microusd_expected: 0, microusd_max: 0 }
+  const exa = DOSSIER_EXA_CALLS_MAX * exaReservation(10)
+  const judgeAttempt = llmReservation("openai", "gpt-6.2-sol", TYPICAL_PROMPT_BYTES).microusd
+  return [
+    { step: "stage1_candidates", kind: "stage1", ...stage1 },
+    { step: "stage1_treatment_overlap", kind: "stage1", ...stage1 },
+    { step: "dossier_trials", kind: "ctgov", calls_max: DOSSIER_CTGOV_ATTEMPTS_MAX, ...free },
+    { step: "dossier_literature", kind: "pubmed", calls_max: DOSSIER_PUBMED_ATTEMPTS_MAX, ...free },
+    { step: "dossier_discovery", kind: "exa", calls_max: DOSSIER_EXA_CALLS_MAX, tokens_expected: 0, microusd_expected: exa, microusd_max: exa },
+    {
+      step: "dossier_judge",
+      kind: "llm",
+      calls_max: DOSSIER_JUDGE_CALLS_MAX,
+      tokens_expected: DOSSIER_JUDGE_CALLS_MAX * JUDGE_CALL_TOKENS_PLANNED,
+      microusd_expected: DOSSIER_JUDGE_CALLS_MAX * JUDGE_CALL_MICROUSD_PLANNED,
+      // Every judge attempt reserves the 128,000-token output cap; as for the docking_first stages, a stage never exceeds the run's ceiling.
+      microusd_max: Math.min(ceilings.microusdMax, DOSSIER_JUDGE_CALLS_MAX * judgeAttempt),
+    },
+  ]
+}
+
+/** The run's estimate: version 1 for docking_first (its bytes unchanged since 008c), version 2 with its plan otherwise. */
+export function estimateRun(mode: RunMode, plan: RunPlan, env: Env = process.env): RunEstimate {
+  const ceilings = ceilingsFor(mode, env)
+  const steps = stepsFor(mode, plan)
+  let head: Pick<RunEstimate, "estimate_version" | "plan">
+  let stages: RunEstimate["stages"]
+  if (plan === "docking_first") {
+    const attempt = llmReservation("openai", "gpt-5.6-terra", TYPICAL_PROMPT_BYTES).microusd
+    head = { estimate_version: 1 }
+    stages = steps.map((step) => dockingStage(step, ceilings, attempt))
+  } else {
+    head = { estimate_version: 2, plan }
+    stages = dossierStages(ceilings)
+  }
+  assert(stages.map((s) => s.step).join(",") === steps.join(","), "estimateRun: the stages are not the plan's steps")
+  return {
+    ...head,
     mode,
     rates_as_of: RATES_AS_OF,
     gpu: false,

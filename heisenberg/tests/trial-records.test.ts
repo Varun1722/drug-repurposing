@@ -682,7 +682,7 @@ for (const [driver, open] of STORES) {
       ["3", "stored search does not parse", editing((x) => void delete x.outcome)],
       ["4 (drug)", "query does not name the candidate", editing((x) => void (x.options.query.intervention = "Teriflunomide"))],
       ["4 (disease)", "query does not name the candidate", editing((x) => void (x.options.query.condition = "Lupus"))],
-      ["5", "licence not redistributable", editing((x) => void (x.terms.licence = "CC-BY-4.0"))],
+      ["5", "licence not allowed for clinicaltrials_gov", editing((x) => void (x.terms.licence = "CC-BY-4.0"))],
       ["6 (study)", "invalid nct id", editing((x) => void (stud(x).nct_id.value = "NCT123"))],
       ["6 (request)", "invalid nct id", editing((x) => void (req(x).nct_id = "NCT0228179X"))],
       ["7 (2014-02-30)", "invalid date", editing((x) => void (stud(x).registration.first_posted.value = "2014-02-30"))],

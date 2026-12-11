@@ -208,7 +208,7 @@ describe("dependent limits: constants that only work together fail together", ()
   })
 
   it("Deep's four docking submits at their worst case plus the LLM and Exa expected total fit its spend ceiling", () => {
-    const e = estimateRun("deep", {})
+    const e = estimateRun("deep", "docking_first", {})
     const paidByModel = e.stages.filter((s) => s.kind === "llm" || s.kind === "exa").reduce((sum, s) => sum + s.microusd_expected, 0)
     assert.ok(CEILINGS.deep.dockSubmitsMax * DOCK_SUBMIT_MICROUSD + paidByModel <= CEILINGS.deep.microusdMax)
   })
@@ -217,7 +217,7 @@ describe("dependent limits: constants that only work together fail together", ()
 describe("estimateRun: what a run is expected to cost, written before any paid work", () => {
   it("the expected totals are within each mode's token and spend ceiling (else POST /api/runs would refuse every run)", () => {
     for (const m of MODES) {
-      const e = estimateRun(m, {})
+      const e = estimateRun(m, "docking_first", {})
       assert.ok(e.expected_total_microusd <= CEILINGS[m].microusdMax, `${m} µUSD ${e.expected_total_microusd}`)
       assert.ok(e.expected_total_tokens <= CEILINGS[m].tokensMax, `${m} tokens ${e.expected_total_tokens}`)
     }
@@ -225,7 +225,7 @@ describe("estimateRun: what a run is expected to cost, written before any paid w
 
   it("the totals are the sums of the stages, and a stage's maximum is never below its expectation", () => {
     for (const m of MODES) {
-      const e = estimateRun(m, {})
+      const e = estimateRun(m, "docking_first", {})
       assert.equal(e.expected_total_microusd, e.stages.reduce((n, s) => n + s.microusd_expected, 0))
       assert.equal(e.expected_total_tokens, e.stages.reduce((n, s) => n + s.tokens_expected, 0))
       for (const s of e.stages) assert.ok(s.microusd_max >= s.microusd_expected && s.calls_max >= 0, s.step)
@@ -234,7 +234,7 @@ describe("estimateRun: what a run is expected to cost, written before any paid w
 
   it("records the mode, the rates' date, the ceilings it used, and that no GPU is ever bought", () => {
     for (const m of MODES) {
-      const e = estimateRun(m, {})
+      const e = estimateRun(m, "docking_first", {})
       assert.equal(e.estimate_version, 1)
       assert.equal(e.mode, m)
       assert.equal(e.rates_as_of, RATES_AS_OF)
@@ -244,37 +244,41 @@ describe("estimateRun: what a run is expected to cost, written before any paid w
   })
 
   it("Fast has the four stages it may run, Deep those plus five, in the order the contract lists them", () => {
-    assert.deepEqual(new Set(estimateRun("fast", {}).stages.map((s) => s.step)), new Set(["stage1_candidates", "stage1_treatment_overlap", "review", "report"]))
+    assert.deepEqual(new Set(estimateRun("fast", "docking_first", {}).stages.map((s) => s.step)), new Set(["stage1_candidates", "stage1_treatment_overlap", "review", "report"]))
     assert.deepEqual(
-      new Set(estimateRun("deep", {}).stages.map((s) => s.step)),
+      new Set(estimateRun("deep", "docking_first", {}).stages.map((s) => s.step)),
       new Set(["stage1_candidates", "stage1_treatment_overlap", "review", "report", "structures", "analyze", "expand", "dock", "paper"])
     )
-    assert.deepEqual(estimateRun("fast", {}).stages.map((s) => s.step), [...FAST_STEPS])
-    assert.deepEqual(estimateRun("deep", {}).stages.map((s) => s.step), [...DEEP_STEPS])
-    assert.deepEqual([...stepsFor("fast")], [...FAST_STEPS])
-    assert.deepEqual([...stepsFor("deep")], [...DEEP_STEPS])
+    assert.deepEqual(estimateRun("fast", "docking_first", {}).stages.map((s) => s.step), [...FAST_STEPS])
+    assert.deepEqual(estimateRun("deep", "docking_first", {}).stages.map((s) => s.step), [...DEEP_STEPS])
+    assert.deepEqual([...stepsFor("fast", "docking_first")], [...FAST_STEPS])
+    assert.deepEqual([...stepsFor("deep", "docking_first")], [...DEEP_STEPS])
   })
 
   it("Fast plans no docking submit; Deep plans at most its ceiling of them", () => {
-    assert.equal(estimateRun("fast", {}).stages.some((s) => s.kind === "dock"), false)
-    const dock = estimateRun("deep", {}).stages.find((s) => s.kind === "dock")
+    assert.equal(estimateRun("fast", "docking_first", {}).stages.some((s) => s.kind === "dock"), false)
+    const dock = estimateRun("deep", "docking_first", {}).stages.find((s) => s.kind === "dock")
     assert.ok(dock && dock.calls_max <= CEILINGS.deep.dockSubmitsMax && dock.calls_max > 0)
   })
 
   it("an environment ceiling lowers the recorded ceilings, and an estimate above it is visible in its totals (the 422 case)", () => {
-    const e = estimateRun("deep", { MAX_SPEND_MICROUSD_PER_RUN: "1000" })
+    const e = estimateRun("deep", "docking_first", { MAX_SPEND_MICROUSD_PER_RUN: "1000" })
     assert.equal(e.ceilings.microusdMax, 1_000)
     assert.ok(e.expected_total_microusd > e.ceilings.microusdMax)
   })
 
   it("the hash is the sha256 of the estimate's canonical JSON, differs by mode, and is stable for the same inputs", () => {
-    const fast = estimateRun("fast", {})
-    const again = estimateRun("fast", {})
+    const fast = estimateRun("fast", "docking_first", {})
+    const again = estimateRun("fast", "docking_first", {})
     assert.equal(estimateSha256(fast), estimateSha256(again))
     assert.equal(estimateSha256(fast), createHash("sha256").update(canonicalJson(fast), "utf8").digest("hex"))
     assert.match(estimateSha256(fast), /^[0-9a-f]{64}$/)
-    assert.notEqual(estimateSha256(fast), estimateSha256(estimateRun("deep", {})))
-    assert.notEqual(estimateSha256(estimateRun("deep", {})), estimateSha256(estimateRun("deep", { MAX_TOKENS_PER_RUN: "900000" })), "approving one estimate is not approving a lowered one")
+    assert.notEqual(estimateSha256(fast), estimateSha256(estimateRun("deep", "docking_first", {})))
+    assert.notEqual(
+      estimateSha256(estimateRun("deep", "docking_first", {})),
+      estimateSha256(estimateRun("deep", "docking_first", { MAX_TOKENS_PER_RUN: "900000" })),
+      "approving one estimate is not approving a lowered one"
+    )
   })
 })
 

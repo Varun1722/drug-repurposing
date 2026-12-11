@@ -31,6 +31,45 @@ const CLAIM_CAP_CONSTRAINT = "claim_records_candidate_cap"
  * Sorted, so the whole list is itself a valid export rights value (sorted and unique).
  */
 export const REDISTRIBUTABLE_LICENCES: readonly string[] = ["CC0-1.0", "ClinicalTrials.gov-terms-2023-01-31", "NLM-terms-2019-05-21", "PMC:CC BY", "PMC:CC0"]
+
+/** A kind of stored source: an openFDA label, a ClinicalTrials.gov response, an NCBI or PMC metadata response, a PubMed record's XML. */
+export type SourceKey = "openfda_drug_label" | "clinicaltrials_gov" | "ncbi_eutils" | "pmc_cloud" | "pubmed_record"
+/**
+ * The licences each source kind may be stored under, with its attribution (010c, closes 009's rights items): a licence
+ * is allowed only for its own kind. Exa has no entry: nothing of Exa is stored. ctgov.ts and pubmed.ts take their
+ * attribution texts from here; only the ClinicalTrials.gov, NCBI and PMC texts are the recorded fixtures' bytes.
+ */
+export const LICENCES_BY_SOURCE: Readonly<Record<SourceKey, { readonly licences: readonly string[]; readonly attribution: string }>> = {
+  openfda_drug_label: { licences: ["CC0-1.0"], attribution: "Source: openFDA, U.S. Food and Drug Administration; CC0 1.0." },
+  clinicaltrials_gov: {
+    licences: ["ClinicalTrials.gov-terms-2023-01-31"],
+    attribution:
+      "Source: ClinicalTrials.gov, a U.S. Government database of the National Library of Medicine. Every stored response body is unmodified, byte for byte; registry_at_start holds the registry's dataTimestamp, read once at the start of the search (the date ClinicalTrials.gov processed the data), or null when it was not read. A dated snapshot, which may not be current.",
+  },
+  ncbi_eutils: {
+    licences: ["NLM-terms-2019-05-21"],
+    attribution:
+      "Courtesy of the U.S. National Library of Medicine. Search, identifier and record responses unmodified, byte for byte; a PubMed record's abstract is stored only under its article's CC BY or CC0 licence. A dated snapshot, which may not be current.",
+  },
+  pmc_cloud: {
+    licences: ["NLM-terms-2019-05-21"],
+    attribution: "Courtesy of the U.S. National Library of Medicine (PMC Article Datasets metadata), unmodified. A dated snapshot, which may not be current.",
+  },
+  pubmed_record: {
+    licences: ["PMC:CC BY", "PMC:CC0"],
+    attribution: "Abstract by the article's authors, under the PMC licence shown; record from PubMed, courtesy of the U.S. National Library of Medicine. Cite the article.",
+  },
+}
+assert(
+  [...new Set(Object.values(LICENCES_BY_SOURCE).flatMap((s) => s.licences))].sort().join("\n") === REDISTRIBUTABLE_LICENCES.join("\n"),
+  "REDISTRIBUTABLE_LICENCES is not the sorted union of LICENCES_BY_SOURCE"
+)
+
+/** Whether content of this source kind may be stored and shown under this licence. */
+export function licenceAllowed(source: SourceKey, licence: string): boolean {
+  return LICENCES_BY_SOURCE[source].licences.includes(licence)
+}
+
 /** The assertion class of each source kind; set by code, never an input. */
 export const ASSERTION_CLASS_BY_KIND = { openfda_drug_label: "curated" } as const
 const SCHEMA_VERSION = 1
@@ -339,8 +378,8 @@ function artifactsSqlJson(artifacts: Map<Uint8Array, PreparedArtifact>): string 
 /**
  * Save one claim about a saved candidate with its evidence. Throws EvidenceRecordError (nothing
  * written): `invalid` for input failing its schema or state rules or an artifact that is not
- * strict UTF-8 JSON; `over_cap` past a cap; `restricted` for a licence not on
- * REDISTRIBUTABLE_LICENCES; `dangling` for a passage not found at its locator. Null (nothing
+ * strict UTF-8 JSON; `over_cap` past a cap; `restricted` for a licence its source kind does not
+ * allow (LICENCES_BY_SOURCE); `dangling` for a passage not found at its locator. Null (nothing
  * written) when the run is not the caller's, the candidate is not in that run, or either id is not
  * a uuid. Repeating a save returns the same ids and adds nothing; an artifact already stored (from
  * any run) is not stored again.
@@ -356,8 +395,8 @@ export async function saveClaim(
   const problem = stateProblem(parsed.state, parsed.unverifiedReason, parsed.evidence.length)
   if (problem !== null) throw new EvidenceRecordError("invalid", `input: ${problem}`)
   for (const [n, e] of parsed.evidence.entries()) {
-    if (!REDISTRIBUTABLE_LICENCES.includes(e.terms.licence)) {
-      throw new EvidenceRecordError("restricted", `input.evidence[${n}].terms.licence: not redistributable`)
+    if (!licenceAllowed(e.source.kind, e.terms.licence)) {
+      throw new EvidenceRecordError("restricted", `input.evidence[${n}].terms.licence: not allowed for ${e.source.kind}`)
     }
   }
   // Keyed by the caller's array, so the same artifact passed twice is decoded, parsed and hashed once.
@@ -480,7 +519,7 @@ function openClaim(
     assert(sha256(canonicalJson(e.record)) === e.recordSha256, `${at}: stored record hash differs`)
     const { assertion_class, source, terms, artifact, locator, passage } = record.data
     assert(assertion_class === ASSERTION_CLASS_BY_KIND[source.kind], `${at}: assertion_class disagrees with source kind`)
-    assert(REDISTRIBUTABLE_LICENCES.includes(terms.licence), `${at}: licence not redistributable`)
+    assert(licenceAllowed(source.kind, terms.licence), `${at}: licence not allowed for ${source.kind}`)
     const content = artifacts.get(e.artifactRef)
     assert(content !== undefined && artifact.sha256 === e.artifactRef, `${at}: artifact missing or not the one it links to`)
     assert(artifact.bytes === content.bytes, `${at}: artifact byte count differs`)
