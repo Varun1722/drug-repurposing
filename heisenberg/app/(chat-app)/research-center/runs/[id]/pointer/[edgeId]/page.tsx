@@ -42,17 +42,16 @@ export default async function Page({
     return <RenderCheckFailed message={error.message} />;
   }
   const pointer = resolvePointer(dossier, edgeId);
-  if (pointer === null) notFound();
   const edge = dossier.edges.find((e) => e.edge_id === edgeId.toLowerCase());
+  if (pointer === null || edge === undefined) notFound();
+  const search = pointer.kind === "field" && pointer.record === "trial_search" ? dossier.trial_searches.find((t) => t.search_id === pointer.recordId)?.search : undefined;
   return (
     <main className="mx-auto max-w-3xl space-y-4 p-6 text-sm">
       <h1 className="text-lg font-semibold">Edge {edgeId.toLowerCase()}</h1>
-      {edge !== undefined && (
-        <p>
-          {edge.edge.from} —{edge.edge.relation}→ {edge.edge.to} ({edge.edge.kind}
-          {edge.edge.stance !== "none" && <>, {edge.edge.stance}</>}), revision {dossier.revision}
-        </p>
-      )}
+      <p>
+        {edge.edge.from} —{edge.edge.relation}→ {edge.edge.to} ({edge.edge.kind}
+        {edge.edge.stance !== "none" && <>, {edge.edge.stance}</>}), revision {dossier.revision}
+      </p>
       {pointer.kind === "passage" ? (
         <dl className="grid grid-cols-[10rem_1fr] gap-x-3 gap-y-1">
           <dt>Trace</dt>
@@ -76,16 +75,24 @@ export default async function Page({
           <dd>
             {RECORD_WORDS[pointer.record]} {pointer.recordId}
           </dd>
-          {pointer.record === "trial_search" && (
+          {search !== undefined && (
             <>
               <dt>NCT id</dt>
-              <dd>{nctOf(dossier.trial_searches.find((t) => t.search_id === pointer.recordId)?.search.studies, pointer.path)}</dd>
+              <dd>{nctOf(search.studies, pointer.path)}</dd>
             </>
           )}
           <dt>JSON path</dt>
           <dd className="font-mono">{JSON.stringify(pointer.path)}</dd>
           <dt>Value</dt>
           <dd className="font-mono whitespace-pre-wrap break-all">{JSON.stringify(pointer.value)}</dd>
+          {search !== undefined && (
+            <>
+              <dt>Licence</dt>
+              <dd>{search.terms.licence}</dd>
+              <dt>Attribution</dt>
+              <dd>{search.terms.attribution}</dd>
+            </>
+          )}
         </dl>
       )}
     </main>
@@ -93,7 +100,7 @@ export default async function Page({
 }
 
 /** The NCT id of the study a trial-search path runs through (["studies", i, …]), or "none" for a path outside a study. */
-function nctOf(studies: { nct_id: { value: unknown } }[] | undefined, path: (string | number)[]): string {
+function nctOf(studies: { nct_id: { value: unknown } }[], path: (string | number)[]): string {
   const i = path[0] === "studies" && typeof path[1] === "number" ? path[1] : -1;
-  return String(studies?.[i]?.nct_id.value ?? "none");
+  return String(studies[i]?.nct_id.value ?? "none");
 }

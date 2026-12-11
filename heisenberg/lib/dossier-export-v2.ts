@@ -139,17 +139,27 @@ function checkEntries(dossier: DossierV2, x: Index): void {
   }
 }
 
-/** A transfer's support and counter edges are their review's strongest (the review that edge belongs to; null: not checked). */
+/**
+ * A transfer names its donor review (010c3): carried and of its candidate; its support, counter and endpoint-basis edges
+ * are carried edges of that review, and support and counter are that review's strongest (both null without a review).
+ */
 function checkTransfers(x: Index, edgesOf: Map<string, Edge[]>): void {
   for (const t of x.transfers.values()) {
-    for (const [side, at] of [["support", "support"], ["counter", "contradiction"]] as const) {
-      const id = t.transfer[side].edge_id
+    const where = `transfer ${t.transfer_id}`
+    const reviewId = t.transfer.donor_review_id
+    const review = reviewId === null ? undefined : x.reviews.get(reviewId)
+    if (reviewId !== null && review === undefined) throw mismatch(where, "donor review not carried")
+    if (review !== undefined && review.candidate_id !== t.candidate_id) throw mismatch(where, "donor review is not a review of its candidate")
+    for (const id of [t.transfer.support.edge_id, t.transfer.counter.edge_id, t.transfer.donor_endpoint.basis]) {
       if (id === null) continue
       const edge = x.edges.get(id)
-      const review = edge === undefined ? undefined : x.reviews.get(edge.review_id)
+      if (edge === undefined) throw mismatch(where, `edge ${id} not carried`)
+      if (edge.review_id !== reviewId) throw mismatch(where, `edge ${id} is not an edge of its donor review`)
+    }
+    for (const [side, at] of [["support", "support"], ["counter", "contradiction"]] as const) {
       const ordinal = review?.review.strongest[at] ?? null
-      const strongest = review === undefined || ordinal === null ? undefined : edgesOf.get(review.review_id)?.[ordinal]
-      if (strongest?.edge_id !== id) throw mismatch(`transfer ${t.transfer_id}`, `${side} edge is not its review's strongest`)
+      const strongest = review === undefined || ordinal === null ? null : (edgesOf.get(review.review_id)?.[ordinal]?.edge_id ?? null)
+      if (t.transfer[side].edge_id !== strongest) throw mismatch(where, `${side} edge is not its review's strongest`)
     }
   }
 }

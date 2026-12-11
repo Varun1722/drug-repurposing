@@ -16,7 +16,7 @@ import { sql, type SQL } from "drizzle-orm"
 import { z } from "zod/v4"
 import { assert } from "./assert"
 import { getTransfers, TransferV1Schema, type SavedTransfer } from "./analogue-transfer"
-import { canonicalJson, getRunCandidates, ManifestV1Schema, sha256, type RunManifestV1, type SavedCandidate } from "./candidate-records"
+import { canonicalJson, getRunCandidates, ManifestV1Schema, PinSchema, sha256, type RunManifestV1, type SavedCandidate } from "./candidate-records"
 import type { CombinedRow } from "./candidate-types"
 import type { Db } from "./db"
 import { CANDIDATE_LISTS } from "./db-schema"
@@ -174,6 +174,14 @@ export type DossierV1 = z.output<typeof DossierV1Schema>
 // A decision v2 is checked in full by the registry's read and compared byte for byte by the rebuild.
 const DecisionV2ItemSchema = z.custom<DecisionV2>((v) => isObject(v) && v.schema_version === 2 && v.kind === "decision")
 
+/** A transfer side as exported: a context's population quote null, and a pinned endpoint quote not_reported, when its passage's licence is omitted. */
+const ShownSideSchema = z.strictObject({
+  edge_id: z.string().nullable(),
+  context: z.strictObject({ population: z.string().nullable(), design: z.array(z.string()), endpoint: PinSchema }).nullable(),
+  reason: z.string(),
+})
+const ShownTransferSchema = TransferV1Schema.extend({ support: ShownSideSchema, counter: ShownSideSchema })
+
 export const DossierV2Schema = z.strictObject({
   schema: z.literal("heisenberg.dossier"),
   schema_revision: z.literal(DOSSIER_SCHEMA_REVISION_V2),
@@ -207,7 +215,15 @@ export const DossierV2Schema = z.strictObject({
   ),
   edges: z.array(z.strictObject({ edge_id: z.string(), review_id: z.string(), ordinal: count, edge_sha256: sha256Hex, edge: DossierEdgeV1Schema })),
   transfers: z.array(
-    z.strictObject({ transfer_id: z.string(), candidate_id: z.string().nullable(), created_at: z.string(), transfer_sha256: sha256Hex, transfer: TransferV1Schema })
+    z.strictObject({
+      transfer_id: z.string(),
+      candidate_id: z.string().nullable(),
+      created_at: z.string(),
+      /** Of the stored transfer; `transfer` is it with each context quote the rights policy omits set as `omitted` says. */
+      transfer_sha256: sha256Hex,
+      transfer: ShownTransferSchema,
+      omitted: z.array(z.strictObject({ path: z.array(z.string()), reason: z.string() })),
+    })
   ),
   omitted: OmittedListSchema,
   not_exported: NotExportedSchema,
@@ -454,10 +470,16 @@ function pinRecordsV2(all: AllRecords, pin: Pin): DossierRecordsV2 {
   })
   const run = v2.dossier.dossierRun
   const dossierRun = run !== null && within(run.createdAt) ? run : null
-  const reviews = dossierRun === null ? [] : v2.dossier.reviews.filter((v) => within(v.createdAt) && kept.has(v.candidateId))
+  // A review is saved after its dossier run and its candidate, a transfer after its candidate and donor review, so each
+  // is within any pin they are. One without them was saved between this export's reads (outside concurrency): retry.
+  const meanwhile = () => new DossierError("conflict", "records were saved meanwhile at or before records_as_of; retry")
+  const reviews = v2.dossier.reviews.filter((v) => within(v.createdAt))
+  if (reviews.some((v) => dossierRun === null || !kept.has(v.candidateId))) throw meanwhile()
   const keptReviews = new Set(reviews.map((v) => v.reviewId))
   const edges = v2.dossier.edges.filter((e) => keptReviews.has(e.reviewId))
-  const transfers = v2.transfers.filter((t) => within(t.createdAt) && (t.candidateId === null || kept.has(t.candidateId)))
+  const transfers = v2.transfers.filter((t) => within(t.createdAt))
+  const unkept = (t: SavedTransfer) => (t.candidateId !== null && !kept.has(t.candidateId)) || (t.transfer.donor_review_id !== null && !keptReviews.has(t.transfer.donor_review_id))
+  if (transfers.some(unkept)) throw meanwhile()
   const recordsAsOf = latest(
     [base.recordsAsOf, dossierRun?.createdAt ?? null, ...[...trialSearches, ...traces, ...overlaps, ...reviews, ...transfers].map((x) => x.createdAt)].flatMap((t) => (t === null ? [] : [t]))
   )
@@ -611,8 +633,31 @@ function tracePassages(t: SavedLiteratureTrace, licences: readonly string[]): Do
   })
 }
 
+/**
+ * A transfer as exported: its contexts' population and endpoint are verbatim quotes of its edges' passages (010c3), so
+ * a rights policy without a passage's licence omits them as it omits the passage, each listed with the reason.
+ */
+function shownTransfer(t: SavedTransfer, records: DossierRecordsV2, licences: readonly string[]): Pick<DossierV2["transfers"][number], "transfer" | "omitted"> {
+  const omitted: DossierV2["transfers"][number]["omitted"] = []
+  const side = (name: "support" | "counter"): DossierV2["transfers"][number]["transfer"]["support"] => {
+    const s = t.transfer[name]
+    if (s.context === null || s.edge_id === null) return s
+    const p = records.edges.find((e) => e.edgeId === s.edge_id)?.edge.pointer
+    const record = records.traces.find((x) => x.traceId === p?.record_id)?.trace.records.find((r) => r.pmid === p?.pmid)
+    assert(record !== undefined, `dossier export: transfer ${t.transferId}: ${name} edge's passage is not in the export`)
+    const licence = `PMC:${record.licence.code}`
+    if (licences.includes(licence)) return s
+    const reason = `licence_not_in_rights_policy: ${licence}`
+    omitted.push({ path: [name, "context", "population"], reason })
+    const pinned = s.context.endpoint.state === "pinned"
+    if (pinned) omitted.push({ path: [name, "context", "endpoint"], reason })
+    return { ...s, context: { ...s.context, population: null, endpoint: pinned ? { state: "not_reported", reason } : s.context.endpoint } }
+  }
+  return { transfer: { ...t.transfer, support: side("support"), counter: side("counter") }, omitted }
+}
+
 /** Revision 2's sections of whole records with their ids and times: searches, overlap records and transfers by created_at then id. */
-function runRecords(records: DossierRecordsV2): Pick<DossierV2, "trial_searches" | "overlap_records" | "dossier_run" | "transfers"> {
+function runRecords(records: DossierRecordsV2, licences: readonly string[]): Pick<DossierV2, "trial_searches" | "overlap_records" | "dossier_run" | "transfers"> {
   const d = records.dossierRun
   return {
     trial_searches: [...records.trialSearches]
@@ -624,7 +669,7 @@ function runRecords(records: DossierRecordsV2): Pick<DossierV2, "trial_searches"
     dossier_run: d === null ? null : { dossier_run_id: d.id, created_at: d.createdAt, dossier_run_sha256: d.sha256, dossier_run: d.record },
     transfers: [...records.transfers]
       .sort((a, b) => byTime(a, b) || order(a.transferId, b.transferId))
-      .map((t) => ({ transfer_id: t.transferId, candidate_id: t.candidateId, created_at: t.createdAt, transfer_sha256: t.transferSha256, transfer: t.transfer })),
+      .map((t) => ({ transfer_id: t.transferId, candidate_id: t.candidateId, created_at: t.createdAt, transfer_sha256: t.transferSha256, ...shownTransfer(t, records, licences) })),
   }
 }
 
@@ -674,7 +719,7 @@ export function buildDossierV2(records: DossierRecordsV2, options: ExportOptions
     candidates,
     entries,
     literature_traces: traces,
-    ...runRecords(records),
+    ...runRecords(records, licences),
     dossier_reviews: reviews.map((v) => ({ review_id: v.reviewId, candidate_id: v.candidateId, seq: v.seq, created_at: v.createdAt, review_sha256: v.reviewSha256, review: v.review })),
     edges: edges.map((e) => ({ edge_id: e.edgeId, review_id: e.reviewId, ordinal: e.ordinal, edge_sha256: e.edgeSha256, edge: e.edge })),
     omitted,
@@ -781,15 +826,14 @@ function checkStored(stored: StoredExport, all: AllRecords): DossierV1 | Dossier
     const parsed = DossierV1Schema.safeParse(parsedJson)
     assert(parsed.success, `dossier export schema: ${at}: body does not parse`)
     dossier = parsed.data
-    const options = storedOptions(stored, dossier, at)
-    assert(options.schemaRevision === DOSSIER_SCHEMA_REVISION, `dossier export rebuild: ${at}: options of another revision`)
+    // Parsed under the body's own schema_revision (storedOptions).
+    const options = storedOptions(stored, dossier, at) as ExportOptions
     rebuilt = buildDossier(pinRecords(all, pin), { ...options, revision: stored.revision })
   } else {
     const parsed = DossierV2Schema.safeParse(parsedJson)
     assert(parsed.success, `dossier export schema: ${at}: body does not parse`)
     dossier = parsed.data
-    const options = storedOptions(stored, dossier, at)
-    assert(options.schemaRevision === DOSSIER_SCHEMA_REVISION_V2, `dossier export rebuild: ${at}: options of another revision`)
+    const options = storedOptions(stored, dossier, at) as ExportOptionsV2
     rebuilt = buildDossierV2(pinRecordsV2(all, pin), { ...options, revision: stored.revision })
   }
   assert(rebuilt === stored.body, `dossier export rebuild: ${at}: the records at its pins give other bytes`)
@@ -827,14 +871,13 @@ function recordsMatch(records: Pick<DossierRecords, "recordsAsOf" | "candidates"
     AND (SELECT count(*) FROM claim_records c WHERE c.run_id = r.id AND ${within("c.created_at")}) = ${records.claims.length}`
 }
 
-/** recordsMatch over every kind revision 2 carries; an edge counts at its review's created_at. */
+/** recordsMatch over every kind revision 2 carries; edges are inserted with their review, so the review count covers them. */
 function recordsMatchV2(records: DossierRecordsV2) {
   const counted = (table: string, n: number) => sql`AND (SELECT count(*) FROM ${sql.raw(table)} x WHERE x.run_id = r.id AND ${withinSql(records.recordsAsOf, "x.created_at")}) = ${n}`
   return sql`${recordsMatch(records)}
     ${counted("trial_searches", records.trialSearches.length)} ${counted("literature_traces", records.traces.length)}
     ${counted("overlap_records", records.overlaps.length)} ${counted("dossier_runs", records.dossierRun === null ? 0 : 1)}
-    ${counted("dossier_reviews", records.reviews.length)} ${counted("analogue_transfers", records.transfers.length)}
-    AND (SELECT count(*) FROM dossier_edges e JOIN dossier_reviews x ON x.id = e.review_id WHERE e.run_id = r.id AND ${withinSql(records.recordsAsOf, "x.created_at")}) = ${records.edges.length}`
+    ${counted("dossier_reviews", records.reviews.length)} ${counted("analogue_transfers", records.transfers.length)}`
 }
 
 /**

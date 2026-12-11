@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Pin } from "@/lib/candidate-records";
-import type { DossierV1 } from "@/lib/dossier-export";
+import type { DossierV1, DossierV2 } from "@/lib/dossier-export";
 
 // The readable view of one stored dossier revision (slice 009): only the parsed export, under fixed labels; no
 // generated prose, no fetch. Every text is the stored one, escaped by React.
@@ -8,7 +8,8 @@ import type { DossierV1 } from "@/lib/dossier-export";
 type Candidate = DossierV1["candidates"][number];
 type Claim = Candidate["claims"][number];
 type Evidence = Claim["evidence"][number];
-type Entry = DossierV1["entries"][number];
+/** An entry of either schema revision: revision 2 reuses these pieces for its outcomes, corrections and unreviewed candidates. */
+type Entry = DossierV1["entries"][number] | DossierV2["entries"][number];
 /** Where links point: the evidence page of this run, reading this revision. */
 export type Place = { runId: string; revision: number };
 
@@ -105,7 +106,7 @@ function CitedClaims({ ids, candidate, place }: { ids: string[]; candidate: Cand
 }
 
 /** The corrections of an entry and, in seq order, the corrections of those corrections (entries are seq-ordered). */
-function Corrections({ entry, entries }: { entry: Entry; entries: Entry[] }) {
+export function Corrections({ entry, entries }: { entry: Entry; entries: Entry[] }) {
   const corrected = new Set([entry.entry_id]);
   const chain: Entry[] = [];
   for (const e of entries) {
@@ -136,7 +137,7 @@ function Corrections({ entry, entries }: { entry: Entry; entries: Entry[] }) {
   );
 }
 
-function OutcomeView({ entry, entries, candidate, place }: { entry: Entry; entries: Entry[]; candidate: Candidate | undefined; place: Place }) {
+export function OutcomeView({ entry, entries, candidate, place }: { entry: Entry; entries: Entry[]; candidate: Candidate | undefined; place: Place }) {
   if (entry.entry.kind !== "outcome") return null;
   const o = entry.entry;
   return (
@@ -194,7 +195,7 @@ function OtherClaims({ candidate, cited, place }: { candidate: Candidate | undef
   );
 }
 
-function DecisionView({ entry, dossier, place }: { entry: Entry; dossier: DossierV1; place: Place }) {
+export function DecisionView({ entry, dossier, place }: { entry: Entry; dossier: { candidates: Candidate[]; entries: Entry[] }; place: Place }) {
   if (entry.entry.kind !== "decision") return null;
   const d = entry.entry;
   const candidate = dossier.candidates.find((c) => c.candidate_id === entry.candidate_id);
@@ -254,6 +255,23 @@ function DecisionView({ entry, dossier, place }: { entry: Entry; dossier: Dossie
   );
 }
 
+/** A candidate without a locked prediction: its row's reasons and its claims. */
+export function OtherCandidate({ candidate: c, place }: { candidate: Candidate; place: Place }) {
+  return (
+    <li className="space-y-1">
+      <p>
+        {c.row.drug_name ?? c.drug_ec_id} ({c.drug_ec_id}, {c.list}) <Id id={c.candidate_id} />
+      </p>
+      <RowReasons candidate={c} />
+      <ul className="ml-4 space-y-2">
+        {c.claims.map((claim) => (
+          <ClaimView key={claim.claim_id} claim={claim} place={place} />
+        ))}
+      </ul>
+    </li>
+  );
+}
+
 /** One stored revision: predictions with their claims, outcomes and corrections, then the other candidates and what was left out. */
 export function DossierView({ runId, dossier }: { runId: string; dossier: DossierV1 }) {
   const place: Place = { runId, revision: dossier.revision };
@@ -283,17 +301,7 @@ export function DossierView({ runId, dossier }: { runId: string; dossier: Dossie
         <h2 className="text-base font-semibold">Candidates without a locked prediction</h2>
         <ul className="space-y-3">
           {others.map((c) => (
-            <li key={c.candidate_id} className="space-y-1">
-              <p>
-                {c.row.drug_name ?? c.drug_ec_id} ({c.drug_ec_id}, {c.list}) <Id id={c.candidate_id} />
-              </p>
-              <RowReasons candidate={c} />
-              <ul className="ml-4 space-y-2">
-                {c.claims.map((claim) => (
-                  <ClaimView key={claim.claim_id} claim={claim} place={place} />
-                ))}
-              </ul>
-            </li>
+            <OtherCandidate key={c.candidate_id} candidate={c} place={place} />
           ))}
         </ul>
       </section>

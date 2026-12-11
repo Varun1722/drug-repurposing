@@ -15,7 +15,8 @@ import { getDossierRun, refreshReview, startDossierRun } from "../lib/dossier-re
 import { DECISION_POLICY_V2_SHA256, lockPrediction } from "../lib/dossier-registry"
 import { REDISTRIBUTABLE_LICENCES } from "../lib/evidence-records"
 import { DECISION, type Obj } from "./_dossier"
-import { INTERFERON, OPTIONS, OWNER, RA_DISEASE, RA_RAW, TERI, THAL, addEvidence, recordedInput, seedOverlap, seedRun } from "./_dossier-010c"
+import { INTERFERON, OPTIONS, OWNER, RA_DISEASE, RA_RAW, TERI, THAL, addEvidence, recordedInput, seedOverlap, seedRun, trialCapture } from "./_dossier-010c"
+import type { TrialCapture } from "../lib/ctgov"
 import { P49CD, P932, UDCA, cardAt, choiceOf, comparison, donorDesign, donorEvidence, donorRun, investigateInput, rejectedInput, udcaRun } from "./_transfer-010c"
 
 export const PEG = "EC:01244" // Pegaspargase, rank 4: its name crafted so PubMed cannot hold it (query_refused)
@@ -105,18 +106,7 @@ export async function raWorld(db: Db): Promise<RaWorld> {
     reviews[ec] = { ...s, review: read.reviews.find((r: Obj) => r.reviewId === s.reviewId)!.review }
   }
   assert.equal(reviews[TERI].review.proposal.verdict, "set_aside", "setup: Teriflunomide's proposal is set_aside")
-  const entry = {
-    ...structuredClone(DECISION.entry),
-    schema_version: 2,
-    verdict: "investigate",
-    rationale: OVERRIDE,
-    candidate: { list: "candidates", drug_ec_id: TERI },
-    disease: { ...RA_DISEASE },
-    cites: { claim_ids: [], evidence_ids: [], review_id: reviews[TERI].reviewId, edge_ids: [reviews[TERI].edgeIds[0]] },
-    policy: { id: "heisenberg.decision.v2", sha256: DECISION_POLICY_V2_SHA256 },
-  }
-  const locked = await lockPrediction(db, OWNER, runId, { candidateId: ids[TERI], entry: entry as never })
-  assert.ok(locked, "setup: the v2 decision locks")
+  const decisionId = await lockV2(db, runId, ids[TERI], TERI, reviews[TERI], "investigate", OVERRIDE)
   return {
     runId,
     ids,
@@ -124,8 +114,25 @@ export async function raWorld(db: Db): Promise<RaWorld> {
     searchIds: { [INTERFERON]: inter.searchId, [TERI]: teri.searchId, [THAL]: thal.searchId },
     traceIds: { [INTERFERON]: inter.traceIds, [TERI]: teri.traceIds, [THAL]: thal.traceIds },
     reviews,
-    decisionId: locked.entryId,
+    decisionId,
   }
+}
+
+/** Lock the recorded decision's wording as a v2 decision of `ec` citing `review` and its first edge; its entry id. */
+export async function lockV2(db: Db, runId: string, candidateId: string, ec: string, review: { reviewId: string; edgeIds: string[] }, verdict: string, rationale: string): Promise<string> {
+  const entry = {
+    ...structuredClone(DECISION.entry),
+    schema_version: 2,
+    verdict,
+    rationale,
+    candidate: { list: "candidates", drug_ec_id: ec },
+    disease: { ...RA_DISEASE },
+    cites: { claim_ids: [], evidence_ids: [], review_id: review.reviewId, edge_ids: [review.edgeIds[0]] },
+    policy: { id: "heisenberg.decision.v2", sha256: DECISION_POLICY_V2_SHA256 },
+  }
+  const locked = await lockPrediction(db, OWNER, runId, { candidateId, entry: entry as never })
+  assert.ok(locked, "setup: the v2 decision locks")
+  return locked.entryId
 }
 
 export interface DonorWorld {
@@ -136,19 +143,47 @@ export interface DonorWorld {
   firstReviewId: string
   /** The review appended after the transfer (its known_for and resembles edges point into the transfer). */
   secondReviewId: string
+  /** The donor endpoint's basis: the first review's strongest support edge. */
+  basisEdgeId: string
 }
 
-/** The 932d… donor run: UDCA's evidence, a review, the transfer_for_investigation, then a review with the transfer edges. */
+/**
+ * The 932d… donor run: UDCA's evidence, a review, the transfer_for_investigation (its donor endpoint based on the first
+ * review's strongest support edge), then a review with the transfer edges.
+ */
 export async function donorWorld(db: Db): Promise<DonorWorld> {
   const { runId, candidateId } = await udcaRun(db)
   const ev = await donorEvidence(db, runId, candidateId!)
   assert.ok(await startDossierRun(db, OWNER, runId, OPTIONS))
   const first = (await refreshReview(db, OWNER, runId, candidateId!))!
+  const review = (await getDossierRun(db, OWNER, runId))!.reviews.find((r: Obj) => r.reviewId === first.reviewId)!.review
+  const basisEdgeId = first.edgeIds[review.strongest.support as number]
+  assert.ok(basisEdgeId, "setup: the first review has a strongest support edge")
   const design = await donorDesign(db, runId, candidateId!, ev.traceIds)
-  const t = await saveTransfer(db, OWNER, runId, { candidateId: candidateId!, comparison: comparison(P932), choice: choiceOf(1, [UDCA]), transfer: investigateInput(design) } as never)
+  const t = await saveTransfer(db, OWNER, runId, { candidateId: candidateId!, comparison: comparison(P932), choice: choiceOf(1, [UDCA]), transfer: investigateInput(design, basisEdgeId) } as never)
   assert.ok(t, "setup: the transfer saves")
   const second = (await refreshReview(db, OWNER, runId, candidateId!))!
-  return { runId, candidateId: candidateId!, transferId: t.transferId, firstReviewId: first.reviewId, secondReviewId: second.reviewId }
+  return { runId, candidateId: candidateId!, transferId: t.transferId, firstReviewId: first.reviewId, secondReviewId: second.reviewId, basisEdgeId }
+}
+
+/**
+ * A matched trial capture for `drug` whose search the halt read cut short (S-F2): `page1` leaves page 1
+ * `not_requested: stopped: halt_failed`; `last` fetches the page and stops the last study request the same way.
+ */
+export function haltFailedTrials(drug: string, where: "page1" | "last"): TrialCapture {
+  const c = trialCapture(drug, "matched")
+  const stopped = { state: "not_requested", reason: "stopped: halt_failed", attempts: 0, http_status: null, retrieved_at: null, bytes: null }
+  const requests = where === "page1" ? [c.requests[0], { ...c.requests[1], ...stopped }] : [...c.requests.slice(0, -1), { ...c.requests.at(-1)!, ...stopped }]
+  return { ...c, requests } as TrialCapture
+}
+
+/** A run with Teriflunomide only, its trials from `trials`, both traces read with nothing confirmed, and one review. */
+export async function trialsWorld(db: Db, trials: TrialCapture): Promise<{ runId: string; candidateId: string; reviewId: string }> {
+  const { runId, ids } = await seedRun(db, [TERI])
+  await addEvidence(db, runId, ids[TERI], { ec: TERI, trials, support: { entails: [] }, contrary: { entails: [] } })
+  assert.ok(await startDossierRun(db, OWNER, runId, OPTIONS))
+  const r = (await refreshReview(db, OWNER, runId, ids[TERI]))!
+  return { runId, candidateId: ids[TERI], reviewId: r.reviewId }
 }
 
 /** The 49cd… run: every card no_known_drug, so the transfer is rejected no_donor_drug, with no drug. */

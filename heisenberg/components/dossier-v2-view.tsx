@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { ClaimView, Field, Id, pinText, type Place } from "@/components/dossier-view";
+import { ClaimView, Corrections, DecisionView, Field, Id, OtherCandidate, OutcomeView, pinText, type Place } from "@/components/dossier-view";
+import type { RunManifestV1 } from "@/lib/candidate-records";
 import type { DossierV2 } from "@/lib/dossier-export";
 import { checkRender } from "@/lib/dossier-export-v2";
-import { DossierError } from "@/lib/dossier-registry";
+import { DossierError, OVERRIDE_PREFIX } from "@/lib/dossier-registry";
+import { LICENCES_BY_SOURCE } from "@/lib/evidence-records";
 
 // The readable view of one stored schema revision 2 body (010c4, D5): rendered only after checkRender passes, under
 // fixed labels from the parsed export; no generated prose, no fetch. Every text is the stored one, escaped by React.
@@ -11,13 +13,36 @@ type Review = DossierV2["dossier_reviews"][number];
 type Edge = DossierV2["edges"][number];
 type Entry = DossierV2["entries"][number];
 type Transfer = DossierV2["transfers"][number];
+type Sources = Review["review"]["sources"];
 
 const SOURCE_NAMES = ["trials", "support", "contrary"] as const;
+const HALT_FAILED = "stopped: halt_failed";
+const STATUS_CHECK_FAILED = "status check failed";
 
 const pointerHref = (place: Place, edgeId: string) => `/research-center/runs/${place.runId}/pointer/${edgeId}?revision=${place.revision}`;
 
-/** A source's stored state in the page's words: a halt read that failed is "status check failed" (the run was not stopped). */
-const stateWords = (state: string) => state.replace("stopped: halt_failed", "status check failed");
+/** Whether a carried search or trace ended because its halt read failed (a request or the discovery stopped with halt_failed). */
+function haltFailed(recordId: string | null, dossier: DossierV2): boolean {
+  const search = dossier.trial_searches.find((t) => t.search_id === recordId)?.search;
+  if (search !== undefined) return search.requests.some((r) => r.reason === HALT_FAILED);
+  const trace = dossier.literature_traces.find((t) => t.trace_id === recordId)?.trace;
+  return trace !== undefined && (trace.requests.some((r) => r.reason === HALT_FAILED) || trace.discovery.reason === HALT_FAILED);
+}
+
+/**
+ * A review's stored strings in the page's words: a halt read that failed reads "status check failed" (the run was not
+ * stopped), both where the review names it and where a source whose carried record halted that way names its own state.
+ */
+function wordsOf(sources: Sources, dossier: DossierV2): (text: string) => string {
+  const swaps: [string, string][] = [];
+  for (const n of SOURCE_NAMES) {
+    const s = sources[n];
+    if (s.completed || s.state === HALT_FAILED || !haltFailed(s.record_id, dossier)) continue;
+    for (const prefix of [`${n}: `, `${n} (`, `${n} search `]) swaps.push([`${prefix}${s.state}`, `${prefix}${STATUS_CHECK_FAILED}`]);
+  }
+  swaps.push([HALT_FAILED, STATUS_CHECK_FAILED]);
+  return (text) => swaps.reduce((t, [from, to]) => t.replaceAll(from, to), text);
+}
 
 function EdgeLink({ edge, place }: { edge: Edge; place: Place }) {
   const e = edge.edge;
@@ -37,16 +62,21 @@ function EdgeLink({ edge, place }: { edge: Edge; place: Place }) {
 /** Why the candidate was retrieved: each retrieval source's rank and the population it ranks in; they share graph lineage. */
 function WhyRetrieved({ edges, dossier, place }: { edges: Edge[]; dossier: DossierV2; place: Place }) {
   const reasons = edges.filter((e) => e.edge.relation === "retrieved_for" || e.edge.relation === "known_for" || e.edge.relation === "resembles");
-  const eligible = dossier.dossier_run?.dossier_run.selection.n_eligible;
+  // The stage 1 table a rank is taken in: the candidate's manifest's coverage of the candidates list.
   const population = (e: Edge) => {
     const p = e.edge.pointer;
     if (p.kind === "overlap_field") {
       const rows = dossier.overlap_records.find((o) => o.overlap_record_id === p.record_id)?.record.result.rows.length;
       return `among ${rows ?? "?"} treatment-overlap rows`;
     }
-    if (p.kind === "candidate_field" && p.path?.[0] === "matrix") return `among ${eligible ?? "?"} eligible candidates (MATRIX)`;
-    if (p.kind === "candidate_field" && p.path?.[0] === "txgnn") return "among the candidates TxGNN scored (exploratory)";
-    return null;
+    const source = p.kind === "candidate_field" ? p.path?.[0] : undefined;
+    if (source !== "matrix" && source !== "txgnn") return null;
+    const manifestId = dossier.candidates.find((c) => c.candidate_id === p.record_id)?.manifest_id;
+    // Checked against the manifest schema by the export's rebuild.
+    const manifest = dossier.manifests.find((m) => m.manifest_id === manifestId)?.manifest as RunManifestV1 | undefined;
+    const counts = manifest?.envelope.coverage?.candidates;
+    if (counts === undefined) return "population not recorded";
+    return source === "matrix" ? `among ${counts.both + counts.matrix_only} candidates MATRIX scored` : `among ${counts.both + counts.txgnn_only} candidates TxGNN scored (exploratory)`;
   };
   return (
     <section className="space-y-1">
@@ -73,7 +103,18 @@ function SideView({ title, edge, none, place }: { title: string; edge: Edge | un
   );
 }
 
-function SourcesView({ sources }: { sources: Review["review"]["sources"] }) {
+/** Why no support is shown: the support search's gaps, as the review words the contradiction's (never "none" for a search that did not run). */
+function noSupportReason(r: Review["review"], say: (text: string) => string): string {
+  const s = r.sources.support;
+  const parts = [
+    ...(s.completed ? [] : [say(`support search ${s.state}`)]),
+    ...(r.claims.support.unconfirmed_passages > 0 ? [`${r.claims.support.unconfirmed_passages} support passages await confirmation`] : []),
+    ...(s.unread.length > 0 ? [`${s.unread.length} support records unread`] : []),
+  ];
+  return parts.length === 0 ? "no confirmed supporting passage in the searches below" : `no confirmed support, but: ${parts.join("; ")}`;
+}
+
+function SourcesView({ sources, say }: { sources: Sources; say: (text: string) => string }) {
   const unavailable = SOURCE_NAMES.filter((n) => !sources[n].completed);
   const partial = SOURCE_NAMES.filter((n) => sources[n].completed && sources[n].coverage.capped);
   return (
@@ -84,7 +125,7 @@ function SourcesView({ sources }: { sources: Review["review"]["sources"] }) {
           <ul className="ml-4 list-disc">
             {unavailable.map((n) => (
               <li key={n}>
-                {n}: {stateWords(sources[n].state)}
+                {say(`${n}: ${sources[n].state}`)}
               </li>
             ))}
           </ul>
@@ -106,11 +147,14 @@ function SourcesView({ sources }: { sources: Review["review"]["sources"] }) {
   );
 }
 
-function LockedDecision({ entry, reviews, edges, place }: { entry: Entry; reviews: Review[]; edges: Edge[]; place: Place }) {
+function LockedDecision({ entry, dossier, place }: { entry: Entry; dossier: DossierV2; place: Place }) {
   const d = entry.entry;
   if (d.kind !== "decision") return null;
-  const review = d.schema_version === 2 ? reviews.find((v) => v.review_id === d.cites.review_id) : undefined;
-  const override = review !== undefined && review.review.proposal.verdict !== d.verdict;
+  const review = d.schema_version === 2 ? dossier.dossier_reviews.find((v) => v.review_id === d.cites.review_id) : undefined;
+  // An override names what it overrode: the cited review's proposal.
+  const overridden = review !== undefined && review.review.proposal.verdict !== d.verdict ? review : undefined;
+  const outcomes = dossier.entries.filter((e) => e.refers_to === entry.entry_id && e.entry.kind === "outcome");
+  const candidate = dossier.candidates.find((c) => c.candidate_id === entry.candidate_id);
   return (
     <section className="space-y-1">
       <h4 className="font-medium">Locked decision</h4>
@@ -120,8 +164,14 @@ function LockedDecision({ entry, reviews, edges, place }: { entry: Entry; review
         </Field>
         <Field label="Verdict">{d.verdict}</Field>
         <Field label="Statement">{d.statement}</Field>
-        <Field label="Rationale">{d.rationale}</Field>
-        {override && <Field label="Override">Override reason: {d.rationale}</Field>}
+        {overridden === undefined ? (
+          <Field label="Rationale">{d.rationale}</Field>
+        ) : (
+          <Field label="Override">
+            of review {overridden.seq}&apos;s proposal ({overridden.review.proposal.verdict}, rule {overridden.review.proposal.rule}). Override reason:{" "}
+            {d.rationale.startsWith(OVERRIDE_PREFIX) ? d.rationale.slice(OVERRIDE_PREFIX.length).trim() : d.rationale}
+          </Field>
+        )}
         {d.schema_version === 2 && (
           <>
             <Field label="Cited review">
@@ -130,7 +180,7 @@ function LockedDecision({ entry, reviews, edges, place }: { entry: Entry; review
             <Field label="Cited edges">
               <ul>
                 {d.cites.edge_ids.map((id) => {
-                  const edge = edges.find((e) => e.edge_id === id);
+                  const edge = dossier.edges.find((e) => e.edge_id === id);
                   return <li key={id}>{edge === undefined ? <Id id={id} /> : <EdgeLink edge={edge} place={place} />}</li>;
                 })}
               </ul>
@@ -144,6 +194,10 @@ function LockedDecision({ entry, reviews, edges, place }: { entry: Entry; review
           {d.policy.id} ({d.policy.sha256})
         </Field>
       </dl>
+      <Corrections entry={entry} entries={dossier.entries} />
+      {outcomes.map((o) => (
+        <OutcomeView key={o.entry_id} entry={o} entries={dossier.entries} candidate={candidate} place={place} />
+      ))}
     </section>
   );
 }
@@ -154,10 +208,12 @@ function CandidateDossier({ review, dossier, place }: { review: Review; dossier:
   const candidate = dossier.candidates.find((c) => c.candidate_id === review.candidate_id);
   const edges = dossier.edges.filter((e) => e.review_id === review.review_id);
   const reviews = dossier.dossier_reviews.filter((v) => v.candidate_id === review.candidate_id);
-  const decision = dossier.entries.find((e) => e.candidate_id === review.candidate_id && e.entry.kind === "decision");
-  const locked = decision?.entry.kind === "decision" ? decision.entry : undefined;
+  const decisions = dossier.entries.filter((e) => e.candidate_id === review.candidate_id && e.entry.kind === "decision");
+  const locked = decisions[0]?.entry.kind === "decision" ? decisions[0].entry : undefined;
   const disease = dossier.dossier_run?.dossier_run.disease;
   const at = (ordinal: number | null) => (ordinal === null ? undefined : edges[ordinal]);
+  const say = wordsOf(r.sources, dossier);
+  const endpoint = locked?.endpoint ?? r.lead.endpoint;
   return (
     <section className="space-y-3 rounded-lg border p-4">
       <h3 className="text-base font-semibold">
@@ -167,15 +223,21 @@ function CandidateDossier({ review, dossier, place }: { review: Review; dossier:
             ; subtype {disease.subtype.members.join(", ") || "none"}, subtype resolvable {String(disease.subtype.subtype_resolvable)}
           </>
         )}
-        ) → {locked?.proposed_effect ?? r.lead.proposed_effect} → {pinText(locked?.endpoint ?? r.lead.endpoint)}
+        ) → proposed effect: {locked?.proposed_effect ?? r.lead.proposed_effect} → endpoint:{" "}
+        {endpoint.state === "pinned" ? endpoint.value : `unknown (${pinText(endpoint)})`}
       </h3>
       <p>
         Review {review.seq} of {reviews.length}, recorded {review.created_at} <Id id={review.review_id} />
       </p>
       <WhyRetrieved edges={edges} dossier={dossier} place={place} />
       <div className="grid grid-cols-2 gap-3">
-        <SideView title="Support" edge={at(r.strongest.support)} none={null} place={place} />
-        <SideView title="Strongest applicable contradiction" edge={at(r.strongest.contradiction)} none={r.strongest.none_reason} place={place} />
+        <SideView title="Support" edge={at(r.strongest.support)} none={noSupportReason(r, say)} place={place} />
+        <SideView
+          title="Strongest applicable contradiction"
+          edge={at(r.strongest.contradiction)}
+          none={r.strongest.none_reason === null ? null : say(r.strongest.none_reason)}
+          place={place}
+        />
       </div>
       {r.benefit_and_harm_same_study.length > 0 && (
         <section>
@@ -187,32 +249,35 @@ function CandidateDossier({ review, dossier, place }: { review: Review; dossier:
           </ul>
         </section>
       )}
-      <p>Independent studies: {candidate?.support.independent_observations ?? "none reviewed"}</p>
-      <SourcesView sources={r.sources} />
+      <p>Independent supporting studies: {candidate?.support.independent_observations ?? "none reviewed"}</p>
+      <SourcesView sources={r.sources} say={say} />
       <section>
         <h4 className="font-medium">Unknowns</h4>
         <ul className="ml-4 list-disc">
           {r.unknowns.map((u) => (
             <li key={`${u.kind}:${u.text}`}>
-              {u.kind}: {u.text}
+              {u.kind}: {say(u.text)}
             </li>
           ))}
         </ul>
       </section>
       <dl className="space-y-1">
-        <Field label="Next check">{r.next_check.text}</Field>
+        <Field label="Next check">{say(r.next_check.text)}</Field>
         <Field label="Proposal">
-          {r.proposal.verdict}, rule {r.proposal.rule}: {r.proposal.reasons.join("; ")} (a pinned rule&apos;s proposal; the decision is the human&apos;s)
+          {r.proposal.verdict}, rule {r.proposal.rule}: {r.proposal.reasons.map(say).join("; ")} (a pinned rule&apos;s proposal; the decision is the human&apos;s)
         </Field>
         <Field label="Rule hashes">
           verdict {r.rules.verdict_sha256}, contradiction {r.rules.contradiction_sha256}, next check {r.rules.next_check_sha256}
         </Field>
         <Field label="Coverage">
           {r.coverage.state}
-          {r.coverage.reasons.length > 0 && <>: {r.coverage.reasons.join("; ")}</>}
+          {r.coverage.reasons.length > 0 && <>: {r.coverage.reasons.map(say).join("; ")}</>}
         </Field>
       </dl>
-      {decision === undefined ? <p>No locked decision in this revision.</p> : <LockedDecision entry={decision} reviews={reviews} edges={dossier.edges} place={place} />}
+      {decisions.length === 0 && <p>No locked decision in this revision.</p>}
+      {decisions.map((e) => (
+        <LockedDecision key={e.entry_id} entry={e} dossier={dossier} place={place} />
+      ))}
       <section>
         <h4 className="font-medium">Edges of this review</h4>
         <ol className="ml-4 list-decimal">
@@ -237,7 +302,9 @@ function CandidateDossier({ review, dossier, place }: { review: Review; dossier:
 /** The analogue transfer: the donor observations, then the prediction block apart from them; a rejection with its reason, no replacement drug. */
 function TransferView({ transfer, dossier, place }: { transfer: Transfer; dossier: DossierV2; place: Place }) {
   const t = transfer.transfer;
-  const side = (title: string, s: typeof t.support) => {
+  const basis = dossier.edges.find((e) => e.edge_id === t.donor_endpoint.basis);
+  const side = (title: string, name: "support" | "counter") => {
+    const s = t[name];
     const found = dossier.edges.find((e) => e.edge_id === s.edge_id);
     return (
     <div className="space-y-1 rounded border p-2">
@@ -245,7 +312,7 @@ function TransferView({ transfer, dossier, place }: { transfer: Transfer; dossie
       {found === undefined ? <p>none</p> : <EdgeLink edge={found} place={place} />}
       {s.context !== null && (
         <dl className="space-y-1">
-          <Field label="Population">{s.context.population}</Field>
+          <Field label="Population">{s.context.population ?? `omitted: ${transfer.omitted.find((o) => o.path[0] === name)?.reason}`}</Field>
           <Field label="Design">{s.context.design.join(", ")}</Field>
           <Field label="Endpoint">{pinText(s.context.endpoint)}</Field>
         </dl>
@@ -267,10 +334,16 @@ function TransferView({ transfer, dossier, place }: { transfer: Transfer; dossie
         <h4 className="font-medium">Observations in the donor</h4>
         <Field label="Donor endpoint">
           {t.donor_endpoint.kind}: {t.donor_endpoint.reason}
+          {basis !== undefined && (
+            <>
+              {" "}
+              (basis: <EdgeLink edge={basis} place={place} />)
+            </>
+          )}
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          {side("Best supporting observation", t.support)}
-          {side("Best counter-observation", t.counter)}
+          {side("Best supporting observation", "support")}
+          {side("Best counter-observation", "counter")}
         </div>
         <Field label="Missing link">
           {t.missing_link.kind}: {t.missing_link.text}
@@ -323,6 +396,17 @@ export function DossierV2View({ runId, dossier }: { runId: string; dossier: Doss
   const newest = [...new Map(dossier.dossier_reviews.map((v) => [v.candidate_id, v])).values()];
   const order = new Map((run?.selection.selected ?? []).map((s, n) => [s.candidate_id, n]));
   newest.sort((a, b) => (order.get(a.candidate_id) ?? Infinity) - (order.get(b.candidate_id) ?? Infinity));
+  const reviewed = new Set(newest.map((v) => v.candidate_id));
+  const unreviewedSelected = (run?.selection.selected ?? []).filter((s) => !reviewed.has(s.candidate_id));
+  // Candidates the registry or 007b claims speak of without a review (a 009-style run, or a review step that failed).
+  const withEntries = new Set(dossier.entries.map((e) => e.candidate_id));
+  const unreviewed = dossier.candidates.filter((c) => !reviewed.has(c.candidate_id) && (c.claims.length > 0 || withEntries.has(c.candidate_id)));
+  const unreviewedDecisions = dossier.entries.filter((e) => e.entry.kind === "decision" && !reviewed.has(e.candidate_id));
+  const decided = new Set(unreviewedDecisions.map((e) => e.candidate_id));
+  const terms = new Map<string, { source: string; licence: string; attribution: string }>();
+  for (const t of dossier.trial_searches) terms.set(`clinicaltrials_gov:${t.search.terms.licence}`, { source: "clinicaltrials_gov", ...t.search.terms });
+  for (const t of dossier.literature_traces) for (const x of t.trace.terms) terms.set(`${x.source}:${x.licence}`, x);
+  if (dossier.counts.passages > 0) terms.set("pubmed_record", { source: "pubmed_record", licence: LICENCES_BY_SOURCE.pubmed_record.licences.join(", "), attribution: LICENCES_BY_SOURCE.pubmed_record.attribution });
   return (
     <main className="mx-auto max-w-4xl space-y-6 p-6 text-sm">
       <header className="space-y-1">
@@ -350,6 +434,33 @@ export function DossierV2View({ runId, dossier }: { runId: string; dossier: Doss
       {newest.map((v) => (
         <CandidateDossier key={v.review_id} review={v} dossier={dossier} place={place} />
       ))}
+      {unreviewedSelected.length > 0 && (
+        <section className="space-y-1">
+          <h2 className="text-base font-semibold">Selected without a review</h2>
+          <ul className="ml-4 list-disc">
+            {unreviewedSelected.map((s) => (
+              <li key={s.candidate_id}>
+                {s.drug_name} ({s.drug_ec_id}): no review in this revision <Id id={s.candidate_id} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {unreviewedDecisions.map((e) => (
+        <DecisionView key={e.entry_id} entry={e} dossier={dossier} place={place} />
+      ))}
+      {unreviewed.some((c) => !decided.has(c.candidate_id)) && (
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold">Candidates without a review or a locked prediction</h2>
+          <ul className="space-y-3">
+            {unreviewed
+              .filter((c) => !decided.has(c.candidate_id))
+              .map((c) => (
+                <OtherCandidate key={c.candidate_id} candidate={c} place={place} />
+              ))}
+          </ul>
+        </section>
+      )}
       {run !== undefined && (
         <section className="space-y-1">
           <h2 className="text-base font-semibold">Not selected</h2>
@@ -359,7 +470,8 @@ export function DossierV2View({ runId, dossier }: { runId: string; dossier: Doss
             <ul className="ml-4 list-disc">
               {run.selection.not_selected.map((n) => (
                 <li key={n.candidate_id}>
-                  {n.drug_ec_id}, rank {n.rank}: {n.reason} <Id id={n.candidate_id} />
+                  {dossier.candidates.find((c) => c.candidate_id === n.candidate_id)?.row.drug_name ?? n.drug_ec_id} ({n.drug_ec_id}), rank {n.rank}: {n.reason}{" "}
+                  <Id id={n.candidate_id} />
                 </li>
               ))}
             </ul>
@@ -371,6 +483,7 @@ export function DossierV2View({ runId, dossier }: { runId: string; dossier: Doss
       ))}
       <section className="space-y-1">
         <h2 className="text-base font-semibold">Omitted</h2>
+        {dossier.omitted.length === 0 && dossier.counts.passages_omitted === 0 && dossier.transfers.every((t) => t.omitted.length === 0) && <p>None.</p>}
         <ul className="ml-4 list-disc">
           {dossier.omitted.map((o) => (
             <li key={o.evidence_id}>
@@ -386,7 +499,28 @@ export function DossierV2View({ runId, dossier }: { runId: string; dossier: Doss
                 </li>
               ))
           )}
+          {dossier.transfers.flatMap((t) =>
+            t.omitted.map((o) => (
+              <li key={`${t.transfer_id}:${o.path.join(".")}`}>
+                Transfer <Id id={t.transfer_id} /> {o.path.join(".")}: {o.reason}
+              </li>
+            ))
+          )}
         </ul>
+      </section>
+      <section className="space-y-1">
+        <h2 className="text-base font-semibold">Sources and terms</h2>
+        {terms.size === 0 ? (
+          <p>None.</p>
+        ) : (
+          <ul className="ml-4 list-disc">
+            {[...terms.entries()].map(([key, x]) => (
+              <li key={key}>
+                {x.source} ({x.licence}): {x.attribution}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
       <section className="space-y-1">
         <h2 className="text-base font-semibold">Not exported</h2>

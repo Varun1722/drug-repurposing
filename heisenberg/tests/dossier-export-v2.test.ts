@@ -32,6 +32,8 @@ import { GateBGuardError } from "../lib/gate-b-guard"
 import { saveTransfer } from "../lib/analogue-transfer"
 import { readFileSync } from "node:fs"
 import {
+  ARAVA_RAW,
+  AUBAGIO_RAW,
   blockNetwork,
   canonical,
   decisionEntry,
@@ -70,7 +72,7 @@ import {
   type ExportedV2,
   type RaWorld,
 } from "./_export-010c4"
-import { P932, UDCA, choiceOf, comparison, donorDesign, donorEvidence, investigateInput, passageText, udcaRun } from "./_transfer-010c"
+import { COUNTER, P932, SUPPORT, UDCA, choiceOf, comparison, donorDesign, donorEvidence, investigateInput, passageText, udcaRun } from "./_transfer-010c"
 
 const BLOCKED = (JSON.parse(readFileSync(new URL("../lib/recorded/gate-b-v3-blocked.json", import.meta.url), "utf8")) as Obj).cases as Obj[]
 const HELD_OUT = BLOCKED.find((c) => c.partition === "held_out")!
@@ -215,7 +217,7 @@ describe("revision 2 carries every kind whole, with created_at and sha256", () =
     const w = await donorWorld(store.db)
     const d = (await exportV2(store.db, w.runId)).dossier
     const [t] = await rowsOf(store.pg, "analogue_transfers", w.runId)
-    assert.deepEqual(d.transfers, [{ transfer_id: w.transferId, candidate_id: w.candidateId, created_at: t.created, transfer_sha256: t.transfer_sha256, transfer: t.transfer }])
+    assert.deepEqual(d.transfers, [{ transfer_id: w.transferId, candidate_id: w.candidateId, created_at: t.created, transfer_sha256: t.transfer_sha256, transfer: t.transfer, omitted: [] }])
     assert.ok(d.edges.some((e: Obj) => e.edge.pointer.kind === "profile_field" && e.edge.pointer.record_id === w.transferId), "the transfer edges are carried")
     const r = await rejectedWorld(store.db)
     const rd = (await exportV2(store.db, r.runId)).dossier
@@ -539,4 +541,132 @@ describe("revision 1 is unchanged", () => {
       assert.ok(await exportDossier(store.db, OWNER, runId, v2Options()))
     })
   }
+})
+
+// ---------- review round: races (m1, conflict between reads), transfer contexts (C-F3), revision 1 bytes (case 8) ----------
+
+describe("review round: records saved during an export (neon-http stand-in)", () => {
+  let n: Store
+  before(async () => void (n = await neonStore()))
+  after(() => n.close())
+
+  it("m1: a transfer committed between the loads and the insert, dated within records_as_of: conflict, no row; a retry carries it", async () => {
+    const { runId, candidateId } = await udcaRun(n.db)
+    const ev = await donorEvidence(n.db, runId, candidateId!)
+    assert.ok(await startDossierRun(n.db, OWNER, runId, OPTIONS))
+    await refreshReview(n.db, OWNER, runId, candidateId!)
+    const design = await donorDesign(n.db, runId, candidateId!, ev.traceIds)
+    let sneaked: string | null = null
+    n.hook!.before = async (sql) => {
+      if (sneaked !== null || !/insert\s+into\s+"?dossier_exports/i.test(sql)) return
+      const t = await saveTransfer(n.db, OWNER, runId, { candidateId, comparison: comparison(P932), choice: choiceOf(1, [UDCA]), transfer: investigateInput(design) } as never)
+      sneaked = t!.transferId
+      await withUserTriggersOff(n.pg, "analogue_transfers", `UPDATE analogue_transfers SET created_at = (SELECT min(created_at) FROM candidate_hypotheses WHERE run_id = $1) WHERE id = $2`, [runId, sneaked])
+    }
+    try {
+      await assert.rejects(exportDossier(n.db, OWNER, runId, v2Options()), isKind("conflict"))
+    } finally {
+      n.hook!.before = null
+    }
+    assert.ok(sneaked, "setup: the transfer was saved between the loads and the insert")
+    assert.equal(await exportsOf(n, runId), 0, "nothing written")
+    const retry = (await exportDossier(n.db, OWNER, runId, v2Options()))!
+    assert.ok((await storedBody(n.pg, runId, retry.revision))!.body.includes(sneaked))
+  })
+
+  it("a candidate, the dossier run and the candidate's review saved between the export's reads: conflict (never an assert), no row; a retry carries them", async () => {
+    const { runId, ids } = await seedRun(n.db, [TERI])
+    let review: string | null = null
+    n.hook!.before = async (sql) => {
+      // Before the dossier run read (the statement selecting its stored sha256), after the candidate read.
+      if (review !== null || !/dossier_run_sha256/.test(sql)) return
+      const { saveRecordedCandidate } = await import("../lib/candidate-records")
+      const { recordedInput } = await import("./_dossier-010c")
+      const saved = (await saveRecordedCandidate(n.db, OWNER, runId, { ...recordedInput(), pick: { list: "candidates", drugEcId: THAL } } as never))!
+      assert.ok(await startDossierRun(n.db, OWNER, runId, OPTIONS))
+      review = (await refreshReview(n.db, OWNER, runId, saved.candidateId))!.reviewId
+    }
+    try {
+      await assert.rejects(exportDossier(n.db, OWNER, runId, v2Options()), isKind("conflict"))
+    } finally {
+      n.hook!.before = null
+    }
+    assert.ok(review, "setup: saved between the candidate read and the dossier run read")
+    assert.equal(await exportsOf(n, runId), 0, "nothing written")
+    const retry = (await exportDossier(n.db, OWNER, runId, v2Options()))!
+    const body = JSON.parse((await storedBody(n.pg, runId, retry.revision))!.body)
+    assert.ok(body.dossier_reviews.some((r: Obj) => r.review_id === review))
+    assert.ok(body.candidates.some((c: Obj) => c.candidate_id !== ids[TERI]))
+  })
+})
+
+describe("review round: transfer contexts under the rights policy (C-F3)", () => {
+  it("without PMC:CC BY, the contexts quoting a passage are omitted with the licence reason; with full rights the stored transfer verbatim", async () => {
+    const w = await donorWorld(store.db)
+    const [row] = await rowsOf(store.pg, "analogue_transfers", w.runId)
+    const full = await exportV2(store.db, w.runId)
+    assert.deepEqual([full.dossier.transfers[0].transfer, full.dossier.transfers[0].omitted], [row.transfer, []])
+    const narrow = await exportV2(store.db, w.runId, { rights: { licences: NO_CC_BY } })
+    const item = narrow.dossier.transfers[0]
+    for (const quoted of [SUPPORT.population, SUPPORT.endpoint, COUNTER.population, COUNTER.endpoint]) assert.ok(!narrow.body.includes(quoted), `no quoted text: ${quoted}`)
+    const reason = "licence_not_in_rights_policy: PMC:CC BY"
+    for (const side of ["support", "counter"]) {
+      assert.equal(item.transfer[side].context.population, null)
+      assert.deepEqual(item.transfer[side].context.endpoint, { state: "not_reported", reason })
+    }
+    assert.deepEqual(
+      (item.omitted as Obj[]).map((o) => [o.path.join("."), o.reason]).sort(),
+      ["counter.context.endpoint", "counter.context.population", "support.context.endpoint", "support.context.population"].map((p) => [p, reason])
+    )
+    assert.equal(item.transfer_sha256, row.transfer_sha256, "the stored transfer's hash")
+    assert.equal((await readDossierExport(store.db, OWNER, w.runId, narrow.revision))!.body, narrow.body)
+  })
+})
+
+describe("revision 1 bytes recorded before 010c4 (failure case 8)", () => {
+  const FIXTURES = new URL("./fixtures/", import.meta.url)
+  // Recorded with the code at c1174ab (before 010c4): the 009 seeded run (decision, outcome, correction) exported as
+  // revision 1 at as_of_seq 3, rights CC0-1.0; the body, and the run's stored rows (artifact content from the fixtures).
+  const BODY = readFileSync(new URL("dossier-export-rev1-009.recorded.json", FIXTURES), "utf8")
+  const RECORD = JSON.parse(readFileSync(new URL("dossier-export-rev1-009.rows.recorded.json", FIXTURES), "utf8")) as Obj
+  const ORDER = ["runs", "run_manifests", "candidate_hypotheses", "claim_records", "evidence_records", "dossier_entries", "dossier_exports"]
+
+  /** A fresh database holding the recorded run's rows as stored (with or without its stored export row). */
+  async function restored(withExport: boolean): Promise<Store> {
+    const s = await pgliteStore()
+    for (const a of RECORD.rows.evidence_artifacts as Obj[]) {
+      const content = [ARAVA_RAW, AUBAGIO_RAW].find((b) => sha256(b) === a.sha256)
+      assert.ok(content, `artifact ${a.sha256} is a recorded fixture`)
+      await s.pg.query(`INSERT INTO evidence_artifacts (sha256, bytes, media_type, content, created_at) VALUES ($1, $2, $3, $4, $5)`, [a.sha256, a.bytes, a.media_type, content, a.created_at])
+    }
+    for (const table of ORDER) {
+      if (table === "dossier_exports" && !withExport) continue
+      await withUserTriggersOff(s.pg, table, `INSERT INTO ${table} OVERRIDING SYSTEM VALUE SELECT * FROM json_populate_recordset(NULL::${table}, $1::json)`, [JSON.stringify(RECORD.rows[table])])
+    }
+    return s
+  }
+
+  it("the stored body reads back byte for byte, and an export at the same pins returns it", async () => {
+    const s = await restored(true)
+    try {
+      const o = exportOptions({ asOfSeq: 3, rights: { licences: ["CC0-1.0"] } })
+      assert.equal((await readDossierExport(s.db, OWNER, RECORD.run_id, 1))!.body, BODY)
+      const again = (await exportDossier(s.db, OWNER, RECORD.run_id, o))!
+      assert.deepEqual([again.exportId, again.revision, again.bodySha256], [RECORD.export.exportId, 1, sha256(BODY)])
+    } finally {
+      await s.close()
+    }
+  })
+
+  it("the same stored records exported now as revision 1 give the recorded bytes", async () => {
+    const s = await restored(false)
+    try {
+      const o = exportOptions({ asOfSeq: 3, rights: { licences: ["CC0-1.0"] } })
+      const out = (await exportDossier(s.db, OWNER, RECORD.run_id, o))!
+      assert.equal(out.revision, 1)
+      assert.equal((await storedBody(s.pg, RECORD.run_id, 1))!.body, BODY)
+    } finally {
+      await s.close()
+    }
+  })
 })
