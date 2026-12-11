@@ -7,7 +7,8 @@
 // the slice contract and the 010c3 brief by an independent author who never read the implementation.
 
 import assert from "node:assert/strict"
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -22,7 +23,7 @@ import * as schema from "../lib/db-schema"
 import { exportDossier } from "../lib/dossier-export"
 import { DossierRunError, DOSSIER_HOPS_MAX } from "../lib/dossier-run"
 import { getDossierRun, refreshReview, startDossierRun } from "../lib/dossier-records"
-import { blockNetwork, exportCount, exportOptions, isKind, pgliteStore, withUserTriggersOff, type NetworkBlock, type Store } from "./_dossier"
+import { DECISION, blockNetwork, exportCount, exportOptions, isKind, pgliteStore, withUserTriggersOff, type NetworkBlock, type Store } from "./_dossier"
 import { OPTIONS, RA_RAW, TERI, recordedInput, seedEvidence, seedRun } from "./_dossier-010c"
 import {
   DONOR_0030810,
@@ -154,7 +155,9 @@ describe("transfer edges, appended after saveTransfer", () => {
     assert.deepEqual([resembles.kind, resembles.from, resembles.to, resembles.stance], ["predicted", PROFILE_NODE, DONOR_NODE, "none"])
     assert.deepEqual(resembles.pointer, { kind: "profile_field", record_id: t.transferId, path: ["card", "resemblance"] })
     assert.deepEqual(resembles.value, card.resemblance)
-    for (const e of [known, resembles]) assert.deepEqual(e.lineage, [`profile_comparison:${comparisonSha(comparison(P932))}`])
+    // the card's donor drugs are MATRIX known positives: known_for carries MATRIX's lineage too (review F7)
+    assert.deepEqual(known.lineage, [`profile_comparison:${comparisonSha(comparison(P932))}`, `matrix:${DONOR_0030810.result.matrix.snapshot_id}`])
+    assert.deepEqual(resembles.lineage, [`profile_comparison:${comparisonSha(comparison(P932))}`])
 
     // the earlier edges are all still drawn (same relation, nodes, pointer and value), the transfer edges added
     const strip = (e: Obj) => ({ relation: e.relation, from: e.from, to: e.to, kind: e.kind, stance: e.stance, value: e.value, pointer: e.pointer })
@@ -323,4 +326,151 @@ describe("migration 0017 on a fresh PGlite after 0000-0016", () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+})
+
+describe("a transfer run's one known_controls row needs a drug name", () => {
+  it("a known_controls row with no drug name: selector_input_mismatch, nothing written", async () => {
+    const f = structuredClone(DONOR_0030810)
+    f.result.known_controls[0].drug_name = null
+    const { runId } = await donorRun(store.db, PFIC10.mondo_id, { known: { fixture: f, drugEcId: UDCA } })
+    await assert.rejects(startDossierRun(store.db, OWNER, runId, OPTIONS), isRunError("selector_input_mismatch"))
+    assert.equal((await store.pg.query<{ n: number }>(`SELECT count(*)::int AS n FROM dossier_runs WHERE run_id = $1`, [runId])).rows[0].n, 0)
+  })
+})
+
+describe("the recorded-input scripts (review F4: the owner from OWNER_ID, exit 2 on bad input)", () => {
+  const cwd = fileURLToPath(new URL("..", import.meta.url))
+  const script = (name: string) => fileURLToPath(new URL(`../scripts/${name}`, import.meta.url))
+  const run = (name: string, args: string[], owner: string | null = OWNER) => {
+    const env = { ...process.env }
+    delete env.OWNER_ID
+    delete env.DATABASE_URL
+    if (owner !== null) env.OWNER_ID = owner
+    // each script opens PGlite and closes it; 120 s bounds one under a loaded machine (about 5 s idle)
+    return spawnSync(process.execPath, ["--import", "tsx", script(name), ...args], { cwd, env, encoding: "utf8", timeout: 120_000 })
+  }
+  let dir: string
+  let tmp: string
+  const json = (name: string, value: unknown) => {
+    const path = join(tmp, name)
+    writeFileSync(path, JSON.stringify(value))
+    return path
+  }
+  async function withDb<T>(body: (db: Store["db"], pg: Store["pg"]) => Promise<T>): Promise<T> {
+    const s = await pgliteStore(dir)
+    try {
+      return await body(s.db, s.pg)
+    } finally {
+      await s.close()
+    }
+  }
+  const count = (table: string) => withDb(async (_db, pg) => (await pg.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n)
+  before(() => {
+    tmp = mkdtempSync(join(tmpdir(), "c3-scripts-"))
+    dir = join(tmp, "pg")
+  })
+  after(() => rmSync(tmp, { recursive: true, force: true }))
+
+  it("donor then transfer on a migrated PGlite: exit 0 with their lines; bad input exits 2 and writes nothing", async () => {
+    const runId = await withDb(async (db) => (await donorRun(db, PFIC10.mondo_id)).runId)
+    const fixture = json("donor.json", DONOR_0030810)
+
+    const noOwner = run("donor-010c.ts", [runId, fixture, UDCA, dir], null)
+    assert.equal(noOwner.status, 2, noOwner.stderr)
+    const broken = structuredClone(DONOR_0030810)
+    broken.result.known_controls[0].matrix.rank_in_disease = "x" // crafted: fails 007a's validation
+    const bad = run("donor-010c.ts", [runId, json("donor-bad.json", broken), UDCA, dir])
+    assert.equal(bad.status, 2, bad.stderr)
+    assert.match(bad.stderr, /donor-bad\.json/)
+    assert.equal(await count("candidate_hypotheses"), 0)
+
+    const ok = run("donor-010c.ts", [runId, fixture, UDCA, dir])
+    assert.equal(ok.status, 0, ok.stderr)
+    const m = /^EC:01711: candidate ([0-9a-f-]{36}) manifest [0-9a-f-]{36}$/m.exec(ok.stdout)
+    assert.ok(m, ok.stdout)
+    const candidateId = m[1]
+    await withDb(async (db) => void assert.ok(await startDossierRun(db, OWNER, runId, OPTIONS)))
+
+    const body = { candidate_id: candidateId, profile_id: P932, choice: choiceOf(1, [UDCA]), transfer: rejectedInput("no_donor_observation") }
+    for (const [what, file, owner] of [
+      ["the owner in the file (schema strict)", json("owner.json", { ...body, owner_id: OWNER }), OWNER],
+      ["a candidate_id that is not a uuid", json("uuid.json", { ...body, candidate_id: "not-a-uuid" }), OWNER],
+      ["no OWNER_ID", json("ok.json", body), null],
+      ["a profile with no recorded comparison", json("profile.json", { ...body, profile_id: "0123456789abcdef" }), OWNER],
+    ] as const) {
+      const r = run("transfer-010c.ts", [runId, file, dir], owner)
+      assert.equal(r.status, 2, `${what}: ${r.stderr}`)
+    }
+    assert.equal(await count("analogue_transfers"), 0)
+
+    const saved = run("transfer-010c.ts", [runId, json("ok.json", body), dir])
+    assert.equal(saved.status, 0, saved.stderr)
+    assert.match(saved.stdout, /^transfer [0-9a-f-]{36}: rejected \(no_donor_observation\)$/m)
+    assert.match(saved.stdout, new RegExp(`^${candidateId}: review [0-9a-f-]{36} seq 1$`, "m"))
+    assert.equal(await count("analogue_transfers"), 1)
+  })
+
+  it("donor-010c checks the Gate B guard before it opens any database: a held-out donor exits 1, the data directory never created", () => {
+    const heldOut = structuredClone(DONOR_0030810)
+    heldOut.request.query = "MONDO:0000468"
+    heldOut.result.query = "MONDO:0000468"
+    heldOut.result.disease.mondo_id = "MONDO:0000468"
+    const missing = join(tmp, "never-created")
+    const r = run("donor-010c.ts", ["00000000-0000-4000-8000-000000000001", json("held-out.json", heldOut), UDCA, missing])
+    assert.equal(r.status, 1, r.stderr)
+    assert.match(r.stderr, /MONDO:0000468/)
+    assert.equal(existsSync(missing), false)
+  })
+
+  // confirm-010c and decide-010c (010c2's recorded-input scripts) take the owner from OWNER_ID too (review F4): a file
+  // carrying owner_id is refused at parse (exit 2), and so is a run without OWNER_ID; the same file without the key parses
+  // (a refusal on the empty database is exit 1, never 2).
+  const RUN = "00000000-0000-4000-8000-000000000001"
+  const CANDIDATE = "00000000-0000-4000-8000-000000000002"
+  const files: [string, Obj][] = [
+    [
+      "confirm-010c.ts",
+      {
+        run_id: RUN,
+        confirmed_by: { state: "pinned", value: OWNER },
+        confirmations: [{ candidate_id: CANDIDATE, claim: "support", pmid: "28724365", passage_index: 1, verdict: "entails", reason: "crafted: a test confirmation" }],
+      },
+    ],
+    [
+      "decide-010c.ts",
+      {
+        run_id: RUN,
+        decisions: [
+          {
+            candidate_id: CANDIDATE,
+            entry: {
+              ...structuredClone(DECISION.entry),
+              schema_version: 2,
+              verdict: "investigate",
+              candidate: { list: "candidates", drug_ec_id: TERI },
+              disease: { mondo_id: "MONDO:0008383", name: "Rheumatoid arthritis" },
+              cites: { claim_ids: [], evidence_ids: [], review_id: "00000000-0000-4000-8000-000000000003", edge_ids: ["00000000-0000-4000-8000-000000000004"] },
+              policy: { id: "heisenberg.decision.v2", sha256: "0".repeat(64) },
+            },
+          },
+        ],
+      },
+    ],
+  ]
+  for (const [name, body] of files) {
+    it(`${name}: the owner from OWNER_ID; a file carrying owner_id, or no OWNER_ID, exits 2`, async () => {
+      const own = join(tmp, `pg-${name}`)
+      await (await pgliteStore(own)).close()
+      const stem = name.replace(".ts", "")
+      const parses = run(name, [json(`${stem}.json`, body), own])
+      assert.notEqual(parses.status, 2, `the file without owner_id parses: ${parses.stderr}`)
+      assert.ok(parses.status !== null, "the script ended")
+      const carried = run(name, [json(`${stem}-owner.json`, { ...body, owner_id: OWNER }), own])
+      assert.equal(carried.status, 2, carried.stderr)
+      assert.match(carried.stderr, /owner_id/)
+      const noOwner = run(name, [json(`${stem}.json`, body), own], null)
+      assert.equal(noOwner.status, 2, noOwner.stderr)
+      assert.match(noOwner.stderr, new RegExp(`usage: OWNER_ID=<owner> ${stem}`))
+    })
+  }
 })

@@ -4,9 +4,9 @@
 // candidate (the drug has no known_controls row) holds the rejected transfer only. A replay returns the same transfer.
 // Exit 0 when saved, 1 on a refusal, 2 on bad arguments or a file that does not read or parse.
 //
-//   node --import tsx scripts/transfer-010c.ts <runId> <transfer.json> [<pglite-data-dir>]   (without a dir: DATABASE_URL)
+//   OWNER_ID=<owner> node --import tsx scripts/transfer-010c.ts <runId> <transfer.json> [<pglite-data-dir>]   (without a dir: DATABASE_URL)
 //
-// The file: { "owner_id", "candidate_id": uuid | null, "profile_id", "choice": { "kind": "use_as_analogue", "rank",
+// The file: { "candidate_id": uuid | null, "profile_id", "choice": { "kind": "use_as_analogue", "rank",
 // "borrow": [ec id] | [] }, "transfer": TransferInput (donor_endpoint, support, counter, missing_link, decision, decided_by) }
 
 import { readFileSync } from "node:fs"
@@ -19,8 +19,10 @@ import * as schema from "../lib/db-schema"
 import { refreshReview } from "../lib/dossier-records"
 
 const FileSchema = z.strictObject({
-  owner_id: z.string().min(1),
-  candidate_id: z.string().nullable(),
+  candidate_id: z
+    .string()
+    .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+    .nullable(),
   profile_id: z.string().regex(/^[0-9a-f]{16}$/),
   choice: TransferChoiceSchema,
   transfer: TransferInputSchema,
@@ -40,20 +42,27 @@ function readInput(path: string): { file: z.output<typeof FileSchema>; compariso
 
 async function main(): Promise<void> {
   const [runId, path, dir] = process.argv.slice(2)
-  if (runId === undefined || path === undefined) {
-    console.error("usage: transfer-010c.ts <runId> <transfer.json> [<pglite-data-dir>]")
+  const ownerId = process.env.OWNER_ID?.trim() ?? ""
+  if (runId === undefined || path === undefined || ownerId === "") {
+    console.error("usage: OWNER_ID=<owner> transfer-010c.ts <runId> <transfer.json> [<pglite-data-dir>]")
     process.exit(2)
   }
   const { file, comparison } = readInput(path)
-  const db: Db = dir === undefined ? getDb() : (drizzle(new PGlite(dir), { schema }) as unknown as Db)
-  const saved = await saveTransfer(db, file.owner_id, runId, { candidateId: file.candidate_id, comparison, choice: file.choice, transfer: file.transfer })
-  if (saved === null) throw new Error(`run ${runId}: not the owner's`)
-  const { decision } = saved.transfer
-  console.log(`transfer ${saved.transferId}: ${decision.state}${decision.rejection === null ? "" : ` (${decision.rejection})`}`)
-  if (file.candidate_id === null) return
-  const review = await refreshReview(db, file.owner_id, runId, file.candidate_id)
-  if (review === null) throw new Error(`run ${runId}: not the owner's`)
-  console.log(`${file.candidate_id}: review ${review.reviewId} seq ${review.seq}`)
+  // A PGlite client left open keeps the process alive: closed once the save and refresh end.
+  const pg = dir === undefined ? null : new PGlite(dir)
+  const db: Db = pg === null ? getDb() : (drizzle(pg, { schema }) as unknown as Db)
+  try {
+    const saved = await saveTransfer(db, ownerId, runId, { candidateId: file.candidate_id, comparison, choice: file.choice, transfer: file.transfer })
+    if (saved === null) throw new Error(`run ${runId}: not the owner's`)
+    const { decision } = saved.transfer
+    console.log(`transfer ${saved.transferId}: ${decision.state}${decision.rejection === null ? "" : ` (${decision.rejection})`}`)
+    if (file.candidate_id === null) return
+    const review = await refreshReview(db, ownerId, runId, file.candidate_id)
+    if (review === null) throw new Error(`run ${runId}: not the owner's`)
+    console.log(`${file.candidate_id}: review ${review.reviewId} seq ${review.seq}`)
+  } finally {
+    await pg?.close()
+  }
 }
 
 // oxlint-disable-next-line unicorn/prefer-top-level-await -- tsconfig targets ES6, which has no top-level await

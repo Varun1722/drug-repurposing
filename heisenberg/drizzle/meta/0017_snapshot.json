@@ -1,5 +1,5 @@
 {
-  "id": "74462211-97c5-4c4b-a352-d35542b72265",
+  "id": "06a87bd9-3af2-4dbb-847d-d61536a43985",
   "prevId": "a97f24bf-d2a9-47aa-a555-9289b9b101ba",
   "version": "7",
   "dialect": "postgresql",
@@ -47,7 +47,35 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "analogue_transfers_card_uq": {
+          "name": "analogue_transfers_card_uq",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "(\"transfer\" #>> '{profile,profile_id}')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "(\"transfer\" #>> '{choice,rank}')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "analogue_transfers_run_id_runs_id_fk": {
           "name": "analogue_transfers_run_id_runs_id_fk",

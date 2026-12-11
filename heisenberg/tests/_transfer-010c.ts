@@ -43,9 +43,9 @@ export const NO = "EC:01149" // Nitric oxide
 export const NOT_SCORED = "007a gains an unscored_known candidate list"
 
 /** A deep disease_dossier donor run for `mondoId`, created and approved; with `known` the donor fixture's known_controls row saved. */
-export async function donorRun(db: Db, mondoId: string, o: { owner?: string; known?: { fixture: Obj; drugEcId: string } } = {}) {
+export async function donorRun(db: Db, mondoId: string, o: { owner?: string; known?: { fixture: Obj; drugEcId: string }; plan?: "disease_dossier" | "docking_first" } = {}) {
   const owner = o.owner ?? OWNER
-  const runId = await createRun(db, owner, mondoId, undefined, { mode: "deep", plan: "disease_dossier", approve: true })
+  const runId = await createRun(db, owner, mondoId, undefined, { mode: "deep", plan: o.plan ?? "disease_dossier", approve: true })
   if (!o.known) return { runId, candidateId: null as string | null }
   const saved = await saveRecordedCandidate(db, owner, runId, { ...recordedInput(o.known.fixture), pick: { list: "known_controls", drugEcId: o.known.drugEcId } } as never)
   assert.ok(saved, "the known_controls row saves")
@@ -137,7 +137,8 @@ export function rejectedInput(rejection: string, o: { whatWouldChange?: string }
 /** A transfer_for_investigation input citing SUPPORT and COUNTER (design = each record's stored publication types). */
 export function investigateInput(design: { support: string[]; counter: string[] }, basis: string | null = null): Obj {
   return {
-    donor_endpoint: { kind: "disease_modification", basis, reason: "crafted: the donor passage names a clinical endpoint" },
+    // a basis edge names the endpoint's kind; with none the kind is unknown (review F6)
+    donor_endpoint: basis === null ? { kind: "unknown", basis: null, reason: "crafted: no basis edge chosen" } : { kind: "disease_modification", basis, reason: "crafted: the donor passage names a clinical endpoint" },
     support: { context: context(SUPPORT, design.support), reason: "crafted: the best supporting observation in the donor" },
     counter: { context: context(COUNTER, design.counter), reason: "crafted: the best counter-observation in the donor" },
     missing_link: { kind: "mechanism", text: "crafted: whether the drug acts on the profile's TJP2 defect (011)" },

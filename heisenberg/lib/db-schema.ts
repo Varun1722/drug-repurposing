@@ -896,7 +896,7 @@ export const dossierReviews = pgTable(
  * One analogue transfer (slice 010c3): a 007c profile's donor card and borrowed drug traced through the donor run's
  * review, as version-tagged JSON written and read by lib/analogue-transfer.ts. `candidate_id` is the donor run's
  * known_controls row, null when the drug has none. Never updated or deleted except by the run's or candidate's
- * deletion, at most 2 per run: see the triggers at the end of drizzle/0017_*.sql.
+ * deletion, at most one per card (profile and rank) and 2 per run: see the triggers at the end of drizzle/0017_*.sql.
  */
 export const analogueTransfers = pgTable(
   "analogue_transfers",
@@ -917,6 +917,8 @@ export const analogueTransfers = pgTable(
     unique("analogue_transfers_id_run_uq").on(t.id, t.runId),
     // A replayed save finds the existing row; getTransfers reads by run.
     unique("analogue_transfers_run_sha_uq").on(t.runId, t.transferSha256),
+    // One transfer per card per run: a decision is never changed by a second transfer.
+    uniqueIndex("analogue_transfers_card_uq").on(t.runId, sql`(${t.transfer} #>> '{profile,profile_id}')`, sql`(${t.transfer} #>> '{choice,rank}')`),
     check("analogue_transfers_ck", sql`${t.transferSha256} ~ '^[0-9a-f]{64}$'`),
   ]
 )

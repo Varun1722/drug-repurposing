@@ -641,11 +641,15 @@ function retrievalEdges(input: ReviewInput, mondoId: string): DossierEdgeV1[] {
 function transferEdges(t: ReviewTransfer | null, candidate: SavedCandidate): DossierEdgeV1[] {
   if (t === null) return []
   const { profile, card, drug } = t.transfer
-  if (candidate.list !== "known_controls" || drug?.candidate_id !== candidate.candidateId || drug.drug_ec_id !== candidate.row.drug_ec_id) {
-    throw new DossierRunError("invalid", "transfer: not a transfer of this candidate's known_controls row")
-  }
+  // The transfer is read only by its candidate (refreshReview's read selects it by candidate_id; the FK ties it to the run).
+  assert(
+    candidate.list === "known_controls" && drug?.candidate_id === candidate.candidateId && drug.drug_ec_id === candidate.row.drug_ec_id,
+    "transferEdges: not a transfer of this candidate's known_controls row"
+  )
   const donor = donorNode(card.disease.omim_id)
-  const lineage = [`profile_comparison:${profile.comparison_sha256}`]
+  const comparison = `profile_comparison:${profile.comparison_sha256}`
+  // The card's donor drugs are MATRIX known-positive labels (via treatment overlap): that lineage too.
+  const lineage = { known_for: [comparison, `matrix:${candidate.manifest.envelope.matrix.snapshot_id}`], resembles: [comparison] }
   const edge = (relation: "known_for" | "resembles", from: string, name: "donor_drugs" | "resemblance", value: unknown): DossierEdgeV1 => ({
     schema_version: SCHEMA_VERSION,
     relation,
@@ -657,7 +661,7 @@ function transferEdges(t: ReviewTransfer | null, candidate: SavedCandidate): Dos
     pointer: { kind: "profile_field", record_id: t.transferId, path: ["card", name] },
     // Our own stored JSON (the transfer's card, copied from the recorded comparison): a JSON value by construction.
     value: value as DossierEdgeV1["value"],
-    lineage,
+    lineage: lineage[relation],
     rule: null,
   })
   return [edge("known_for", drugNode(drug.drug_ec_id), "donor_drugs", card.donor_drugs), edge("resembles", `profile:${profile.profile_id}`, "resemblance", card.resemblance)]
