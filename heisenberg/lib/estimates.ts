@@ -101,6 +101,8 @@ export const DOCK_SUBMIT_MICROUSD = 1_070_000 as const
 /** nano-USD per token (a price per 1M tokens in USD times 1,000), rounded up when turned into µUSD. */
 export const LLM_RATES: Readonly<Record<string, { inNanoUsdPerToken: number; outNanoUsdPerToken: number }>> = {
   "openai:gpt-5.6-terra": { inNanoUsdPerToken: 2_000, outNanoUsdPerToken: 12_000 },
+  // The literature judge (slice 010b), read on developers.openai.com 2026-12-11 ($2 in, $10 out per 1M tokens).
+  "openai:gpt-6.2-sol": { inNanoUsdPerToken: 2_000, outNanoUsdPerToken: 10_000 },
   "glm:glm-5.3": { inNanoUsdPerToken: 1_400, outNanoUsdPerToken: 4_400 },
 }
 

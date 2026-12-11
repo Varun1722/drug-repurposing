@@ -25,8 +25,12 @@ export const EVIDENCE_PER_CLAIM_MAX = 8
 /** Claims about one candidate (Gate B's D1 cap is 20 claims per disease); the trigger `claim_records_candidate_cap` enforces it. */
 export const CLAIMS_PER_CANDIDATE_MAX = 20
 const CLAIM_CAP_CONSTRAINT = "claim_records_candidate_cap"
-/** Licences whose content may be stored and shown to every user. */
-export const REDISTRIBUTABLE_LICENCES: readonly string[] = ["CC0-1.0", "ClinicalTrials.gov-terms-2023-01-31"]
+/**
+ * Licences whose content may be stored and shown to every user. "PMC:<code>": a PubMed record whose article's current
+ * PMC version carries that license_code (010b, D5); "NLM-terms-2019-05-21": NCBI's own responses and the PMC metadata.
+ * Sorted, so the whole list is itself a valid export rights value (sorted and unique).
+ */
+export const REDISTRIBUTABLE_LICENCES: readonly string[] = ["CC0-1.0", "ClinicalTrials.gov-terms-2023-01-31", "NLM-terms-2019-05-21", "PMC:CC BY", "PMC:CC0"]
 /** The assertion class of each source kind; set by code, never an input. */
 export const ASSERTION_CLASS_BY_KIND = { openfda_drug_label: "curated" } as const
 const SCHEMA_VERSION = 1

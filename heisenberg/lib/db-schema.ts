@@ -791,3 +791,38 @@ export const trialSearches = pgTable(
     check("trial_searches_ck", sql`${t.searchSha256} ~ '^[0-9a-f]{64}$'`),
   ]
 )
+
+/**
+ * One literature trace for a saved candidate and one claim about it (slice 010b), as version-tagged JSON written and
+ * read by lib/literature-records.ts; its response bodies are evidence_artifacts rows named by sha256 inside `trace`.
+ * Never updated or deleted except by a run's or candidate's deletion, at most 10 per candidate: see the triggers at
+ * the end of drizzle/0015_*.sql.
+ */
+export const literatureTraces = pgTable(
+  "literature_traces",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id").notNull(),
+    trace: jsonb("trace").$type<unknown>().notNull(),
+    /** sha256 of the trace's canonical JSON. */
+    traceSha256: text("trace_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // A trace can only be about a candidate of its own run.
+    foreignKey({
+      name: "literature_traces_candidate_run_fk",
+      columns: [t.candidateId, t.runId],
+      foreignColumns: [candidateHypotheses.id, candidateHypotheses.runId],
+    }).onDelete("cascade"),
+    unique("literature_traces_id_run_uq").on(t.id, t.runId),
+    // The export's refusal (lib/dossier-export.ts) and run deletion look traces up by run.
+    index("literature_traces_run_idx").on(t.runId),
+    // A replayed save finds the existing row; getLiteratureTraces reads by candidate.
+    unique("literature_traces_candidate_sha_uq").on(t.candidateId, t.traceSha256),
+    check("literature_traces_ck", sql`${t.traceSha256} ~ '^[0-9a-f]{64}$'`),
+  ]
+)

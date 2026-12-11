@@ -7,6 +7,7 @@ import { webSearch, formatSearchResultsForPrompt } from "@/lib/exa"
 import { searchCompoundsForTarget } from "@/lib/pubchem"
 import {
   errorPayload,
+  ExternalCallError,
   fetchWithRetry,
   routeBudget,
   toWarning,
@@ -17,6 +18,8 @@ import type { LLMCallOptions } from "@/lib/llm"
 import type { ReviewDrug } from "@/lib/types"
 import { shortenDrugName } from "@/lib/types"
 import { observe, reportError, traced } from "@/lib/observability"
+import { readCapped } from "@/lib/pubmed"
+import { parsePubmedArticleSet, PubmedXmlError, type PubmedArticle } from "@/lib/pubmed-xml"
 
 export const maxDuration = 300 // 5 min — lit review makes several LLM + Exa calls
 
@@ -32,6 +35,13 @@ interface PubmedPaper {
 }
 
 const PUBMED_TOOL_NAME = "drug-repurposing-pipeline"
+/** Bytes of one efetch response (up to 15 records), counted while streaming. */
+const PUBMED_XML_BYTES_MAX = 4 * 1024 * 1024
+// The route's own per-record caps, far above the literature trace's (24 passages, 10,000 characters, 64 spans): one
+// long record must not fail a whole review search; the byte cap above bounds the work (Amendments 2026-12-11, 6).
+const PUBMED_PASSAGES_PER_RECORD_MAX = 500
+const PUBMED_PASSAGE_CHARS_MAX = 100_000
+const PUBMED_MARKUP_SPANS_PER_RECORD_MAX = 20_000
 
 function ncbiParams(extra: Record<string, string>): URLSearchParams {
   const params = new URLSearchParams({ ...extra, tool: PUBMED_TOOL_NAME })
@@ -87,89 +97,43 @@ async function fetchPubmed(
     { source: "pubmed", timeoutMs: 30_000 }
   )
 
-  const xml = await efetchRes.text()
-  return parsePubmedXml(xml)
-}
-
-function stripTags(text: string): string {
-  const withoutTags = text.replace(/<[^>]+>/g, "")
-  // A real XML parser decodes entities automatically; this regex-based
-  // parser doesn't, so numeric/named entities (PubMed abstracts are full
-  // of them, e.g. "&#xa0;") need decoding by hand.
-  return withoutTags
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-}
-
-function parsePubmedXml(xml: string): PubmedPaper[] {
-  const papers: PubmedPaper[] = []
-  const articleRegex = /<PubmedArticle>([\s\S]*?)<\/PubmedArticle>/g
-  let match
-  while ((match = articleRegex.exec(xml)) !== null) {
-    const article = match[1]
-
-    const pmidMatch = article.match(/<PMID[^>]*>(.*?)<\/PMID>/)
-    const pmid = pmidMatch ? pmidMatch[1].trim() : ""
-
-    const titleMatch = article.match(/<ArticleTitle[^>]*>([\s\S]*?)<\/ArticleTitle>/)
-    const title = titleMatch ? stripTags(titleMatch[1]).trim() : ""
-
-    // Structured abstracts (Background/Methods/Results/...) come as
-    // multiple <AbstractText> elements — concatenate all of them, not
-    // just the first, or most of the abstract silently disappears.
-    const abstractParts: string[] = []
-    const abstractTextRegex = /<AbstractText([^>]*)>([\s\S]*?)<\/AbstractText>/g
-    let abMatch
-    while ((abMatch = abstractTextRegex.exec(article)) !== null) {
-      const text = stripTags(abMatch[2]).trim()
-      if (!text) continue
-      const labelMatch = abMatch[1].match(/Label="([^"]*)"/)
-      abstractParts.push(labelMatch ? `${labelMatch[1]}: ${text}` : text)
-    }
-    const summary = abstractParts.join(" ")
-
-    if (!title || !summary) continue // citation-only record with no usable abstract
-
-    const authors: string[] = []
-    const authorRegex = /<Author[^>]*>([\s\S]*?)<\/Author>/g
-    let authorMatch
-    while ((authorMatch = authorRegex.exec(article)) !== null) {
-      const authorBlock = authorMatch[1]
-      const lastMatch = authorBlock.match(/<LastName>(.*?)<\/LastName>/)
-      if (!lastMatch) continue
-      const foreMatch = authorBlock.match(/<ForeName>(.*?)<\/ForeName>/)
-      authors.push(foreMatch ? `${foreMatch[1]} ${lastMatch[1]}` : lastMatch[1])
-    }
-
-    let published = ""
-    const pubDateMatch = article.match(/<PubDate>([\s\S]*?)<\/PubDate>/)
-    if (pubDateMatch) {
-      const yearMatch = pubDateMatch[1].match(/<Year>(.*?)<\/Year>/)
-      if (yearMatch) {
-        published = yearMatch[1]
-      } else {
-        // Some records only have a free-text MedlineDate (e.g.
-        // "2023 Jan-Feb") instead of a clean Year element.
-        const medlineDateMatch = pubDateMatch[1].match(/<MedlineDate>(.*?)<\/MedlineDate>/)
-        if (medlineDateMatch) published = medlineDateMatch[1].slice(0, 4)
-      }
-    }
-
-    papers.push({
-      title,
-      summary,
-      authors,
-      published,
-      pmid,
-      link: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`,
+  // The record cap is the search's retmax; passages are capped as for a literature trace (010b).
+  const bytes = await readCapped(efetchRes, PUBMED_XML_BYTES_MAX)
+  if (bytes === null) throw new ExternalCallError("pubmed", "bad_response", `pubmed: efetch response over ${PUBMED_XML_BYTES_MAX} bytes`)
+  let articles: PubmedArticle[]
+  try {
+    articles = parsePubmedArticleSet(bytes, {
+      articlesMax: maxResults,
+      bytesMax: PUBMED_XML_BYTES_MAX,
+      passagesMax: PUBMED_PASSAGES_PER_RECORD_MAX,
+      passageCharsMax: PUBMED_PASSAGE_CHARS_MAX,
+      markupSpansMax: PUBMED_MARKUP_SPANS_PER_RECORD_MAX,
     })
+  } catch (error) {
+    // A refused document fails like any PubMed failure: the disease search fails the review, a drug search degrades.
+    if (error instanceof PubmedXmlError) throw new ExternalCallError("pubmed", "bad_response", `pubmed: efetch XML refused (${error.message})`)
+    throw error
   }
-  return papers
+  return articles.flatMap(paperOf)
+}
+
+/** A record as the prompt shows it: title, labelled abstract sections, authors, year; none without a title and an abstract. */
+function paperOf(a: PubmedArticle): PubmedPaper[] {
+  const title = a.passages.find((p) => p.kind === "title")?.text.trim() ?? ""
+  // Structured abstracts (Background/Methods/Results/...) are several sections: every one is kept, labelled.
+  const summary = a.passages
+    .filter((p) => p.kind !== "title")
+    .flatMap((p) => {
+      const text = p.text.trim()
+      if (!text) return []
+      return [p.label === null ? text : `${p.label}: ${text}`]
+    })
+    .join(" ")
+  if (!title || !summary) return [] // citation-only record with no usable abstract
+  const authors = a.authors.flatMap((x) => (x.last_name === null ? [] : [x.fore_name === null ? x.last_name : `${x.fore_name} ${x.last_name}`]))
+  // Some records only have a free-text MedlineDate (e.g. "2023 Jan-Feb") instead of a clean Year element.
+  const published = a.pub_date.year ?? a.pub_date.medline_date?.slice(0, 4) ?? ""
+  return [{ title, summary, authors, published, pmid: a.pmid, link: `https://pubmed.ncbi.nlm.nih.gov/${a.pmid}/` }]
 }
 
 function formatPapersForPrompt(papers: PubmedPaper[]): string {

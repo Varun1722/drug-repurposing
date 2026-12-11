@@ -87,3 +87,18 @@ export function providerConfig(env: Env = process.env): ProviderConfig {
     structured: "json_schema",
   }
 }
+
+/** The literature judge's request fields (slice 010b): its pinned reasoning effort and the output cap. */
+export function judgeParams(effort: string): ProviderConfig["params"] {
+  return { reasoning_effort: effort, max_completion_tokens: OUTPUT_TOKENS_MAX }
+}
+
+/**
+ * The literature judge's own model on the OpenAI path (slice 010b): OPENAI_API_KEY, the model and effort its
+ * LITERATURE_JUDGE_MODEL config pins, strict structured output. The generator's LLM_PROVIDER and OPENAI_MODEL are not read.
+ */
+export function judgeProviderConfig(model: string, effort: string, env: Env = process.env): ProviderConfig {
+  const apiKey = env.OPENAI_API_KEY
+  if (!apiKey) throw new Error("OPENAI_API_KEY not set")
+  return { provider: "openai", url: OPENAI_URL, apiKey, model, params: judgeParams(effort), structured: "json_schema" }
+}
