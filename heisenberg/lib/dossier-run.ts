@@ -25,8 +25,10 @@ export const DOSSIER_CANDIDATES_MAX = 10
 export const DOSSIER_HOPS_MAX = 4
 /** Edges one review may draw: every edge it can make fits (asserted below), so none is ever cut. */
 export const DOSSIER_EDGES_PER_CANDIDATE_MAX = 64
-/** Retrieval edges a review draws at most: MATRIX, TxGNN and treatment overlap. */
+/** Retrieval edges a review draws at most: MATRIX, TxGNN and treatment overlap (a transfer donor review: one known_for). */
 const RETRIEVAL_EDGES_MAX = 3
+/** Edges a transfer donor review draws from its candidate's newest transfer: known_for (drug → donor) and resembles. */
+export const TRANSFER_EDGES_MAX = 2
 /** Edges across the run's newest reviews: one full review per dossier. */
 export const DOSSIER_EDGES_PER_RUN_MAX = 640
 /** Reviews appended per candidate (the trigger `dossier_reviews_candidate_cap`). */
@@ -52,6 +54,10 @@ assert(DOSSIER_EDGES_PER_RUN_MAX === DOSSIER_CANDIDATES_MAX * DOSSIER_EDGES_PER_
 assert(DOSSIER_EDGE_ROWS_PER_RUN_MAX === DOSSIER_EDGES_PER_RUN_MAX * REVIEWS_PER_CANDIDATE_MAX, "dossier-run: edge rows per run do not cover every review's edges")
 // A review's edges at the caps: 3 retrieval, one registered_in per study, one reported_in per record of each trace.
 assert(RETRIEVAL_EDGES_MAX + TRIAL_STUDIES_MAX + 2 * LIT_RECORDS_MAX <= DOSSIER_EDGES_PER_CANDIDATE_MAX, "dossier-run: a review's edges at the caps exceed DOSSIER_EDGES_PER_CANDIDATE_MAX")
+// A transfer donor review (010c3): one known_for retrieval edge, the two transfer edges, then the same source edges, so
+// checkDossierOptions' bound covers it too.
+assert(1 + TRANSFER_EDGES_MAX <= RETRIEVAL_EDGES_MAX, "dossier-run: a transfer donor review's edges exceed a shortlist review's")
+assert(1 + TRANSFER_EDGES_MAX + TRIAL_STUDIES_MAX + 2 * LIT_RECORDS_MAX <= DOSSIER_EDGES_PER_CANDIDATE_MAX, "dossier-run: a transfer donor review's edges at the caps exceed DOSSIER_EDGES_PER_CANDIDATE_MAX")
 // Per-run paid calls by construction: ≤ 10 candidates × 2 traces, each ≤ 1 Exa call and ≤ 3 judge steps. A judge step
 // retried after a thrown error (Inngest's retries) may pay again; a returned failure is not retried.
 assert(DOSSIER_CANDIDATES_MAX * DOSSIER_TRACES_PER_CANDIDATE <= DOSSIER_EXA_CALLS_MAX, "dossier-run: Exa calls exceed DOSSIER_EXA_CALLS_MAX")
@@ -179,8 +185,11 @@ export interface DossierRunV1 {
 }
 
 export interface DossierSelection {
+  /** `transfer`: the run holds exactly one saved candidate, a known_controls row (the analogue transfer's donor run, 010c3). */
+  basis: "shortlist" | "transfer"
   n_eligible: number
-  selected: { candidate_id: string; drug_ec_id: string; drug_name: string; rank: number }[]
+  /** rank: MATRIX rank among candidates; a transfer's row: its MATRIX rank_in_disease, or null. */
+  selected: { candidate_id: string; drug_ec_id: string; drug_name: string; rank: number | null }[]
   not_selected: { candidate_id: string; drug_ec_id: string; rank: number; reason: "dossier_cap" | "no_drug_name" }[]
   outcome: "selected" | "abstain"
   abstain_reason: null | "no_eligible_candidate"
@@ -189,12 +198,19 @@ export interface DossierSelection {
 /**
  * The Gate A selector: list `candidates`, eligible, MATRIX scored, ordered by MATRIX rank then drug_ec_id; the first
  * candidates_max, no minimum. An eligible row without a drug name cannot be searched: it is not selected, listed
- * `no_drug_name` (counted in n_eligible). Throws
- * DossierRunError("selector_input_mismatch") for a manifest not requested raw or a candidate of another manifest.
+ * `no_drug_name` (counted in n_eligible). A run holding a known_controls row is a transfer donor run (010c3): its one
+ * saved candidate, that row, is selected (basis `transfer`). Throws DossierRunError("selector_input_mismatch") for a
+ * manifest not requested raw, a candidate of another manifest, or a transfer donor run holding anything else.
  */
 export function selectCandidates(manifest: RunManifestV1, candidates: SavedCandidate[], options: Pick<DossierOptions, "candidates_max">): DossierSelection {
   if (manifest.request.variant !== "raw") throw new DossierRunError("selector_input_mismatch", "the candidates manifest was not requested with variant raw")
   if (candidates.some((c) => c.manifest.result_sha256 !== manifest.result_sha256)) throw new DossierRunError("selector_input_mismatch", "a candidate is not of this manifest")
+  if (candidates.some((c) => c.list === "known_controls")) {
+    const [c] = candidates
+    if (candidates.length !== 1 || c.row.drug_name === null) throw new DossierRunError("selector_input_mismatch", "a transfer donor run holds exactly one saved candidate: a known_controls row with a drug name")
+    const selected = [{ candidate_id: c.candidateId, drug_ec_id: c.row.drug_ec_id, drug_name: c.row.drug_name, rank: c.row.matrix?.rank_in_disease ?? null }]
+    return { basis: "transfer", n_eligible: 1, selected, not_selected: [], outcome: "selected", abstain_reason: null }
+  }
   const eligible = candidates
     .filter((c) => c.list === "candidates" && c.row.eligible && c.row.matrix_status === "scored")
     .map((c) => {
@@ -211,7 +227,7 @@ export function selectCandidates(manifest: RunManifestV1, candidates: SavedCandi
     .filter(({ c }) => !chosen.has(c.candidateId))
     .map(({ c, rank }) => ({ candidate_id: c.candidateId, drug_ec_id: c.row.drug_ec_id, rank, reason: c.row.drug_name === null ? ("no_drug_name" as const) : ("dossier_cap" as const) }))
   const none = selected.length === 0
-  return { n_eligible: eligible.length, selected, not_selected, outcome: none ? "abstain" : "selected", abstain_reason: none ? "no_eligible_candidate" : null }
+  return { basis: "shortlist", n_eligible: eligible.length, selected, not_selected, outcome: none ? "abstain" : "selected", abstain_reason: none ? "no_eligible_candidate" : null }
 }
 
 /** The dossier run record of a manifest's selection, under checked options. */
@@ -387,16 +403,16 @@ export const RELATION_KIND = {
   same_study: "inferred",
 } as const
 export type Relation = keyof typeof RELATION_KIND
-/** The pointer kinds each relation may end at, among the record kinds 0016 stores (no profile record yet: 010c3). */
+/** The pointer kinds each relation may end at; profile_field is a field of an analogue transfer (0017). */
 const RELATION_POINTERS: Record<Relation, readonly string[]> = {
   retrieved_for: ["candidate_field", "overlap_field"],
-  known_for: ["candidate_field"],
-  resembles: [],
+  known_for: ["candidate_field", "profile_field"],
+  resembles: ["profile_field"],
   registered_in: ["trial_field"],
   reported_in: ["literature_passage"],
   same_study: ["literature_passage"],
 }
-export const POINTER_KINDS = ["candidate_field", "overlap_field", "trial_field", "literature_passage", "evidence"] as const
+export const POINTER_KINDS = ["candidate_field", "overlap_field", "trial_field", "literature_passage", "evidence", "profile_field"] as const
 export type PointerKind = (typeof POINTER_KINDS)[number]
 
 const PathSchema = z.array(z.union([z.string(), z.number().int().nonnegative()]))
@@ -415,7 +431,8 @@ export const DossierEdgeV1Schema = z.strictObject({
     pmid: z.string().optional(),
     passage_index: count.optional(),
   }),
-  value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+  /** The stored value at the pointer: a scalar, or a whole field (a card's donor_drugs, a row's known_basis). */
+  value: z.json(),
   lineage: z.array(z.string().min(1)).min(1),
   rule: z.string().nullable(),
 })
@@ -453,6 +470,21 @@ export interface ReviewInput {
   options: DossierOptions
   /** Why a missing source was not requested (a halt word, `deadline`, `failed: <step id>`), for all or per source; default `not_run`. */
   notRequested?: string | Partial<Record<SourceName, string>>
+  /** The candidate's newest analogue transfer (010c3), whose card the review draws known_for and resembles edges from. */
+  transfer?: ReviewTransfer | null
+}
+
+/**
+ * The fields of a stored analogue transfer (lib/analogue-transfer.ts TransferV1) a donor review draws edges from; the
+ * transfer is re-hashed and parsed by its reader before it gets here.
+ */
+export interface ReviewTransfer {
+  transferId: string
+  transfer: {
+    profile: { profile_id: string; comparison_sha256: string }
+    card: { disease: { omim_id: string }; donor_drugs: unknown; resemblance: unknown }
+    drug: { drug_ec_id: string; candidate_id: string | null } | null
+  }
 }
 
 const SOURCES: readonly SourceName[] = ["trials", "support", "contrary"]
@@ -562,11 +594,29 @@ function claimOf(text: string, t: ReviewTrace | null, edges: DossierEdgeV1[], st
 // ---------- edges ----------
 
 const drugNode = (drugEcId: string) => `drug:${drugEcId}`
+const donorNode = (omimId: string) => `donor:${omimId}`
 const diseaseNode = (mondoId: string) => `disease:${mondoId}`
 
 /** MATRIX, TxGNN (scored, exploratory) and treatment-overlap ranks: retrieval reasons sharing graph lineage. */
 function retrievalEdges(input: ReviewInput, mondoId: string): DossierEdgeV1[] {
   const { candidate, manifest, overlap } = input
+  // A transfer donor review: the borrowed drug is known for the donor disease (curated), not retrieved for it.
+  if (candidate.list === "known_controls") {
+    const edge: DossierEdgeV1 = {
+      schema_version: SCHEMA_VERSION,
+      relation: "known_for",
+      kind: "curated",
+      from: drugNode(candidate.row.drug_ec_id),
+      to: diseaseNode(mondoId),
+      stance: "none",
+      exploratory: false,
+      pointer: { kind: "candidate_field", record_id: candidate.candidateId, path: ["known_basis"] },
+      value: candidate.row.known_basis,
+      lineage: [`matrix:${manifest.envelope.matrix.snapshot_id}`],
+      rule: null,
+    }
+    return [edge]
+  }
   const row = candidate.row
   const base = { schema_version: SCHEMA_VERSION, relation: "retrieved_for", kind: "predicted", from: drugNode(row.drug_ec_id), to: diseaseNode(mondoId), stance: "none", rule: null } as const
   const field = (path: string[], value: number, exploratory: boolean, lineage: string): DossierEdgeV1 => ({
@@ -585,6 +635,32 @@ function retrievalEdges(input: ReviewInput, mondoId: string): DossierEdgeV1[] {
     edges.push({ ...base, exploratory: false, pointer, value: overlap.record.result.rows[k].rank, lineage: [`matrix:${overlap.record.result.snapshot.matrix_revision}`] })
   }
   return edges
+}
+
+/** The transfer's two card edges: the drug known for the donor disease (curated) and the profile resembling it (predicted). */
+function transferEdges(t: ReviewTransfer | null, candidate: SavedCandidate): DossierEdgeV1[] {
+  if (t === null) return []
+  const { profile, card, drug } = t.transfer
+  if (candidate.list !== "known_controls" || drug?.candidate_id !== candidate.candidateId || drug.drug_ec_id !== candidate.row.drug_ec_id) {
+    throw new DossierRunError("invalid", "transfer: not a transfer of this candidate's known_controls row")
+  }
+  const donor = donorNode(card.disease.omim_id)
+  const lineage = [`profile_comparison:${profile.comparison_sha256}`]
+  const edge = (relation: "known_for" | "resembles", from: string, name: "donor_drugs" | "resemblance", value: unknown): DossierEdgeV1 => ({
+    schema_version: SCHEMA_VERSION,
+    relation,
+    kind: RELATION_KIND[relation],
+    from,
+    to: donor,
+    stance: "none",
+    exploratory: false,
+    pointer: { kind: "profile_field", record_id: t.transferId, path: ["card", name] },
+    // Our own stored JSON (the transfer's card, copied from the recorded comparison): a JSON value by construction.
+    value: value as DossierEdgeV1["value"],
+    lineage,
+    rule: null,
+  })
+  return [edge("known_for", drugNode(drug.drug_ec_id), "donor_drugs", card.donor_drugs), edge("resembles", `profile:${profile.profile_id}`, "resemblance", card.resemblance)]
 }
 
 /** A registered_in edge per study whose intervention matched the drug: registration, never efficacy (stance none). */
@@ -798,7 +874,8 @@ export function buildReview(input: ReviewInput): { review: DossierReviewV1; edge
   checkTrace(traces.contrary, texts.contrary, input, "contrary")
   const stop = missingWords(input.notRequested)
   const refused = !pubmedNameAllowed(drugName) || !pubmedNameAllowed(disease.name)
-  const edges = [...retrievalEdges(input, disease.mondo_id), ...trialEdges(input.trialSearch, drugNode(candidate.row.drug_ec_id)), ...passageEdges(traces.support, "supports"), ...passageEdges(traces.contrary, "contradicts")]
+  const transfer = transferEdges(input.transfer ?? null, candidate)
+  const edges = [...retrievalEdges(input, disease.mondo_id), ...transfer, ...trialEdges(input.trialSearch, drugNode(candidate.row.drug_ec_id)), ...passageEdges(traces.support, "supports"), ...passageEdges(traces.contrary, "contradicts")]
   assert(edges.length <= options.edges_per_candidate_max, `buildReview: ${edges.length} edges exceed edges_per_candidate_max`)
   const sources = { trials: trialSource(input.trialSearch, stop.trials), support: traceSource(traces.support, stop.support, refused), contrary: traceSource(traces.contrary, stop.contrary, refused) }
   const missing = (name: "support" | "contrary") => (refused ? QUERY_REFUSED : `not_requested: ${stop[name]}`)

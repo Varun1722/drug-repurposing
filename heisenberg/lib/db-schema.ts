@@ -893,6 +893,35 @@ export const dossierReviews = pgTable(
 )
 
 /**
+ * One analogue transfer (slice 010c3): a 007c profile's donor card and borrowed drug traced through the donor run's
+ * review, as version-tagged JSON written and read by lib/analogue-transfer.ts. `candidate_id` is the donor run's
+ * known_controls row, null when the drug has none. Never updated or deleted except by the run's or candidate's
+ * deletion, at most 2 per run: see the triggers at the end of drizzle/0017_*.sql.
+ */
+export const analogueTransfers = pgTable(
+  "analogue_transfers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id"),
+    transfer: jsonb("transfer").$type<unknown>().notNull(),
+    /** sha256 of the transfer's canonical JSON. */
+    transferSha256: text("transfer_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "analogue_transfers_candidate_run_fk", columns: [t.candidateId, t.runId], foreignColumns: [candidateHypotheses.id, candidateHypotheses.runId] }).onDelete("cascade"),
+    // The target of dossier_edges' transfer_id foreign key.
+    unique("analogue_transfers_id_run_uq").on(t.id, t.runId),
+    // A replayed save finds the existing row; getTransfers reads by run.
+    unique("analogue_transfers_run_sha_uq").on(t.runId, t.transferSha256),
+    check("analogue_transfers_ck", sql`${t.transferSha256} ~ '^[0-9a-f]{64}$'`),
+  ]
+)
+
+/**
  * One typed, directed edge of a review (slice 010c, D4) with exactly one pointer to a stored record of the same run:
  * the pointer column's composite foreign key. At most 2,560 rows per run (the trigger `dossier_edges_run_cap`).
  */
@@ -915,6 +944,8 @@ export const dossierEdges = pgTable(
     trialSearchId: uuid("trial_search_id"),
     literatureTraceId: uuid("literature_trace_id"),
     evidenceId: uuid("evidence_id"),
+    /** An analogue transfer's card field (0017). */
+    transferId: uuid("transfer_id"),
     /** `{ path }` or `{ pmid, passage_index }`, as in the edge. */
     pointer: jsonb("pointer").$type<unknown>().notNull(),
     lineage: text("lineage").array().notNull(),
@@ -930,13 +961,14 @@ export const dossierEdges = pgTable(
     foreignKey({ name: "dossier_edges_trial_search_run_fk", columns: [t.trialSearchId, t.runId], foreignColumns: [trialSearches.id, trialSearches.runId] }).onDelete("cascade"),
     foreignKey({ name: "dossier_edges_trace_run_fk", columns: [t.literatureTraceId, t.runId], foreignColumns: [literatureTraces.id, literatureTraces.runId] }).onDelete("cascade"),
     foreignKey({ name: "dossier_edges_evidence_run_fk", columns: [t.evidenceId, t.runId], foreignColumns: [evidenceRecords.id, evidenceRecords.runId] }).onDelete("cascade"),
+    foreignKey({ name: "dossier_edges_transfer_run_fk", columns: [t.transferId, t.runId], foreignColumns: [analogueTransfers.id, analogueTransfers.runId] }).onDelete("cascade"),
     unique("dossier_edges_id_run_uq").on(t.id, t.runId),
     unique("dossier_edges_review_ordinal_uq").on(t.reviewId, t.ordinal),
     index("dossier_edges_run_idx").on(t.runId),
     check(
       "dossier_edges_ck",
       sql`(${t.relation}, ${t.kind}) IN (${EDGE_RELATION_KINDS}) AND ${t.ordinal} >= 0 AND ${t.edgeSha256} ~ '^[0-9a-f]{64}$'
-        AND num_nonnulls(${t.candidateId}, ${t.overlapRecordId}, ${t.trialSearchId}, ${t.literatureTraceId}, ${t.evidenceId}) = 1`
+        AND num_nonnulls(${t.candidateId}, ${t.overlapRecordId}, ${t.trialSearchId}, ${t.literatureTraceId}, ${t.evidenceId}, ${t.transferId}) = 1`
     ),
   ]
 )

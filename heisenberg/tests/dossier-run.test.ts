@@ -98,11 +98,14 @@ describe("selection (Gate A selector)", () => {
     rows[0].eligibility_reason = "crafted: ineligible"
     rows[1].matrix_status = "trained_label"
     const saved = savedCandidates(rows)
-    saved[2].list = "known_controls"
+    saved[2].list = "excluded"
     const out = selectCandidates(saved[0].manifest, saved, OPTIONS)
     assert.deepEqual([out.outcome, out.abstain_reason, out.n_eligible], ["abstain", "no_eligible_candidate", 0])
     assert.deepEqual(out.selected, [])
     assert.deepEqual(out.not_selected, [])
+    // 010c3: a known_controls row makes the run a transfer donor run, which holds that one row and nothing else
+    saved[2].list = "known_controls"
+    assert.throws(() => selectCandidates(saved[0].manifest, saved, OPTIONS), isRunError("selector_input_mismatch"))
   })
 
   it("one eligible row among ineligible ones is the only one selected", () => {
