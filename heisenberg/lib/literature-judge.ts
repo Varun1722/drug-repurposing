@@ -5,9 +5,11 @@
 // other records. Each reply is kept verbatim; a proposal decides nothing (only a recorded human confirmation does).
 
 import { createHash } from "node:crypto"
+import { z } from "zod/v4"
+import { assert } from "./assert"
 import { text as storableText } from "./candidate-records"
 import { INPUT_BYTES_MAX, LLM_RATES } from "./estimates"
-import { judgeRequestBody, LLMOutputError, queryJudge } from "./llm"
+import { judgeRequestBody, LLMOutputError, queryJudge, type LLMCallOptions } from "./llm"
 import { availableRecords, EntailmentReplySchema, fitProposals, verdictsOfReply, type JudgedPassage, type JudgeV1, type ProposalV1 } from "./literature-records"
 import { renderPrompt } from "./prompts"
 import { PROMPT_SOURCES } from "./prompts.generated"
@@ -83,17 +85,69 @@ export interface JudgeDeps {
   call: (request: JudgeCallRequest) => Promise<JudgeCallReply>
   /** Milliseconds. */
   now: () => number
-  /** Called before every call (lib/spend.ts's readRunHalt for a run); non-null: no further call. */
-  halt: () => Promise<RunHalt | null>
+  /** Called before every call (lib/spend.ts's readRunHalt for a run, bounded); non-null: no further call. `halt_failed`: the read itself failed. */
+  halt: () => Promise<RunHalt | null | "halt_failed">
 }
 
-/** The production call: lib/llm.ts's queryJudge with the config's own model and effort. */
-export function callJudge(request: JudgeCallRequest): Promise<JudgeCallReply> {
+/** The production call: lib/llm.ts's queryJudge with the config's own model and effort; `options.maxTotalMs` bounds it (a 60 s step). */
+export function callJudge(request: JudgeCallRequest, options: LLMCallOptions = {}): Promise<JudgeCallReply> {
   const { config, system, user, schema_name, json_schema } = request
-  return queryJudge({ model: config.model, effort: config.effort, system, user, schemaName: schema_name, jsonSchema: json_schema })
+  return queryJudge({ model: config.model, effort: config.effort, system, user, schemaName: schema_name, jsonSchema: json_schema }, options)
 }
 
 const NOT_CONFIGURED: JudgeV1 = { state: "not_configured", provider: null, model: null, family: null, effort: null, prompt_sha256: null }
+
+/** The config as judgeConfig makes it, or JudgeConfigError before any call. */
+function checkedConfig(judge: JudgeConfig): JudgeConfig {
+  const config = judgeConfig({ LITERATURE_JUDGE_MODEL: `${judge.provider}:${judge.model}` })
+  if (config === null || config.effort !== judge.effort || config.family !== judge.family) throw new JudgeConfigError("malformed", "the judge config is not judgeConfig's")
+  return config
+}
+
+type AvailableRecord = { pmid: string; passages: JudgedPassage[] }
+
+/**
+ * One record's proposal: the halt (unless `stop` is already set), then one call sent the claim and every passage. A
+ * failure is the proposal's `failure`; `stop` is the halt or gate stop that ends further calls.
+ */
+async function proposeOne(record: AvailableRecord, claimText: string, config: JudgeConfig, deps: JudgeDeps, stopped: string | null): Promise<{ proposal: ProposalV1; stop: string | null }> {
+  const sent = record.passages.map((p) => p.index)
+  const base = { pmid: record.pmid, passages: sent, reply: null, tokens: null, retrieved_at: null, verdicts: null }
+  let stop = stopped
+  if (stop === null) {
+    const halt = await deps.halt()
+    if (halt === "halt_failed") stop = "stopped: halt_failed"
+    else if (halt !== null) stop = `stopped: ${halt.state === "cancelled" ? "cancelled" : halt.reason}`
+  }
+  if (stop !== null) return { proposal: { ...base, failure: stop }, stop }
+  const json_schema = toStrictJsonSchema(EntailmentReplySchema)
+  const passages = record.passages.map((p) => ({ passage_index: p.index, kind: p.kind, label: p.label, text: withScripts(p) }))
+  const prompt = renderPrompt(JUDGE_PROMPT_ID, { claim: claimText, passages: JSON.stringify(passages, null, 2) })
+  const request: JudgeCallRequest = { pmid: record.pmid, config, system: prompt.system, user: prompt.user, schema_name: JUDGE_SCHEMA_NAME, json_schema }
+  const bytes = Buffer.byteLength(judgeRequestBody({ model: config.model, effort: config.effort, system: prompt.system, user: prompt.user, schemaName: JUDGE_SCHEMA_NAME, jsonSchema: json_schema }))
+  if (bytes > INPUT_BYTES_MAX) return { proposal: { ...base, failure: `prompt_too_large: ${bytes} bytes` }, stop }
+  let answer: JudgeCallReply
+  try {
+    answer = await deps.call(request)
+  } catch (error) {
+    if (error instanceof RunStoppedError) return { proposal: { ...base, failure: `stopped: ${error.reason}` }, stop: `stopped: ${error.reason}` }
+    if (error instanceof ExternalCallError || error instanceof LLMOutputError) return { proposal: { ...base, failure: `call_failed: ${error.kind}` }, stop }
+    throw error
+  }
+  const retrieved_at = new Date(deps.now()).toISOString()
+  if (!storableText.safeParse(answer.reply).success) return { proposal: { ...base, failure: "schema: reply is not storable text" }, stop }
+  const derived = verdictsOfReply(answer.reply, sent)
+  const outcome = "failure" in derived ? { verdicts: null, failure: derived.failure } : { verdicts: derived.verdicts, failure: null }
+  return { proposal: { ...base, reply: answer.reply, tokens: answer.tokens, retrieved_at, ...outcome }, stop }
+}
+
+/** The judge as stored: failed exactly when every proposal failed; replies past the budget not stored (fitProposals). */
+function judged(config: JudgeConfig, proposals: ProposalV1[]): { judge: JudgeV1; proposals: ProposalV1[] } {
+  const fitted = fitProposals(proposals)
+  const failed = fitted.length > 0 && fitted.every((p) => p.failure !== null)
+  const prompt_sha256 = createHash("sha256").update(PROMPT_SOURCES[JUDGE_PROMPT_ID], "utf8").digest("hex")
+  return { judge: { state: failed ? "failed" : "used", provider: config.provider, model: config.model, family: config.family, effort: config.effort, prompt_sha256 }, proposals: fitted }
+}
 
 /**
  * The judge's proposals for a capture: one call per available record (PMID order), each sent the claim and every
@@ -111,61 +165,72 @@ export async function proposeEntailment(
   deps: JudgeDeps
 ): Promise<{ judge: JudgeV1; proposals: ProposalV1[] }> {
   if (judge === null) return { judge: NOT_CONFIGURED, proposals: [] }
-  const config = judgeConfig({ LITERATURE_JUDGE_MODEL: `${judge.provider}:${judge.model}` })
-  if (config === null || config.effort !== judge.effort || config.family !== judge.family) throw new JudgeConfigError("malformed", "the judge config is not judgeConfig's")
-  const records = availableRecords(capture)
-  const json_schema = toStrictJsonSchema(EntailmentReplySchema)
+  const config = checkedConfig(judge)
   const proposals: ProposalV1[] = []
   let stop: string | null = null
   // Bounded: one iteration per available record (at most records_max).
-  for (const record of records) {
-    const sent = record.passages.map((p) => p.index)
-    const base = { pmid: record.pmid, passages: sent, reply: null, tokens: null, retrieved_at: null, verdicts: null }
-    if (stop === null) {
-      const halt = await deps.halt()
-      if (halt !== null) stop = `stopped: ${halt.state === "cancelled" ? "cancelled" : halt.reason}`
-    }
-    if (stop !== null) {
-      proposals.push({ ...base, failure: stop })
-      continue
-    }
-    const passages = record.passages.map((p) => ({ passage_index: p.index, kind: p.kind, label: p.label, text: withScripts(p) }))
-    const prompt = renderPrompt(JUDGE_PROMPT_ID, { claim: claimText, passages: JSON.stringify(passages, null, 2) })
-    const request: JudgeCallRequest = { pmid: record.pmid, config, system: prompt.system, user: prompt.user, schema_name: JUDGE_SCHEMA_NAME, json_schema }
-    const bytes = Buffer.byteLength(judgeRequestBody({ model: config.model, effort: config.effort, system: prompt.system, user: prompt.user, schemaName: JUDGE_SCHEMA_NAME, jsonSchema: json_schema }))
-    if (bytes > INPUT_BYTES_MAX) {
-      proposals.push({ ...base, failure: `prompt_too_large: ${bytes} bytes` })
-      continue
-    }
-    let answer: JudgeCallReply
-    try {
-      answer = await deps.call(request)
-    } catch (error) {
-      if (error instanceof RunStoppedError) {
-        stop = `stopped: ${error.reason}`
-        proposals.push({ ...base, failure: stop })
-        continue
-      }
-      if (error instanceof ExternalCallError || error instanceof LLMOutputError) {
-        proposals.push({ ...base, failure: `call_failed: ${error.kind}` })
-        continue
-      }
-      throw error
-    }
-    const retrieved_at = new Date(deps.now()).toISOString()
-    if (!storableText.safeParse(answer.reply).success) {
-      proposals.push({ ...base, failure: "schema: reply is not storable text" })
-      continue
-    }
-    const derived = verdictsOfReply(answer.reply, sent)
-    const outcome = "failure" in derived ? { verdicts: null, failure: derived.failure } : { verdicts: derived.verdicts, failure: null }
-    proposals.push({ ...base, reply: answer.reply, tokens: answer.tokens, retrieved_at, ...outcome })
+  for (const record of availableRecords(capture)) {
+    const one = await proposeOne(record, claimText, config, deps, stop)
+    proposals.push(one.proposal)
+    stop = one.stop
   }
-  // Replies over LIT_JUDGE_REPLY_CHARS_MAX or past the proposals' byte budget are not stored (reply_too_large).
-  const fitted = fitProposals(proposals)
-  const failed = fitted.length > 0 && fitted.every((p) => p.failure !== null)
-  const prompt_sha256 = createHash("sha256").update(PROMPT_SOURCES[JUDGE_PROMPT_ID], "utf8").digest("hex")
-  return { judge: { state: failed ? "failed" : "used", provider: config.provider, model: config.model, family: config.family, effort: config.effort, prompt_sha256 }, proposals: fitted }
+  return judged(config, proposals)
+}
+
+/** The JSON value of a text, or undefined when it is not JSON. */
+function jsonOrUndefined(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The available records a dossier judges (010c D6): the first `max` in search order (esearch's list, then records
+ * found by discovery alone, in PMID order). The rest get no call and stay pending_review until a human confirms.
+ */
+export function judgeOrder(capture: LiteratureCapture, max: number): string[] {
+  const available = availableRecords(capture)
+  if (available.length === 0) return []
+  const esearch = capture.requests.find((r) => r.kind === "esearch" && r.bytes !== null)
+  let listed: string[] = []
+  if (esearch?.bytes) {
+    // A trace with available records parsed its search response (traceLiterature): a body that does not parse is a bug.
+    const parsed = EsearchIdsSchema.safeParse(jsonOrUndefined(Buffer.from(esearch.bytes).toString("utf8")))
+    assert(parsed.success, "judgeOrder: the stored search response does not parse")
+    listed = parsed.data.esearchresult.idlist
+  }
+  const at = (pmid: string) => (listed.includes(pmid) ? listed.indexOf(pmid) : listed.length)
+  return available
+    .map((r) => r.pmid)
+    .sort((a, b) => at(a) - at(b) || Number(a) - Number(b))
+    .slice(0, max)
+}
+
+const EsearchIdsSchema = z.object({ esearchresult: z.object({ idlist: z.array(z.string()) }) })
+
+/**
+ * One judge call on one named available record (010c: one call per Inngest step, inside the run's spend gate). The
+ * halt is read first; a halt or a gate stop is the proposal's `stopped: <word>` failure, and no request is sent.
+ * Throws JudgeConfigError before any call, and AssertionError for a PMID that is not an available record.
+ */
+export async function proposeForRecord(capture: LiteratureCapture, claimText: string, judge: JudgeConfig, pmid: string, deps: JudgeDeps): Promise<ProposalV1> {
+  const config = checkedConfig(judge)
+  const record = availableRecords(capture).find((r) => r.pmid === pmid)
+  assert(record !== undefined, "proposeForRecord: not an available record of the capture")
+  return (await proposeOne(record, claimText, config, deps, null)).proposal
+}
+
+/** The judge and proposals of a capture whose named records were judged: one per available record, the others `not_judged`. */
+export function judgedProposals(capture: LiteratureCapture, judge: JudgeConfig, proposals: ProposalV1[]): { judge: JudgeV1; proposals: ProposalV1[] } {
+  const config = checkedConfig(judge)
+  const all = availableRecords(capture).map((r): ProposalV1 => {
+    const own = proposals.find((p) => p.pmid === r.pmid)
+    if (own !== undefined) return own
+    return { pmid: r.pmid, passages: r.passages.map((p) => p.index), reply: null, tokens: null, retrieved_at: null, verdicts: null, failure: "not_judged: judge_records_per_trace_max" }
+  })
+  return judged(config, all)
 }
 
 const SCRIPTS = new Set(["sup", "sub"])

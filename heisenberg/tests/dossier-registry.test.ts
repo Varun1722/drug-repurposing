@@ -505,8 +505,9 @@ describe("input refused before SQL (PGlite)", () => {
       })
     }
 
-    it("(9) a decision with schema_version 2 as input is unsupported_version (failure case 9 names no side)", async () => {
-      const e = { ...decisionEntry(seeded, DECISION_POLICY_SHA256), schema_version: 2 }
+    // Version 2 is decision v2 since 010c (Amendment 1); an unknown version is still unsupported_version.
+    it("(9) a decision with schema_version 3 as input is unsupported_version (failure case 9 names no side)", async () => {
+      const e = { ...decisionEntry(seeded, DECISION_POLICY_SHA256), schema_version: 3 }
       await assert.rejects(lock(s.db, OWNER, seeded.runId, seeded.candidateId, e), isKind("unsupported_version"))
       assert.equal(await entryCount(s.pg), 0)
     })
