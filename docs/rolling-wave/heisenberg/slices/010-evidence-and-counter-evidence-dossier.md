@@ -568,6 +568,10 @@ checkRender(dossier: DossierV2): void                              // every clai
   - Migration `0016_dossier_runs`: `dossier_runs`, `dossier_reviews`, `dossier_edges` (one row per edge, one pointer column per record kind with a composite foreign key to `(id, run_id)`, D4). Not applied to Neon.
   - `lib/dossier-run.ts` (selection, pinned queries, the verdict rules of Amendment 7), `lib/dossier-records.ts` (one statement per save or read), `lib/dossier-workflow.ts` (Inngest `dossier-run`, `singleton` on the run id with `skip`; a retried or resumed step reuses what this run saved; a failed source step records `failed: <step>` and the run goes on), `lib/literature-judge.ts` inside the spend gate. Routes `POST`/`GET /api/runs/[id]/dossiers`; scripts `confirm-010c.ts` and `decide-010c.ts` read recorded human files.
   - Decision entry version 2 (Amendment 1) in `lib/dossier-registry.ts`: cites the candidate's newest review and edges of that review. Revision 1 export refuses runs holding dossier rows or v2 decisions.
+- 010c3 (branch `feat/010c3-analogue-transfer`, stacked on 010c2; commits: the case selection and donor results `3b77713`, code `e0f044a`, review fixes `747e8d1`).
+  - `services/stage1/src/stage1/profile_select.py` (new, not frozen): Amendment 6's seeded rule over at most 50 D1 cases and 100 local stage 1 runs, recorded in `lib/recorded/profile-selection.010c.json`. Pick `PMID_30658709_patient` (PFIC 4 withheld); card 1 PFIC 10 `MONDO:0030810`, Ursodeoxycholic acid `EC:01711`; 761 cases walked, 18 D1 cases, 23 stage 1 runs, 4 cards refused by the guard, 22 drugs not scored. The first pick, `PMID_34612517_F2_II_2` (`MONDO:0009934`), was rejected `donor_drug_not_scored` and is the rejected transfer's fixture.
+  - Migration `0017_analogue_transfers` (edited in place before it was ever applied; not applied to Neon): the transfer table, one transfer per card per run, at most 2 per run, `donor_review_id`, and `transfer_id` on `dossier_edges`.
+  - `lib/analogue-transfer.ts`: the card verbatim, the 007c decision with one borrowed drug, the donor review's strongest support and counter edges and that review's id, the human-recorded endpoint, missing link and decision, and the resemblance as a prediction apart from the observations. The run's disease must be the card's donor; decisions are immutable. The donor review gains `known_for` (MATRIX lineage) and `resembles` edges. Scripts `donor-010c.ts` and `transfer-010c.ts`; all four 010c scripts take the owner from `OWNER_ID`.
 
 ## Test Notes
 
@@ -577,6 +581,7 @@ checkRender(dossier: DossierV2): void                              // every clai
 - Not covered: two connections at once on real Postgres (roadmap §9.6); Neon itself; `Retry-After`.
 - 010c1: the test author wrote `gate-b-guard` 19, `run-retrieval` 27, `exa-discover` 19, `halt-read` 19, `estimate-plan` 21 and `licences-by-source` 15 tests (and updated `estimates`, `runs`, `spend-routes`, `trial-records`); each new test was seen to fail under one mutation. Gates on `9365381`: `pnpm lint` 0; `next typegen` + `tsc --noEmit` 0; `pnpm test` 2,806 of 2,806; `ruff` clean; stage 1 `pytest` 1,281 passed, 1 skipped; `formal/job-protocol/check.sh` 21 of 21 (`estimates.ts`, `spend.ts`, `runs.ts` changed). Demo: with 010c's, run by the user from the runbook.
 - 010c2: the test author (who never read `lib/`) wrote `dossier-run` 99, `dossier-records` 58, `dossier-route` 19, `dossier-workflow` 30 and `decision-v2` 24 tests, plus `dossier-registry` updates; storage runs through PGlite with every migration, 0016 included. Gates on `c60a288`: `pnpm lint` 0; `tsc` 0; `pnpm test` 3,038 of 3,038; `check.sh` 21 of 21; no Python changed.
+- 010c3: the test author wrote `analogue-transfer` 73 and `transfer-run` 18 tests (the scripts spawned on a migrated PGlite directory) and extended `dossier-run` (99); `services/stage1/tests/test_profile_select.py` has 9. Each fix F1–F11 has a test; the Must's was seen to fail with the save-side donor check removed. Gates on `747e8d1`'s tree (as `6ebae33`): `pnpm lint` 0; `tsc` 0; `pnpm test` 3,129 of 3,129; on `e0f044a`'s (as `c1174ab`): `ruff` clean, `pytest` 1,290 passed, 1 skipped. `check.sh` not run: no covered file changed.
 
 ## Review Notes
 
@@ -644,6 +649,22 @@ Same lanes and method. Four Musts, two per reviewer; the science Musts needed th
 
 `ponytail-review` ran on the final diff before the commit.
 
+### 010c3 review (2026-12-11, two Opus reviewers, one pass)
+
+Same lanes and method, 25 single-check deletions each (correctness: 22 survived; science: 23). One Must; the main session checked it against the reviewer's case, with no second pass (user ruling 2026-12-11). Fixes F1–F11 went to the implementer and their tests to the test author.
+
+1. Must, fixed `[kind: id-mix]`: a `donor_drug_not_scored` transfer with no candidate saved into any disease's run (Alzheimer's, RA), so an immutable rejection could sit outside its donor run. The run's disease must be the card's donor, re-checked on read.
+2. Should, fixed `[kind: contract-drift]`: `donor_drug_not_scored` checked "not saved in this run so far", not Amendment 6's "not scored in the donor's stage 1 result"; it now needs the recorded selection to list the card and drug as not scored.
+3. Should, fixed `[kind: contract-drift]`: two contradictory decisions for one card could sit in one run; now one transfer per card per run, and decisions are immutable.
+4. Should, fixed `[kind: trust-boundary]`: `transfer-010c.ts` took the owner id from the human file; all four scripts read `OWNER_ID` and exit 2 on bad input.
+5. Should, fixed `[kind: contract-drift]`: a rejection reason could contradict the record's own edges (`no_donor_observation` beside a support edge), and a donor endpoint could rest on a curated edge or on nothing.
+6. Should, fixed `[kind: lineage]`: the card's `known_for` edge lacked `matrix:<snapshot>`, so a page would show two curated sources where there is one MATRIX listing; `[kind: dropped-data]`: the transfer did not store its donor review.
+7. Should, fixed `[kind: missing-test]`: the newest-review race guard, the plan check, the guard by member alone and by mapping id alone, the read asserts, `refreshReview`'s hash assert and the bytes cap survived deletion; each has a test.
+8. Nice, fixed: one-character "copied" contexts (now at least 3); redundant checks deleted or made asserts, and a stored row that fails its schema now asserts instead of being skipped `[kind: lean]`.
+9. Not fixed, roadmap: `hops_max` recorded but not enforced `[kind: contract-drift]`. The selection is a near-identity (PFIC 10 beside withheld PFIC 4): the demo's transfer file says so.
+
+`ponytail-review` ran on the final diff before each commit.
+
 ## Completion Learnings
 
 - A registry search is a query match, not a finding: ClinicalTrials.gov's `query.cond` and `query.intr` expand terms, so 4 of the 14 studies listed for azathioprine and rheumatoid arthritis list another condition and 9 name no azathioprine intervention. Re-derive the match from the record and keep the unmatched ones; an arm's type is the arm's, not the drug's role.
@@ -664,3 +685,7 @@ Same lanes and method. Four Musts, two per reviewer; the science Musts needed th
 - 010c2: A record found but not read is missing evidence, not absent evidence: `abstain`, "no contrary evidence found" and "researched N of M" each had to count what was actually read.
 - 010c2: A reused step's downstream steps must know it is reused: the trace was reused, but its PMIDs still went to the judge, so a rerun paid for proposals it then discarded.
 - Promoted: race is tigerstyle §14's subject (ordering bugs get a model); this workflow is outside the job-protocol model and its case is locked by a test on the `singleton` key. dropped-data, unchecked-pair, missingness-wording, overclaim, claim-overreach, missing-test and swallowed-error recurred and are already promoted (§4.6, §4.5, §8, §4, §12); double-spend is `check.sh`'s subject for paid calls. lost-request, stale-citation, bias, recall, query, timing and unchecked-invariant are first occurrences, locked by tests or on the roadmap.
+- 010c3: A rule stated over a source of truth ("not scored in the donor's stage 1 result") is checked against that source, not against what this run happens to have saved; otherwise ordering decides the fact.
+- 010c3: An immutable record needs its own uniqueness: without "one per card per run", two contradictory decisions sat side by side and the newer one silently won.
+- 010c3: A seeded selection can be correct and still pick a near-identity: the family mask withheld only PFIC 4, so the analogue is a sibling subtype. Say so in the human file before anyone reads it as a mechanism.
+- Promoted: none new. trust-boundary recurred and was promoted with 010c1 (tigerstyle §4 item 1); id-mix, contract-drift, dropped-data and missing-test recurred and are already promoted (§8, §4.3, §4.6, §4.5). lineage is a first occurrence (close to provenance), locked by a test; lean is taste.
