@@ -1,0 +1,1544 @@
+{
+  "provenance": {
+    "what": "Alzheimer disease (MONDO:0004975, a merged PrimeKG node of 21 diseases), MATRIX raw variant, top 1, as stage 1's combine_candidates returned it: slice 010c's check that the PrimeKG group id the guard reads matches Gate B v3's family id form on a merged node.",
+    "recorded_by": "uv run python -m stage1.combine \"MONDO:0004975\" --variant raw --top 1 --out <file>, services/stage1 at feat/010c1-run-safe-retrieval, 2026-12-11; the same function and to_json the candidate service serves, run locally on the pinned data, not through a service job",
+    "source_result_sha256": "a241357a3f096c24c0f588d3cf0ca6344795a208ee86015d9e2aad854ebf1986",
+    "source_result_bytes": 42100,
+    "licence": "MATRIX scores and labels: everycure/matrix-scores revision d6b121bf38112cf28e7c813d0a062651757c52a1 (Hugging Face); the dataset card says research use only and states no licence (checked 2026-12-09). TxGNN scores: frozen table txgnn-dev-scores-ebfafbbee312, checkpoint txgnn-40be1a9c43f3, whose licence is not stated (services/stage1/config/txgnn_checkpoint.json). Drug and disease names, prevalence and deletion reasons: Every Cure drug-list revision 25640b38181d9953566f21aa7d363b13ab4640be and disease-list revision c302a048c4018c94c855635a14849ca4a848e95f (Hugging Face), CC BY 4.0. Reproduced as a three-row research test fixture with attribution; remove on the owner's request."
+  },
+  "request": {
+    "query": "MONDO:0004975",
+    "variant": "raw",
+    "top_k": 1,
+    "matrix_only": false
+  },
+  "job_id": "not_a_job: stage1.combine command line",
+  "recorded_at": "2026-12-11T13:51:00+05:30",
+  "pins": {
+    "stage1_code": {
+      "state": "not_reported",
+      "reason": "the candidate code does not report its version; this result came from services/stage1 at commit 804a162 on 2026-12-11"
+    },
+    "policy": {
+      "state": "not_reported",
+      "reason": "the eligibility and known-use rules live in stage 1, which does not report a policy version"
+    },
+    "budget": {
+      "state": "not_applicable",
+      "reason": "a local lookup of pinned data; no paid calls"
+    },
+    "parent_run_id": null
+  },
+  "result": {
+    "query": "MONDO:0004975",
+    "status": "ok",
+    "disease": {
+      "mondo_id": "MONDO:0004975",
+      "name": "Alzheimer disease",
+      "match_type": "id",
+      "matched_text": "MONDO:0004975",
+      "in_matrix_filter": false,
+      "prevalence_world": "10-99 in 100,000"
+    },
+    "choices": [],
+    "matrix": {
+      "status": "ok",
+      "score_variant": "raw",
+      "snapshot_id": "d6b121bf38112cf28e7c813d0a062651757c52a1",
+      "reference_revisions": {
+        "disease_list": "c302a048c4018c94c855635a14849ca4a848e95f",
+        "drug_list": "25640b38181d9953566f21aa7d363b13ab4640be"
+      },
+      "n_scored_drugs": 1710,
+      "n_unscored_known_positive": 43,
+      "n_unscored_known_negative": 39
+    },
+    "txgnn": {
+      "status": "ok",
+      "source": {
+        "table_id": "txgnn-dev-scores-ebfafbbee312",
+        "checkpoint_id": "txgnn-40be1a9c43f3",
+        "checkpoint_status": "exploratory",
+        "clean_temporal_comparison": "excluded"
+      },
+      "node": {
+        "node_id": "11913_7088_11743_12153_7089_11194_12321_15140_4975_11561_11647_11777_12344_12609_12630_12631_14265_10422_14036_14316_100088",
+        "node_name": "Alzheimer disease",
+        "merged": true,
+        "member_mondo_ids": [
+          "MONDO:0011913",
+          "MONDO:0007088",
+          "MONDO:0011743",
+          "MONDO:0012153",
+          "MONDO:0007089",
+          "MONDO:0011194",
+          "MONDO:0012321",
+          "MONDO:0015140",
+          "MONDO:0004975",
+          "MONDO:0011561",
+          "MONDO:0011647",
+          "MONDO:0011777",
+          "MONDO:0012344",
+          "MONDO:0012609",
+          "MONDO:0012630",
+          "MONDO:0012631",
+          "MONDO:0014265",
+          "MONDO:0010422",
+          "MONDO:0014036",
+          "MONDO:0014316",
+          "MONDO:0100088"
+        ],
+        "subtype_resolvable": false,
+        "note": "PrimeKG merged 21 MONDO diseases into this node. TxGNN scores the node, so MONDO:0004975 and the other 20 get identical scores, and a hit cannot be credited to one subtype."
+      },
+      "evidence": {
+        "known_indications": 8,
+        "known_in_training_graph": 8,
+        "borrow_weight": 0.203,
+        "low_confidence": false,
+        "low_confidence_reasons": []
+      },
+      "n_native_scored": 7957,
+      "n_not_on_curated_list": 6311
+    },
+    "primekg_group": {
+      "node_id": "11913_7088_11743_12153_7089_11194_12321_15140_4975_11561_11647_11777_12344_12609_12630_12631_14265_10422_14036_14316_100088",
+      "node_name": "Alzheimer disease",
+      "member_mondo_ids": [
+        "MONDO:0011913",
+        "MONDO:0007088",
+        "MONDO:0011743",
+        "MONDO:0012153",
+        "MONDO:0007089",
+        "MONDO:0011194",
+        "MONDO:0012321",
+        "MONDO:0015140",
+        "MONDO:0004975",
+        "MONDO:0011561",
+        "MONDO:0011647",
+        "MONDO:0011777",
+        "MONDO:0012344",
+        "MONDO:0012609",
+        "MONDO:0012630",
+        "MONDO:0012631",
+        "MONDO:0014265",
+        "MONDO:0010422",
+        "MONDO:0014036",
+        "MONDO:0014316",
+        "MONDO:0100088"
+      ]
+    },
+    "coverage": {
+      "candidates": {
+        "total": 1818,
+        "both": 1507,
+        "matrix_only": 193,
+        "txgnn_only": 118
+      },
+      "known_controls": {
+        "total": 18,
+        "both": 3,
+        "matrix_only": 2,
+        "txgnn_only": 13
+      },
+      "n_excluded": 5,
+      "n_txgnn_withheld": 5,
+      "txgnn_only_matrix_labels": {
+        "known_negative": 27,
+        "known_positive": 13
+      }
+    },
+    "candidates": [
+      {
+        "drug_ec_id": "EC:00531",
+        "drug_name": "Dornase alfa",
+        "drug_curie": "UNII:953A26OA1Y",
+        "drugbank_id": "DB00003",
+        "n_models": 2,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.0069809420965611935,
+          "rank_in_disease": 660,
+          "percentile": 61.46,
+          "rank_among_candidates": 654,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": {
+          "txgnn_name": "Dornase alfa",
+          "drugbank_id": "DB00003",
+          "indication": 0.8841742873191833,
+          "contraindication": 0.0063701048493385315,
+          "rank_native": 36,
+          "rank_eligible": 4,
+          "percentile": 99.56,
+          "rank_among_candidates": 1,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": null
+      }
+    ],
+    "known_controls": [
+      {
+        "drug_ec_id": "EC:00733",
+        "drug_name": "Galantamine",
+        "drug_curie": "CHEBI:42944",
+        "drugbank_id": "DB00674",
+        "n_models": 2,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.9979441165924072,
+          "rank_in_disease": 1,
+          "percentile": 100.0,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": true,
+            "ec_indications_list_on_label": true,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": {
+          "txgnn_name": "Galantamine",
+          "drugbank_id": "DB00674",
+          "indication": 0.9783961176872253,
+          "contraindication": 0.00412288773804903,
+          "rank_native": 6,
+          "rank_eligible": 2,
+          "percentile": 99.94,
+          "rank_among_candidates": null,
+          "known_indication": true
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:ec_indications_list",
+          "matrix:ec_indications_list_on_label",
+          "primekg:indication_on_merged_node"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:01006",
+        "drug_name": "Memantine",
+        "drug_curie": "CHEBI:64312",
+        "drugbank_id": "DB01043",
+        "n_models": 2,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.991326630115509,
+          "rank_in_disease": 4,
+          "percentile": 99.82,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": true,
+            "ec_indications_list_on_label": true,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": {
+          "txgnn_name": "Memantine",
+          "drugbank_id": "DB01043",
+          "indication": 0.003910194616764784,
+          "contraindication": 0.012616641819477081,
+          "rank_native": 5022,
+          "rank_eligible": 451,
+          "percentile": 36.9,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:ec_indications_list",
+          "matrix:ec_indications_list_on_label"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:00891",
+        "drug_name": "Lecanemab",
+        "drug_curie": "UNII:12PYH0FTU9",
+        "drugbank_id": "DB14580",
+        "n_models": 2,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 7.311008084798232e-05,
+          "rank_in_disease": 1517,
+          "percentile": 11.35,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": true,
+            "ec_indications_list_on_label": true,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": {
+          "txgnn_name": "Lecanemab",
+          "drugbank_id": "DB14580",
+          "indication": 0.07394515722990036,
+          "contraindication": 0.05016902834177017,
+          "rank_native": 2562,
+          "rank_eligible": 165,
+          "percentile": 67.81,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:ec_indications_list",
+          "matrix:ec_indications_list_on_label"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:01430",
+        "drug_name": "Rivastigmine",
+        "drug_curie": "CHEBI:8874",
+        "drugbank_id": "DB00989",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Rivastigmine",
+          "drugbank_id": "DB00989",
+          "indication": 0.996394693851471,
+          "contraindication": 0.05878492072224617,
+          "rank_native": 2,
+          "rank_eligible": 1,
+          "percentile": 99.99,
+          "rank_among_candidates": null,
+          "known_indication": true
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive",
+          "primekg:indication_on_merged_node"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:00526",
+        "drug_name": "Donepezil",
+        "drug_curie": "CHEBI:145499",
+        "drugbank_id": "DB00843",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Donepezil",
+          "drugbank_id": "DB00843",
+          "indication": 0.9390742182731628,
+          "contraindication": 0.0008776647737249732,
+          "rank_native": 16,
+          "rank_eligible": 3,
+          "percentile": 99.81,
+          "rank_among_candidates": null,
+          "known_indication": true
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive",
+          "primekg:indication_on_merged_node"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:00177",
+        "drug_name": "Benzgalantamine",
+        "drug_curie": "UNII:XOI2Q0ZF7G",
+        "drugbank_id": "DB19353",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.3730137348175049,
+          "rank_in_disease": 97,
+          "percentile": 94.39,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": true,
+            "ec_indications_list_on_label": true,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "no_score",
+        "txgnn_reason": "not_a_txgnn_drug",
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:ec_indications_list",
+          "matrix:ec_indications_list_on_label"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:00525",
+        "drug_name": "Donanemab",
+        "drug_curie": "UMLS:C5237999",
+        "drugbank_id": "DB16647",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.053638096898794174,
+          "rank_in_disease": 315,
+          "percentile": 81.64,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": true,
+            "ec_indications_list_on_label": true,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "no_score",
+        "txgnn_reason": "not_a_txgnn_drug",
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:ec_indications_list",
+          "matrix:ec_indications_list_on_label"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:01765",
+        "drug_name": "Xanomeline",
+        "drug_curie": "CHEBI:10056",
+        "drugbank_id": "DB15357",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Xanomeline",
+          "drugbank_id": "DB15357",
+          "indication": 0.1657777726650238,
+          "contraindication": 0.35624009370803833,
+          "rank_native": 1602,
+          "rank_eligible": 96,
+          "percentile": 79.88,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:00912",
+        "drug_name": "Levocarnitine",
+        "drug_curie": "CHEBI:16347",
+        "drugbank_id": "DB00583",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Levocarnitine",
+          "drugbank_id": "DB00583",
+          "indication": 0.004301413428038359,
+          "contraindication": 0.001963813556358218,
+          "rank_native": 4979,
+          "rank_eligible": 440,
+          "percentile": 37.44,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:01470",
+        "drug_name": "Selegiline",
+        "drug_curie": "CHEBI:9086",
+        "drugbank_id": "DB01037",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Selegiline",
+          "drugbank_id": "DB01037",
+          "indication": 0.004163908306509256,
+          "contraindication": 0.14539994299411774,
+          "rank_native": 5004,
+          "rank_eligible": 445,
+          "percentile": 37.12,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:01807",
+        "drug_name": "Epigallocatechin gallate",
+        "drug_curie": "CHEBI:4806",
+        "drugbank_id": "DB12116",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Epigallocatechin gallate",
+          "drugbank_id": "DB12116",
+          "indication": 0.003015603171661496,
+          "contraindication": 0.028208965435624123,
+          "rank_native": 5251,
+          "rank_eligible": 480,
+          "percentile": 34.02,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:01879",
+        "drug_name": "Choline",
+        "drug_curie": "CHEBI:15354",
+        "drugbank_id": "DB00122",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Choline",
+          "drugbank_id": "DB00122",
+          "indication": 0.0011962297139689326,
+          "contraindication": 0.028516987338662148,
+          "rank_native": 5766,
+          "rank_eligible": 579,
+          "percentile": 27.55,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:01133",
+        "drug_name": "Nicotine",
+        "drug_curie": "CHEBI:17688",
+        "drugbank_id": "DB00184",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Nicotine",
+          "drugbank_id": "DB00184",
+          "indication": 0.000954507093410939,
+          "contraindication": 0.008363202214241028,
+          "rank_native": 5879,
+          "rank_eligible": 602,
+          "percentile": 26.13,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:01290",
+        "drug_name": "Pioglitazone",
+        "drug_curie": "CHEBI:8228",
+        "drugbank_id": "DB01132",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Pioglitazone",
+          "drugbank_id": "DB01132",
+          "indication": 6.863852468086407e-05,
+          "contraindication": 9.784090798348188e-05,
+          "rank_native": 6686,
+          "rank_eligible": 860,
+          "percentile": 15.99,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:00528",
+        "drug_name": "Dopamine",
+        "drug_curie": "CHEBI:18243",
+        "drugbank_id": "DB00988",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Dopamine",
+          "drugbank_id": "DB00988",
+          "indication": 1.4831675798632205e-05,
+          "contraindication": 0.009213647805154324,
+          "rank_native": 6984,
+          "rank_eligible": 1002,
+          "percentile": 12.24,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:01717",
+        "drug_name": "Valproic acid",
+        "drug_curie": "CHEBI:39867",
+        "drugbank_id": "DB00313",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Valproic acid",
+          "drugbank_id": "DB00313",
+          "indication": 3.260967673668347e-07,
+          "contraindication": 0.2998761832714081,
+          "rank_native": 7484,
+          "rank_eligible": 1318,
+          "percentile": 5.96,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:00200",
+        "drug_name": "Bexarotene",
+        "drug_curie": "CHEBI:50859",
+        "drugbank_id": "DB00307",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Bexarotene",
+          "drugbank_id": "DB00307",
+          "indication": 2.6177380263447958e-08,
+          "contraindication": 0.028042318299412727,
+          "rank_native": 7671,
+          "rank_eligible": 1433,
+          "percentile": 3.61,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive"
+        ],
+        "excluded_reason": null
+      },
+      {
+        "drug_ec_id": "EC:00361",
+        "drug_name": "Clioquinol",
+        "drug_curie": "CHEBI:74460",
+        "drugbank_id": "DB04815",
+        "n_models": 1,
+        "matrix": null,
+        "matrix_status": "trained_label",
+        "matrix_label": "known_positive",
+        "txgnn": {
+          "txgnn_name": "Clioquinol",
+          "drugbank_id": "DB04815",
+          "indication": 4.849502743820011e-12,
+          "contraindication": 3.360890332260169e-05,
+          "rank_native": 7930,
+          "rank_eligible": 1623,
+          "percentile": 0.35,
+          "rank_among_candidates": null,
+          "known_indication": false
+        },
+        "txgnn_status": "scored",
+        "txgnn_reason": null,
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:trained_known_positive"
+        ],
+        "excluded_reason": null
+      }
+    ],
+    "excluded": [
+      {
+        "drug_ec_id": "EC:00369",
+        "drug_name": "Chlophedianol",
+        "drug_curie": "RXCUI:1429358",
+        "drugbank_id": null,
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.0018507601926103234,
+          "rank_in_disease": 939,
+          "percentile": 45.15,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "no_score",
+        "txgnn_reason": "not_eligible",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: Duplicated with clofedanol (replaced by EC:00323)",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: Duplicated with clofedanol (replaced by EC:00323)"
+      },
+      {
+        "drug_ec_id": "EC:00615",
+        "drug_name": "Ergonovine",
+        "drug_curie": "UNII:54E5P4SD4U",
+        "drugbank_id": null,
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.0541703887283802,
+          "rank_in_disease": 312,
+          "percentile": 81.81,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "no_score",
+        "txgnn_reason": "not_eligible",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: synonym of EC:00614 (replaced by EC:00614)",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: synonym of EC:00614 (replaced by EC:00614)"
+      },
+      {
+        "drug_ec_id": "EC:00907",
+        "drug_name": "Levamisole",
+        "drug_curie": "CHEBI:6432",
+        "drugbank_id": "DB00848",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.9305712580680847,
+          "rank_in_disease": 11,
+          "percentile": 99.42,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "no_score",
+        "txgnn_reason": "not_eligible",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: withdrawn for human use plus complicated legal status given its use in the production of illicit drugs. requested by nick, supported by elliott and matt",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: withdrawn for human use plus complicated legal status given its use in the production of illicit drugs. requested by nick, supported by elliott and matt"
+      },
+      {
+        "drug_ec_id": "EC:01479",
+        "drug_name": "Serdexmethylphenidate",
+        "drug_curie": "UNII:0H8KZ470DW",
+        "drugbank_id": "DB16629",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.005060345400124788,
+          "rank_in_disease": 728,
+          "percentile": 57.49,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "no_score",
+        "txgnn_reason": "not_eligible",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: aggregated with EC:00484 Dexmethylphenidate as it's the prodrug (replaced by EC:00484)",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: aggregated with EC:00484 Dexmethylphenidate as it's the prodrug (replaced by EC:00484)"
+      },
+      {
+        "drug_ec_id": "EC:01697",
+        "drug_name": "Trolamine salicylate",
+        "drug_curie": "CHEBI:28621",
+        "drugbank_id": "DB11079",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.0004754484398290515,
+          "rank_in_disease": 1203,
+          "percentile": 29.71,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "no_score",
+        "txgnn_reason": "not_eligible",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: cosmetic product",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: cosmetic product"
+      }
+    ],
+    "txgnn_withheld": [
+      {
+        "drug_id": "DB11079",
+        "drug_name": "Trolamine salicylate",
+        "rank_native": 5515,
+        "reason": "deleted_in_drug_list: cosmetic product",
+        "indication": 0.0019047317327931523
+      },
+      {
+        "drug_id": "DB00151",
+        "drug_name": "Cysteine",
+        "rank_native": 6019,
+        "reason": "ambiguous_drug_mapping: DB00151 is listed for EC:00418, EC:01868",
+        "indication": 0.000584828550927341
+      },
+      {
+        "drug_id": "DB00848",
+        "drug_name": "Levamisole",
+        "rank_native": 7212,
+        "reason": "deleted_in_drug_list: withdrawn for human use plus complicated legal status given its use in the production of illicit drugs. requested by nick, supported by elliott and matt",
+        "indication": 3.601698153943289e-06
+      },
+      {
+        "drug_id": "DB00882",
+        "drug_name": "Clomifene",
+        "rank_native": 7412,
+        "reason": "deleted_in_drug_list: synonym of EC:00323 Clofedanol (replaced by EC:00323)",
+        "indication": 6.356351036629349e-07
+      },
+      {
+        "drug_id": "DB00303",
+        "drug_name": "Ertapenem",
+        "rank_native": 7429,
+        "reason": "deleted_in_drug_list: synonym of EC:00614 ergometrine (replaced by EC:00614)",
+        "indication": 5.749214437855699e-07
+      }
+    ],
+    "unscored_known": [
+      {
+        "drug_curie": "CHEBI:10056",
+        "drug_ec_id": "EC:01765",
+        "drug_name": "Xanomeline",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:125612",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:135110",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:135927",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:145499",
+        "drug_ec_id": "EC:00526",
+        "drug_name": "Donepezil",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:15354",
+        "drug_ec_id": "EC:01879",
+        "drug_name": "Choline",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:16118",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:16347",
+        "drug_ec_id": "EC:00912",
+        "drug_name": "Levocarnitine",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:17620",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:17688",
+        "drug_ec_id": "EC:01133",
+        "drug_name": "Nicotine",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:18243",
+        "drug_ec_id": "EC:00528",
+        "drug_name": "Dopamine",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:27363",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:28694",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:31911",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:3962",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:39867",
+        "drug_ec_id": "EC:01717",
+        "drug_name": "Valproic acid",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:45713",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:45980",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:4806",
+        "drug_ec_id": "EC:01807",
+        "drug_name": "Epigallocatechin gallate",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:50859",
+        "drug_ec_id": "EC:00200",
+        "drug_name": "Bexarotene",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:57589",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:6908",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:74460",
+        "drug_ec_id": "EC:00361",
+        "drug_name": "Clioquinol",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:8228",
+        "drug_ec_id": "EC:01290",
+        "drug_name": "Pioglitazone",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:8874",
+        "drug_ec_id": "EC:01430",
+        "drug_name": "Rivastigmine",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:9086",
+        "drug_ec_id": "EC:01470",
+        "drug_name": "Selegiline",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:91541",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:91990",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:92976",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0001046",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0003277",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0242892",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0242893",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0242912",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0242913",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0242947",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0242948",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0243042",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0595265",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C0598695",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UMLS:C1611640",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:6PZZ52D76Q",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "UNII:L2N7Z24B30",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:10119",
+        "drug_ec_id": "EC:01781",
+        "drug_name": "Ziprasidone",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:135324",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:135393",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:2401",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:2666",
+        "drug_ec_id": "EC:00074",
+        "drug_name": "Amitriptyline",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:31236",
+        "drug_ec_id": "EC:00108",
+        "drug_name": "Aripiprazole",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:3647",
+        "drug_ec_id": "EC:00331",
+        "drug_name": "Chlorpromazine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:3766",
+        "drug_ec_id": "EC:00379",
+        "drug_name": "Clozapine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:43830",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:45951",
+        "drug_ec_id": "EC:01684",
+        "drug_name": "Trifluoperazine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:50122",
+        "drug_ec_id": "EC:01440",
+        "drug_name": "Rosiglitazone",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:50692",
+        "drug_ec_id": "EC:01052",
+        "drug_name": "Mifepristone",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:50841",
+        "drug_ec_id": "EC:00958",
+        "drug_name": "Loxapine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:50931",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:5118",
+        "drug_ec_id": "EC:00702",
+        "drug_name": "Fluoxetine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:5123",
+        "drug_ec_id": "EC:00704",
+        "drug_name": "Fluphenazine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:5130",
+        "drug_ec_id": "EC:00707",
+        "drug_name": "Flurbiprofen",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:5613",
+        "drug_ec_id": "EC:00778",
+        "drug_name": "Haloperidol",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:59118",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:6043",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:6067",
+        "drug_ec_id": "EC:00854",
+        "drug_name": "Isotretinoin",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:64073",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:65173",
+        "drug_ec_id": "EC:00813",
+        "drug_name": "Iloperidone",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:6838",
+        "drug_ec_id": "EC:00918",
+        "drug_name": "Levomepromazine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:6965",
+        "drug_ec_id": "EC:01077",
+        "drug_name": "Molindone",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:71253",
+        "drug_ec_id": "EC:00116",
+        "drug_name": "Asenapine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:7735",
+        "drug_ec_id": "EC:01173",
+        "drug_name": "Olanzapine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:8028",
+        "drug_ec_id": "EC:01267",
+        "drug_name": "Perphenazine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:8212",
+        "drug_ec_id": "EC:01287",
+        "drug_name": "Pimozide",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:83804",
+        "drug_ec_id": "EC:01222",
+        "drug_name": "Paliperidone",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:8435",
+        "drug_ec_id": "EC:01346",
+        "drug_name": "Prochlorperazine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:8459",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:8491",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:8707",
+        "drug_ec_id": "EC:01369",
+        "drug_name": "Quetiapine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:8871",
+        "drug_ec_id": "EC:01425",
+        "drug_name": "Risperidone",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:9566",
+        "drug_ec_id": "EC:01615",
+        "drug_name": "Thioridazine",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:9571",
+        "drug_ec_id": "EC:01617",
+        "drug_name": "Thiothixene",
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:9711",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      },
+      {
+        "drug_curie": "CHEBI:9725",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_negative"
+      }
+    ]
+  }
+}
