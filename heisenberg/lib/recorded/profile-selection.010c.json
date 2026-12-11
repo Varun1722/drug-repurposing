@@ -1,0 +1,429 @@
+{
+  "amendment": "docs/rolling-wave/heisenberg/slices/010-evidence-and-counter-evidence-dossier.md, 010c, Amendments (2026-12-11, during the build), 6: Donor drug must be scored",
+  "cards_qualifying": [
+    {
+      "case_id": "PMID_30658709_patient",
+      "donor_mondo_id": "MONDO:0030810",
+      "group_id": "MONDO:0030810",
+      "n_total": 1,
+      "omim_id": "OMIM:619868",
+      "rank": 1,
+      "scored_drug_ec_ids": [
+        "EC:01711"
+      ]
+    }
+  ],
+  "case_id": "PMID_30658709_patient",
+  "cases_max": 50,
+  "cases_walked": 761,
+  "d1_examined": 18,
+  "donor_stage1": {
+    "function": "stage1.combine.combine_candidates",
+    "top_k": 0,
+    "variant": "raw"
+  },
+  "first_pick_rejected": {
+    "cards": [
+      {
+        "case_id": "PMID_34612517_F2_II_2",
+        "donor_mondo_id": "MONDO:0009934",
+        "drug_ec_ids": [
+          "EC:01149"
+        ],
+        "group_id": "9934",
+        "n_total": 1,
+        "omim_id": "OMIM:265380",
+        "rank": 4,
+        "reason": "donor_drug_not_scored"
+      }
+    ],
+    "case_id": "PMID_34612517_F2_II_2"
+  },
+  "outcome": "picked",
+  "rule": "first development profile case in Gate B's seeded order (spec seed, key = case id) that meets 007c's D1 criteria (annotation_cites_case_study false; >= 5 observed and >= 2 explicitly absent findings; >= 1 onset; >= 1 reported variant; diagnosis maps to exactly one MONDO id that MATRIX scores) and whose family_withheld cards include >= 1 donor_drugs.status known whose donor the Gate B guard accepts and whose listed donor drugs include >= 1 known_controls row of the donor disease's stage 1 result (combine_candidates, raw variant); at most cases_max D1-qualifying cases checked and stage1_runs_max stage 1 runs (one per distinct donor MONDO id), else none_within_cap",
+  "rule_amended_after_first_pick": true,
+  "skipped_guarded": 4,
+  "skipped_guarded_cards": [
+    {
+      "case_id": "PMID_11950863_Individual_II_2",
+      "donor_mondo_id": "MONDO:0007959",
+      "group_id": "7959_2797_2794_517",
+      "n_total": 3,
+      "omim_id": "OMIM:155255",
+      "rank": 10
+    },
+    {
+      "case_id": "PMID_31068971_proband",
+      "donor_mondo_id": "MONDO:0033541",
+      "group_id": "33541_14280_13500_14278_10296_33542_32723_14597_14727_8856_54696_32599_20849_32763_30858_30013_10504_14453_12426_10386_32803_14491_13427_14222_14981_13953_21094_30898_30973_30981",
+      "n_total": 1,
+      "omim_id": "OMIM:618963",
+      "rank": 9
+    },
+    {
+      "case_id": "PMID_24164096_patient",
+      "donor_mondo_id": "MONDO:0014639",
+      "group_id": "13741_11965_12705_12706_14639_14308_14650_15586_100032",
+      "n_total": 1,
+      "omim_id": "OMIM:616436",
+      "rank": 6
+    },
+    {
+      "case_id": "PMID_15731174_Patient",
+      "donor_mondo_id": "MONDO:0014727",
+      "group_id": "33541_14280_13500_14278_10296_33542_32723_14597_14727_8856_54696_32599_20849_32763_30858_30013_10504_14453_12426_10386_32803_14491_13427_14222_14981_13953_21094_30898_30973_30981",
+      "n_total": 1,
+      "omim_id": "OMIM:616669",
+      "rank": 2
+    }
+  ],
+  "skipped_not_scored": 22,
+  "skipped_not_scored_cards": [
+    {
+      "case_id": "PMID_34612517_F2_II_2",
+      "donor_mondo_id": "MONDO:0009934",
+      "drug_ec_ids": [
+        "EC:01149"
+      ],
+      "group_id": "9934",
+      "n_total": 1,
+      "omim_id": "OMIM:265380",
+      "rank": 4,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_39135939_patient",
+      "donor_mondo_id": "MONDO:0030962",
+      "drug_ec_ids": [
+        "EC:00173",
+        "EC:00194",
+        "EC:00239",
+        "EC:00329",
+        "EC:00332",
+        "EC:00400",
+        "EC:00412",
+        "EC:00478",
+        "EC:00638",
+        "EC:00729",
+        "EC:00785",
+        "EC:00787",
+        "EC:00826",
+        "EC:01035",
+        "EC:01335",
+        "EC:01336",
+        "EC:01660",
+        "EC:01678"
+      ],
+      "group_id": "14817_9733_33280_32582_32581_32580_14099_14373_10974_14752_26726_33262_32826_14257_33203_30895_13619_12546_14818_30962",
+      "n_total": 18,
+      "omim_id": "OMIM:619201",
+      "rank": 5,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_39135939_patient",
+      "donor_mondo_id": "MONDO:0011242",
+      "drug_ec_ids": [
+        "EC:00273",
+        "EC:00584",
+        "EC:00585",
+        "EC:00827"
+      ],
+      "group_id": "11822_100344_9424_909_10503_11242_15231",
+      "n_total": 4,
+      "omim_id": "OMIM:602522",
+      "rank": 7,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_39135939_patient",
+      "donor_mondo_id": "MONDO:0032826",
+      "drug_ec_ids": [
+        "EC:00173",
+        "EC:00194",
+        "EC:00239",
+        "EC:00329",
+        "EC:00332",
+        "EC:00400",
+        "EC:00412",
+        "EC:00478",
+        "EC:00638",
+        "EC:00729",
+        "EC:00785",
+        "EC:00787",
+        "EC:00826",
+        "EC:01035",
+        "EC:01335",
+        "EC:01336",
+        "EC:01660",
+        "EC:01678"
+      ],
+      "group_id": "14817_9733_33280_32582_32581_32580_14099_14373_10974_14752_26726_33262_32826_14257_33203_30895_13619_12546_14818_30962",
+      "n_total": 18,
+      "omim_id": "OMIM:618594",
+      "rank": 8,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_31898322_case_3_index",
+      "donor_mondo_id": "MONDO:0008638",
+      "drug_ec_ids": [
+        "EC:01308",
+        "EC:01503"
+      ],
+      "group_id": "8638",
+      "n_total": 2,
+      "omim_id": "OMIM:192200",
+      "rank": 1,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_29330883_Subject_6",
+      "donor_mondo_id": "MONDO:0014169",
+      "drug_ec_ids": [
+        "EC:00789",
+        "EC:01677"
+      ],
+      "group_id": "24524_14169_7483_736_12993",
+      "n_total": 2,
+      "omim_id": "OMIM:615402",
+      "rank": 3,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_29330883_Subject_6",
+      "donor_mondo_id": "MONDO:0007483",
+      "drug_ec_ids": [
+        "EC:00789",
+        "EC:01677"
+      ],
+      "group_id": "24524_14169_7483_736_12993",
+      "n_total": 2,
+      "omim_id": "OMIM:127400",
+      "rank": 5,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_29330883_Subject_6",
+      "donor_mondo_id": "MONDO:0024524",
+      "drug_ec_ids": [
+        "EC:00789",
+        "EC:01677"
+      ],
+      "group_id": "24524_14169_7483_736_12993",
+      "n_total": 2,
+      "omim_id": "OMIM:127500",
+      "rank": 6,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_28966590_patient",
+      "donor_mondo_id": "MONDO:0014019",
+      "drug_ec_ids": [
+        "EC:00108",
+        "EC:00154",
+        "EC:00379",
+        "EC:00914",
+        "EC:01605",
+        "EC:01687"
+      ],
+      "group_id": "7495_7496_13928_13813_12789_10983_14019_14033_14627_3441_44807",
+      "n_total": 6,
+      "omim_id": "OMIM:615034",
+      "rank": 1,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_28966590_patient",
+      "donor_mondo_id": "MONDO:0014627",
+      "drug_ec_ids": [
+        "EC:00108",
+        "EC:00154",
+        "EC:00379",
+        "EC:00914",
+        "EC:01605",
+        "EC:01687"
+      ],
+      "group_id": "7495_7496_13928_13813_12789_10983_14019_14033_14627_3441_44807",
+      "n_total": 6,
+      "omim_id": "OMIM:616411",
+      "rank": 3,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_28966590_patient",
+      "donor_mondo_id": "MONDO:0013888",
+      "drug_ec_ids": [
+        "EC:01356"
+      ],
+      "group_id": "30027_14756_13888_8590_11201_12671",
+      "n_total": 1,
+      "omim_id": "OMIM:614782",
+      "rank": 4,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_28966590_patient",
+      "donor_mondo_id": "MONDO:0013813",
+      "drug_ec_ids": [
+        "EC:00108",
+        "EC:00154",
+        "EC:00379",
+        "EC:00914",
+        "EC:01605",
+        "EC:01687"
+      ],
+      "group_id": "7495_7496_13928_13813_12789_10983_14019_14033_14627_3441_44807",
+      "n_total": 6,
+      "omim_id": "OMIM:614588",
+      "rank": 5,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_28966590_patient",
+      "donor_mondo_id": "MONDO:0014756",
+      "drug_ec_ids": [
+        "EC:01356"
+      ],
+      "group_id": "30027_14756_13888_8590_11201_12671",
+      "n_total": 1,
+      "omim_id": "OMIM:616736",
+      "rank": 6,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_28966590_patient",
+      "donor_mondo_id": "MONDO:0011886",
+      "drug_ec_ids": [
+        "EC:00914"
+      ],
+      "group_id": "12895_11264_11200_7493_11886_9141_44811_44843_44870_44816_44817",
+      "n_total": 1,
+      "omim_id": "OMIM:607671",
+      "rank": 9,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_28966590_patient",
+      "donor_mondo_id": "MONDO:0011201",
+      "drug_ec_ids": [
+        "EC:01356"
+      ],
+      "group_id": "30027_14756_13888_8590_11201_12671",
+      "n_total": 1,
+      "omim_id": "OMIM:602134",
+      "rank": 10,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_24164096_patient",
+      "donor_mondo_id": "MONDO:0032725",
+      "drug_ec_ids": [
+        "EC:00194",
+        "EC:00478",
+        "EC:01035",
+        "EC:01335",
+        "EC:01336",
+        "EC:01678"
+      ],
+      "group_id": "10632_33369_33371_10472_14477_32598_10396_32768_33361_13389_14859_14392_33373_32752_32657_14593_32663_14947_13388_14377_32808_14895_30059_13387_32880_33363_32678_13989_33366_10375_13277_33362_14917_14921_14933_14942_30054_14607_14595_14133_33370_14201_32918_14949_32813_14533_14598_10246_33368_15025_14371_54845_14360_13056_13801_14718_14719_32812_32858_30072_14505_14199_14003_14328_15000_33367_33372_15002_12245_30856_32710_32725_33364_33365_14868_29138_32822_12812_32895_14625_34106_33374_100079_14916_14647_100062_25353",
+      "n_total": 6,
+      "omim_id": "OMIM:618396",
+      "rank": 4,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_30012084_older_sister",
+      "donor_mondo_id": "MONDO:0008148",
+      "drug_ec_ids": [
+        "EC:00042",
+        "EC:00256",
+        "EC:01228",
+        "EC:01783"
+      ],
+      "group_id": "13924_12592_14672_13460_12591_12536_30861_8146_8148_32846_13459_44329_14544_9805_49223_9804_14086_8147_13515_14029_12581_19019",
+      "n_total": 4,
+      "omim_id": "OMIM:166220",
+      "rank": 3,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_30012084_older_sister",
+      "donor_mondo_id": "MONDO:0009805",
+      "drug_ec_ids": [
+        "EC:00042",
+        "EC:00256",
+        "EC:01228",
+        "EC:01783"
+      ],
+      "group_id": "13924_12592_14672_13460_12591_12536_30861_8146_8148_32846_13459_44329_14544_9805_49223_9804_14086_8147_13515_14029_12581_19019",
+      "n_total": 4,
+      "omim_id": "OMIM:259440",
+      "rank": 4,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_30012084_older_sister",
+      "donor_mondo_id": "MONDO:0049223",
+      "drug_ec_ids": [
+        "EC:00042",
+        "EC:00256",
+        "EC:01228",
+        "EC:01783"
+      ],
+      "group_id": "13924_12592_14672_13460_12591_12536_30861_8146_8148_32846_13459_44329_14544_9805_49223_9804_14086_8147_13515_14029_12581_19019",
+      "n_total": 4,
+      "omim_id": "OMIM:301014",
+      "rank": 5,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_30012084_older_sister",
+      "donor_mondo_id": "MONDO:0009804",
+      "drug_ec_ids": [
+        "EC:00042",
+        "EC:00256",
+        "EC:01228",
+        "EC:01783"
+      ],
+      "group_id": "13924_12592_14672_13460_12591_12536_30861_8146_8148_32846_13459_44329_14544_9805_49223_9804_14086_8147_13515_14029_12581_19019",
+      "n_total": 4,
+      "omim_id": "OMIM:259420",
+      "rank": 7,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_30012084_older_sister",
+      "donor_mondo_id": "MONDO:0012581",
+      "drug_ec_ids": [
+        "EC:00042",
+        "EC:00256",
+        "EC:01228",
+        "EC:01783"
+      ],
+      "group_id": "13924_12592_14672_13460_12591_12536_30861_8146_8148_32846_13459_44329_14544_9805_49223_9804_14086_8147_13515_14029_12581_19019",
+      "n_total": 4,
+      "omim_id": "OMIM:610915",
+      "rank": 8,
+      "reason": "donor_drug_not_scored"
+    },
+    {
+      "case_id": "PMID_30012084_older_sister",
+      "donor_mondo_id": "MONDO:0012536",
+      "drug_ec_ids": [
+        "EC:00042",
+        "EC:00256",
+        "EC:01228",
+        "EC:01783"
+      ],
+      "group_id": "13924_12592_14672_13460_12591_12536_30861_8146_8148_32846_13459_44329_14544_9805_49223_9804_14086_8147_13515_14029_12581_19019",
+      "n_total": 4,
+      "omim_id": "OMIM:610682",
+      "rank": 10,
+      "reason": "donor_drug_not_scored"
+    }
+  ],
+  "stage1_runs": 23,
+  "stage1_runs_max": 100,
+  "stopped_by": "picked"
+}

@@ -1,0 +1,320 @@
+{
+  "provenance": {
+    "what": "Cholestasis, progressive familial intrahepatic, 10 (MONDO:0030810), MATRIX raw variant, top 0 (every known control, no candidate rows), as stage 1's combine_candidates returned it: the donor disease of slice 010c's analogue transfer, card 1 of PMID_30658709_patient's family_withheld comparison (932d7275f349f5ed), donor drug Ursodeoxycholic acid (EC:01711) in known_controls. Chosen by stage1.profile_select under 010c Amendment 6.",
+    "recorded_by": "stage1.combine.combine_candidates(LocalSources.open_local(), load_frozen_scores(), \"MONDO:0030810\", variant=\"raw\", top_k=0) and to_json, the call `uv run python -m stage1.combine \"MONDO:0030810\" --variant raw --top 0 --out <file>` makes and stage1.profile_select repeats in-process, services/stage1 at feat/010c2-dossier-run, 2026-12-11; run locally on the pinned data, not through a service job",
+    "source_result_sha256": "4bac07b6b621889332ec1e6142d811eb2fbe087311ab52e974391ce1c0049acd",
+    "source_result_bytes": 9177,
+    "licence": "MATRIX scores and labels: everycure/matrix-scores revision d6b121bf38112cf28e7c813d0a062651757c52a1 (Hugging Face); the dataset card says research use only and states no licence (checked 2026-12-09). TxGNN scores: frozen table txgnn-dev-scores-ebfafbbee312, checkpoint txgnn-40be1a9c43f3, whose licence is not stated (services/stage1/config/txgnn_checkpoint.json). Drug and disease names, prevalence and deletion reasons: Every Cure drug-list revision 25640b38181d9953566f21aa7d363b13ab4640be and disease-list revision c302a048c4018c94c855635a14849ca4a848e95f (Hugging Face), CC BY 4.0. Reproduced as a research test fixture with attribution; remove on the owner's request."
+  },
+  "request": {
+    "query": "MONDO:0030810",
+    "variant": "raw",
+    "top_k": 0,
+    "matrix_only": false
+  },
+  "job_id": "not_a_job: stage1.combine command line",
+  "recorded_at": "2026-12-11T15:49:55+05:30",
+  "pins": {
+    "stage1_code": {
+      "state": "not_reported",
+      "reason": "the candidate code does not report its version; this result came from services/stage1 at commit 9365381 on 2026-12-11"
+    },
+    "policy": {
+      "state": "not_reported",
+      "reason": "the eligibility and known-use rules live in stage 1, which does not report a policy version"
+    },
+    "budget": {
+      "state": "not_applicable",
+      "reason": "a local lookup of pinned data; no paid calls"
+    },
+    "parent_run_id": null
+  },
+  "result": {
+    "query": "MONDO:0030810",
+    "status": "ok",
+    "disease": {
+      "mondo_id": "MONDO:0030810",
+      "name": "Cholestasis, progressive familial intrahepatic, 10",
+      "match_type": "id",
+      "matched_text": "MONDO:0030810",
+      "in_matrix_filter": true,
+      "prevalence_world": null
+    },
+    "choices": [],
+    "matrix": {
+      "status": "ok",
+      "score_variant": "raw",
+      "snapshot_id": "d6b121bf38112cf28e7c813d0a062651757c52a1",
+      "reference_revisions": {
+        "disease_list": "c302a048c4018c94c855635a14849ca4a848e95f",
+        "drug_list": "25640b38181d9953566f21aa7d363b13ab4640be"
+      },
+      "n_scored_drugs": 1748,
+      "n_unscored_known_positive": 0,
+      "n_unscored_known_negative": 0
+    },
+    "txgnn": {
+      "status": "not_in_txgnn_graph",
+      "source": {
+        "table_id": "txgnn-dev-scores-ebfafbbee312",
+        "checkpoint_id": "txgnn-40be1a9c43f3",
+        "checkpoint_status": "exploratory",
+        "clean_temporal_comparison": "excluded"
+      },
+      "node": null,
+      "evidence": null,
+      "n_native_scored": 0,
+      "n_not_on_curated_list": 0
+    },
+    "primekg_group": null,
+    "coverage": {
+      "candidates": {
+        "total": 1742,
+        "both": 0,
+        "matrix_only": 1742,
+        "txgnn_only": 0
+      },
+      "known_controls": {
+        "total": 1,
+        "both": 0,
+        "matrix_only": 1,
+        "txgnn_only": 0
+      },
+      "n_excluded": 5,
+      "n_txgnn_withheld": 0,
+      "txgnn_only_matrix_labels": {}
+    },
+    "candidates": [],
+    "known_controls": [
+      {
+        "drug_ec_id": "EC:01711",
+        "drug_name": "Ursodeoxycholic acid",
+        "drug_curie": "PUBCHEM.COMPOUND:21121097",
+        "drugbank_id": "DB01586",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 4.165396967437118e-05,
+          "rank_in_disease": 1005,
+          "percentile": 42.56,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": true,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": true,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "not_available",
+        "txgnn_reason": "not_in_txgnn_graph",
+        "eligible": true,
+        "eligibility_reason": null,
+        "already_known": true,
+        "known_basis": [
+          "matrix:ec_indications_list",
+          "matrix:ec_indications_list_off_label"
+        ],
+        "excluded_reason": null
+      }
+    ],
+    "excluded": [
+      {
+        "drug_ec_id": "EC:00369",
+        "drug_name": "Chlophedianol",
+        "drug_curie": "RXCUI:1429358",
+        "drugbank_id": null,
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 8.947513379098382e-06,
+          "rank_in_disease": 1441,
+          "percentile": 17.62,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "not_available",
+        "txgnn_reason": "not_in_txgnn_graph",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: Duplicated with clofedanol (replaced by EC:00323)",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: Duplicated with clofedanol (replaced by EC:00323)"
+      },
+      {
+        "drug_ec_id": "EC:00615",
+        "drug_name": "Ergonovine",
+        "drug_curie": "UNII:54E5P4SD4U",
+        "drugbank_id": null,
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 2.6849884307011962e-05,
+          "rank_in_disease": 1132,
+          "percentile": 35.3,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "not_available",
+        "txgnn_reason": "not_in_txgnn_graph",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: synonym of EC:00614 (replaced by EC:00614)",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: synonym of EC:00614 (replaced by EC:00614)"
+      },
+      {
+        "drug_ec_id": "EC:00907",
+        "drug_name": "Levamisole",
+        "drug_curie": "CHEBI:6432",
+        "drugbank_id": "DB00848",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.013820968568325043,
+          "rank_in_disease": 42,
+          "percentile": 97.65,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "not_available",
+        "txgnn_reason": "not_in_txgnn_graph",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: withdrawn for human use plus complicated legal status given its use in the production of illicit drugs. requested by nick, supported by elliott and matt",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: withdrawn for human use plus complicated legal status given its use in the production of illicit drugs. requested by nick, supported by elliott and matt"
+      },
+      {
+        "drug_ec_id": "EC:01479",
+        "drug_name": "Serdexmethylphenidate",
+        "drug_curie": "UNII:0H8KZ470DW",
+        "drugbank_id": "DB16629",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 7.505660960305249e-06,
+          "rank_in_disease": 1467,
+          "percentile": 16.13,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "not_available",
+        "txgnn_reason": "not_in_txgnn_graph",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: aggregated with EC:00484 Dexmethylphenidate as it's the prodrug (replaced by EC:00484)",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: aggregated with EC:00484 Dexmethylphenidate as it's the prodrug (replaced by EC:00484)"
+      },
+      {
+        "drug_ec_id": "EC:01697",
+        "drug_name": "Trolamine salicylate",
+        "drug_curie": "CHEBI:28621",
+        "drugbank_id": "DB11079",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 2.2910802726983093e-05,
+          "rank_in_disease": 1186,
+          "percentile": 32.21,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "not_available",
+        "txgnn_reason": "not_in_txgnn_graph",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: cosmetic product",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: cosmetic product"
+      }
+    ],
+    "txgnn_withheld": [],
+    "unscored_known": []
+  }
+}

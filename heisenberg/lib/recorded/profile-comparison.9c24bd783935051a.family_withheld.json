@@ -1,0 +1,1495 @@
+{
+  "abstain_reason": null,
+  "cards": [
+    {
+      "discriminator": {
+        "kind": "none",
+        "reason": "every_annotated_finding_assessed"
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Blood group, cromer system",
+        "omim_id": "OMIM:613793"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": null,
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_mapping"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [],
+        "status": "none"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:613793",
+          "disease_name": "Blood group, cromer system",
+          "evidence": "IEA",
+          "frequency": "HP:0040284",
+          "hpo_id": "HP:0002243",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:613793",
+          "source": "hpo_annotations",
+          "term": "Protein-losing enteropathy"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0000083",
+          "ic": 3.44122201,
+          "index": 9,
+          "label": "observed",
+          "term": "Renal insufficiency"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 1,
+      "rank_hi": 1,
+      "rank_lo": 1,
+      "resemblance": {
+        "disease_to_profile": 6.210127487,
+        "label": "computed",
+        "profile_to_disease": 0.776265936,
+        "score": 3.493196712
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:613793",
+          "disease_name": "Blood group, cromer system",
+          "evidence": "IEA",
+          "frequency": "HP:0040284",
+          "hpo_id": "HP:0002243",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:613793",
+          "source": "hpo_annotations",
+          "term": "Protein-losing enteropathy"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0002243",
+          "ic": 6.210127487,
+          "index": 6,
+          "label": "observed",
+          "term": "Protein-losing enteropathy"
+        },
+        "mica": {
+          "hpo_id": "HP:0002243",
+          "ic": 6.210127487,
+          "label": "computed",
+          "term": "Protein-losing enteropathy"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:614433",
+          "disease_name": "Atrial septal defect 8",
+          "evidence": "PCS",
+          "frequency": "2/2",
+          "hpo_id": "HP:0001631",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:16287139",
+          "source": "hpo_annotations",
+          "term": "Atrial septal defect"
+        },
+        "ic": 3.049379404,
+        "kind": "unassessed",
+        "n_other_cards_with": 7
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Atrial septal defect 8",
+        "omim_id": "OMIM:614433"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "7172_13750_13770_12654_13123_11938_13011_7173_13567_6664",
+          "member_mondo_ids": [
+            "MONDO:0007172",
+            "MONDO:0013750",
+            "MONDO:0013770",
+            "MONDO:0012654",
+            "MONDO:0013123",
+            "MONDO:0011938",
+            "MONDO:0013011",
+            "MONDO:0007173",
+            "MONDO:0013567",
+            "MONDO:0006664"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0013750",
+            "name": "Atrial septal defect 8"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:614433",
+          "disease_name": "Atrial septal defect 8",
+          "evidence": "PCS",
+          "frequency": "2/2",
+          "hpo_id": "HP:0001631",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:16287139",
+          "source": "hpo_annotations",
+          "term": "Atrial septal defect"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0000083",
+          "ic": 3.44122201,
+          "index": 9,
+          "label": "observed",
+          "term": "Renal insufficiency"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 2,
+      "rank_hi": 2,
+      "rank_lo": 2,
+      "resemblance": {
+        "disease_to_profile": 4.008945779,
+        "label": "computed",
+        "profile_to_disease": 1.572166113,
+        "score": 2.790555946
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:614433",
+          "disease_name": "Atrial septal defect 8",
+          "evidence": "PCS",
+          "frequency": "1/2",
+          "hpo_id": "HP:0010772",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:16287139",
+          "source": "hpo_annotations",
+          "term": "Anomalous pulmonary venous return"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0010773",
+          "ic": 6.404283502,
+          "index": 2,
+          "label": "observed",
+          "term": "Partial anomalous pulmonary venous return"
+        },
+        "mica": {
+          "hpo_id": "HP:0010772",
+          "ic": 5.54683327,
+          "label": "computed",
+          "term": "Anomalous pulmonary venous return"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:600001",
+          "disease_name": "Pancreatic agenesis and congenital heart defects",
+          "evidence": "PCS",
+          "frequency": "1/15",
+          "hpo_id": "HP:0011581",
+          "label": "curated",
+          "onset": "HP:0030674",
+          "reference": "PMID:22158542",
+          "source": "hpo_annotations",
+          "term": "Double outlet left ventricle"
+        },
+        "ic": 9.043340831,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Pancreatic agenesis and congenital heart defects",
+        "omim_id": "OMIM:600001"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "10802",
+          "member_mondo_ids": [
+            "MONDO:0010802"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0010802",
+            "name": "Pancreatic hypoplasia-diabetes-congenital heart disease syndrome"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:600001",
+          "disease_name": "Pancreatic agenesis and congenital heart defects",
+          "evidence": "PCS",
+          "frequency": "1/4",
+          "hpo_id": "HP:0001195",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:24385578",
+          "source": "hpo_annotations",
+          "term": "Single umbilical artery"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0001195",
+          "ic": 5.329768765,
+          "index": 0,
+          "label": "observed",
+          "term": "Single umbilical artery"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 3,
+      "rank_hi": 3,
+      "rank_lo": 3,
+      "resemblance": {
+        "disease_to_profile": 2.021829306,
+        "label": "computed",
+        "profile_to_disease": 3.471852161,
+        "score": 2.746840733
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:600001",
+          "disease_name": "Pancreatic agenesis and congenital heart defects",
+          "evidence": "PCS",
+          "frequency": "1/15",
+          "hpo_id": "HP:0001660",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:22158542",
+          "source": "hpo_annotations",
+          "term": "Truncus arteriosus"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0001660",
+          "ic": 6.152969073,
+          "index": 4,
+          "label": "observed",
+          "term": "Truncus arteriosus"
+        },
+        "mica": {
+          "hpo_id": "HP:0001660",
+          "ic": 6.152969073,
+          "label": "computed",
+          "term": "Truncus arteriosus"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:265380",
+          "disease_name": "Alveolar capillary dysplasia with misalignment of pulmonary veins",
+          "evidence": "PCS",
+          "frequency": "1/37",
+          "hpo_id": "HP:0011571",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:27071622",
+          "source": "hpo_annotations",
+          "term": "Parachute mitral valve"
+        },
+        "ic": 8.350193651,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Alveolar capillary dysplasia with misalignment of pulmonary veins",
+        "omim_id": "OMIM:265380"
+      },
+      "donor_drugs": {
+        "drugs": [
+          {
+            "drug_ec_id": "EC:01149",
+            "drug_name": "Nitric oxide",
+            "known_for_mondo_ids": [
+              "MONDO:0009934"
+            ]
+          }
+        ],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "9934",
+          "member_mondo_ids": [
+            "MONDO:0009934"
+          ]
+        },
+        "label": "curated",
+        "n_total": 1,
+        "status": "known"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0009934",
+            "name": "Alveolar capillary dysplasia with misalignment of pulmonary veins"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:265380",
+          "disease_name": "Alveolar capillary dysplasia with misalignment of pulmonary veins",
+          "evidence": "PCS",
+          "frequency": "3/14",
+          "hpo_id": "HP:0001195",
+          "label": "curated",
+          "onset": "HP:0003577",
+          "reference": "PMID:19500772",
+          "source": "hpo_annotations",
+          "term": "Single umbilical artery"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0001195",
+          "ic": 5.329768765,
+          "index": 0,
+          "label": "observed",
+          "term": "Single umbilical artery"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 4,
+      "rank_hi": 4,
+      "rank_lo": 4,
+      "resemblance": {
+        "disease_to_profile": 1.953747069,
+        "label": "computed",
+        "profile_to_disease": 3.382269442,
+        "score": 2.668008255
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:265380",
+          "disease_name": "Alveolar capillary dysplasia with misalignment of pulmonary veins",
+          "evidence": "PCS",
+          "frequency": "1/14",
+          "hpo_id": "HP:0010773",
+          "label": "curated",
+          "onset": "HP:0003577",
+          "reference": "PMID:19500772",
+          "source": "hpo_annotations",
+          "term": "Partial anomalous pulmonary venous return"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0010773",
+          "ic": 6.404283502,
+          "index": 2,
+          "label": "observed",
+          "term": "Partial anomalous pulmonary venous return"
+        },
+        "mica": {
+          "hpo_id": "HP:0010773",
+          "ic": 6.404283502,
+          "label": "computed",
+          "term": "Partial anomalous pulmonary venous return"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:616749",
+          "disease_name": "Heterotaxy, visceral, 7, autosomal",
+          "evidence": "PCS",
+          "frequency": "2/14",
+          "hpo_id": "HP:0004971",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:26437028",
+          "source": "hpo_annotations",
+          "term": "Pulmonary artery hypoplasia"
+        },
+        "ic": 7.097430682,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Heterotaxy, visceral, 7, autosomal",
+        "omim_id": "OMIM:616749"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "14762_14967_13887_11546_13403_11659",
+          "member_mondo_ids": [
+            "MONDO:0014762",
+            "MONDO:0014967",
+            "MONDO:0013887",
+            "MONDO:0011546",
+            "MONDO:0013403",
+            "MONDO:0011659"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0014762",
+            "name": "Heterotaxy, visceral, 7, autosomal"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:616749",
+          "disease_name": "Heterotaxy, visceral, 7, autosomal",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0000961",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:616749",
+          "source": "hpo_annotations",
+          "term": "Cyanosis"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0000083",
+          "ic": 3.44122201,
+          "index": 9,
+          "label": "observed",
+          "term": "Renal insufficiency"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 5,
+      "rank_hi": 5,
+      "rank_lo": 5,
+      "resemblance": {
+        "disease_to_profile": 2.807564055,
+        "label": "computed",
+        "profile_to_disease": 2.500965307,
+        "score": 2.654264681
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:616749",
+          "disease_name": "Heterotaxy, visceral, 7, autosomal",
+          "evidence": "PCS",
+          "frequency": "1/14",
+          "hpo_id": "HP:0001702",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:26437028",
+          "source": "hpo_annotations",
+          "term": "Abnormal tricuspid valve morphology"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0011662",
+          "ic": 7.65704647,
+          "index": 3,
+          "label": "observed",
+          "term": "Tricuspid atresia"
+        },
+        "mica": {
+          "hpo_id": "HP:0001702",
+          "ic": 5.747503965,
+          "label": "computed",
+          "term": "Abnormal tricuspid valve morphology"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:618280",
+          "disease_name": "Cardiac-Urogenital syndrome",
+          "evidence": "PCS",
+          "frequency": "1/2",
+          "hpo_id": "HP:0410259",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:29446546",
+          "source": "hpo_annotations",
+          "term": "Hepatopulmonary fusion"
+        },
+        "ic": 9.043340831,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Cardiac-Urogenital syndrome",
+        "omim_id": "OMIM:618280"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "32653",
+          "member_mondo_ids": [
+            "MONDO:0032653"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0032653",
+            "name": "Cardiac-urogenital syndrome"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:618280",
+          "disease_name": "Cardiac-Urogenital syndrome",
+          "evidence": "PCS",
+          "frequency": "2/2",
+          "hpo_id": "HP:0000028",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:29446546",
+          "source": "hpo_annotations",
+          "term": "Cryptorchidism"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0003259",
+          "ic": 5.354461377,
+          "index": 10,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P1Y3M"
+            }
+          },
+          "term": "Elevated circulating creatinine concentration"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 6,
+      "rank_hi": 6,
+      "rank_lo": 6,
+      "resemblance": {
+        "disease_to_profile": 2.00943969,
+        "label": "computed",
+        "profile_to_disease": 3.062256909,
+        "score": 2.5358483
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:618280",
+          "disease_name": "Cardiac-Urogenital syndrome",
+          "evidence": "PCS",
+          "frequency": "1/2",
+          "hpo_id": "HP:0010773",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:29446546",
+          "source": "hpo_annotations",
+          "term": "Partial anomalous pulmonary venous return"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0010773",
+          "ic": 6.404283502,
+          "index": 2,
+          "label": "observed",
+          "term": "Partial anomalous pulmonary venous return"
+        },
+        "mica": {
+          "hpo_id": "HP:0010773",
+          "ic": 6.404283502,
+          "label": "computed",
+          "term": "Partial anomalous pulmonary venous return"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:178370",
+          "disease_name": "Pulmonary atresia with ventricular septal defect",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0004935",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:178370",
+          "source": "hpo_annotations",
+          "term": "Pulmonary artery atresia"
+        },
+        "ic": 5.711136321,
+        "kind": "unassessed",
+        "n_other_cards_with": 3
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Pulmonary atresia with ventricular septal defect",
+        "omim_id": "OMIM:178370"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "8343",
+          "member_mondo_ids": [
+            "MONDO:0008343"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0008343",
+            "name": "Pulmonary atresia with ventricular septal defect"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:178370",
+          "disease_name": "Pulmonary atresia with ventricular septal defect",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0001629",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:178370",
+          "source": "hpo_annotations",
+          "term": "Ventricular septal defect"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0000083",
+          "ic": 3.44122201,
+          "index": 9,
+          "label": "observed",
+          "term": "Renal insufficiency"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 7,
+      "rank_hi": 7,
+      "rank_lo": 7,
+      "resemblance": {
+        "disease_to_profile": 3.581271681,
+        "label": "computed",
+        "profile_to_disease": 1.465247589,
+        "score": 2.523259635
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:178370",
+          "disease_name": "Pulmonary atresia with ventricular septal defect",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0004935",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:178370",
+          "source": "hpo_annotations",
+          "term": "Pulmonary artery atresia"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0010773",
+          "ic": 6.404283502,
+          "index": 2,
+          "label": "observed",
+          "term": "Partial anomalous pulmonary venous return"
+        },
+        "mica": {
+          "hpo_id": "HP:0004930",
+          "ic": 4.215027094,
+          "label": "computed",
+          "term": "Abnormality of the pulmonary vasculature"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:212093",
+          "disease_name": "Cardiac valvular defect, developmental",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0008722",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:212093",
+          "source": "hpo_annotations",
+          "term": "Urethral diverticulum"
+        },
+        "ic": 9.043340831,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Cardiac valvular defect, developmental",
+        "omim_id": "OMIM:212093"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "8913",
+          "member_mondo_ids": [
+            "MONDO:0008913"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0008913",
+            "name": "Cardiac valvular defect, developmental"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:212093",
+          "disease_name": "Cardiac valvular defect, developmental",
+          "evidence": "PCS",
+          "frequency": "1/6",
+          "hpo_id": "HP:0001642",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:27799408",
+          "source": "hpo_annotations",
+          "term": "Pulmonic stenosis"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0001642",
+          "ic": 4.101698409,
+          "index": 5,
+          "label": "observed",
+          "term": "Pulmonic stenosis"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 8,
+      "rank_hi": 8,
+      "rank_lo": 8,
+      "resemblance": {
+        "disease_to_profile": 2.295697986,
+        "label": "computed",
+        "profile_to_disease": 2.741159636,
+        "score": 2.518428811
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:212093",
+          "disease_name": "Cardiac valvular defect, developmental",
+          "evidence": "PCS",
+          "frequency": "2/6",
+          "hpo_id": "HP:0011662",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:27799408",
+          "source": "hpo_annotations",
+          "term": "Tricuspid atresia"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0011662",
+          "ic": 7.65704647,
+          "index": 3,
+          "label": "observed",
+          "term": "Tricuspid atresia"
+        },
+        "mica": {
+          "hpo_id": "HP:0011662",
+          "ic": 7.65704647,
+          "label": "computed",
+          "term": "Tricuspid atresia"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:270100",
+          "disease_name": "Heterotaxy, visceral, 5",
+          "evidence": "PCS",
+          "frequency": "2/14",
+          "hpo_id": "HP:0011699",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:19064609",
+          "source": "hpo_annotations",
+          "term": "Atrial reentry tachycardia"
+        },
+        "ic": 9.043340831,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Heterotaxy, visceral, 5",
+        "omim_id": "OMIM:270100"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "mondo_id",
+          "group_id": "MONDO:0700112",
+          "member_mondo_ids": [
+            "MONDO:0700112"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0700112",
+            "name": "Heterotaxy, visceral, 5, autosomal"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:270100",
+          "disease_name": "Heterotaxy, visceral, 5",
+          "evidence": "PCS",
+          "frequency": "1/35",
+          "hpo_id": "HP:0000071",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:9354794",
+          "source": "hpo_annotations",
+          "term": "Ureteral stenosis"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0003259",
+          "ic": 5.354461377,
+          "index": 10,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P1Y3M"
+            }
+          },
+          "term": "Elevated circulating creatinine concentration"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 9,
+      "rank_hi": 9,
+      "rank_lo": 9,
+      "resemblance": {
+        "disease_to_profile": 2.326759359,
+        "label": "computed",
+        "profile_to_disease": 2.62945012,
+        "score": 2.47810474
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:270100",
+          "disease_name": "Heterotaxy, visceral, 5",
+          "evidence": "PCS",
+          "frequency": "1/14",
+          "hpo_id": "HP:0010773",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:19064609",
+          "source": "hpo_annotations",
+          "term": "Partial anomalous pulmonary venous return"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0010773",
+          "ic": 6.404283502,
+          "index": 2,
+          "label": "observed",
+          "term": "Partial anomalous pulmonary venous return"
+        },
+        "mica": {
+          "hpo_id": "HP:0010773",
+          "ic": 6.404283502,
+          "label": "computed",
+          "term": "Partial anomalous pulmonary venous return"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:115470",
+          "disease_name": "Cat eye syndrome",
+          "evidence": "PCS",
+          "frequency": "3/88",
+          "hpo_id": "HP:0025023",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:11693792",
+          "source": "hpo_annotations",
+          "term": "Rectal atresia"
+        },
+        "ic": 7.65704647,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Cat eye syndrome",
+        "omim_id": "OMIM:115470"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "7276",
+          "member_mondo_ids": [
+            "MONDO:0007276"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0007276",
+            "name": "Cat-eye syndrome"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:115470",
+          "disease_name": "Cat eye syndrome",
+          "evidence": "PCS",
+          "frequency": "2/77",
+          "hpo_id": "HP:0000085",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:11693792",
+          "source": "hpo_annotations",
+          "term": "Horseshoe kidney"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0000085",
+          "ic": 4.794845589,
+          "index": 7,
+          "label": "observed",
+          "term": "Horseshoe kidney"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 10,
+      "rank_hi": 10,
+      "rank_lo": 10,
+      "resemblance": {
+        "disease_to_profile": 1.592640981,
+        "label": "computed",
+        "profile_to_disease": 3.310117799,
+        "score": 2.45137939
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:115470",
+          "disease_name": "Cat eye syndrome",
+          "evidence": "PCS",
+          "frequency": "3/80",
+          "hpo_id": "HP:0011662",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:11693792",
+          "source": "hpo_annotations",
+          "term": "Tricuspid atresia"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0011662",
+          "ic": 7.65704647,
+          "index": 3,
+          "label": "observed",
+          "term": "Tricuspid atresia"
+        },
+        "mica": {
+          "hpo_id": "HP:0011662",
+          "ic": 7.65704647,
+          "label": "computed",
+          "term": "Tricuspid atresia"
+        }
+      }
+    }
+  ],
+  "kind": "profile_comparison",
+  "licences": [
+    {
+      "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html)",
+      "notice": "HPO release v2026-09-01; term names and annotation rows are shown unaltered. The Gate B spec's pin note \"not altered and not redistributed here\" describes 013p's use of these files; 007c commits unaltered HPO term names and annotation rows in this record under decision D8 (slice 007), with the version shown.",
+      "source": "Human Phenotype Ontology (hp.json and phenotype.hpoa)"
+    },
+    {
+      "licence": "BSD-3-Clause",
+      "notice": "The masked profile and the reported variants come from one phenopacket of this release, distributed under its licence:\n\nBSD 3-Clause License\n\nCopyright (c) 2022, Monarch Initiative\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its\n   contributors may be used to endorse or promote products derived from\n   this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\"\nAND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE\nIMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE\nFOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL\nDAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR\nSERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\nCAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,\nOR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n",
+      "source": "Phenopacket Store 0.1.27"
+    },
+    {
+      "licence": "CC BY 4.0",
+      "notice": "Disease names, MONDO crossreferences and drug names: Every Cure, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "source": "Every Cure disease list and drug list"
+    },
+    {
+      "licence": "Research use; the model card states no licence.",
+      "notice": "Donor drugs are the known positives of the pinned MATRIX snapshot; research use, no licence stated.",
+      "source": "MATRIX snapshot known positives"
+    }
+  ],
+  "mode": "family_withheld",
+  "n_ranked": 8462,
+  "outcome": "analogues",
+  "pins": {
+    "inputs": [
+      {
+        "first_available": "2026-09-03",
+        "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html): free to use with acknowledgement and the version cited; not altered and not redistributed here.",
+        "name": "hpo_ontology",
+        "pin": {
+          "kind": "sha256",
+          "value": "a7b3a012e7b4007a35a7cf8da35f2373b54cc16907f80d13d62470d31f833501"
+        },
+        "version": "v2026-09-01"
+      },
+      {
+        "first_available": "2026-09-03",
+        "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html): free to use with acknowledgement and the version cited; not altered and not redistributed here.",
+        "name": "hpo_annotations",
+        "pin": {
+          "kind": "sha256",
+          "value": "e89aa39c8f97bf5a52c5d160f9250a603681d630ade8ec2679d84ac5aece1f72"
+        },
+        "version": "v2026-09-01"
+      },
+      {
+        "first_available": "2026-06-09",
+        "licence": "BSD-3-Clause",
+        "name": "phenopacket_store",
+        "pin": {
+          "kind": "sha256",
+          "value": "d0c70005bb09b87035087516252b6b539fbc0415be7c664b73c9cde7eedf205a"
+        },
+        "version": "0.1.27"
+      },
+      {
+        "first_available": "2026-08-03",
+        "licence": "CC BY 4.0",
+        "name": "every_cure_disease_list",
+        "pin": {
+          "kind": "sha256",
+          "value": "55c20e9f411d0d78cd50800e6f38678d8baf3c63b087badf280a52908260a553"
+        },
+        "version": "c302a048c4018c94c855635a14849ca4a848e95f"
+      },
+      {
+        "first_available": "2026-09-10",
+        "licence": "CC BY 4.0",
+        "name": "every_cure_drug_list",
+        "pin": {
+          "kind": "sha256",
+          "value": "50953e07fb6d9ee3edc27cfc778cfddbaf13960ecfc6f76ff1fa3e42342a2075"
+        },
+        "version": "25640b38181d9953566f21aa7d363b13ab4640be"
+      },
+      {
+        "first_available": "2026-07-01",
+        "licence": "Research use; the model card states no licence.",
+        "name": "matrix_scores",
+        "pin": {
+          "kind": "revision",
+          "value": "d6b121bf38112cf28e7c813d0a062651757c52a1"
+        },
+        "version": "d6b121bf38112cf28e7c813d0a062651757c52a1"
+      },
+      {
+        "first_available": "2026-10-07",
+        "licence": "Not recorded in this repo.",
+        "name": "primekg_nodes",
+        "pin": {
+          "kind": "sha256",
+          "value": "18ebcf24887e8529b95c7a7c96c81089cc7c5ba22d53a5c05d56480331961af8"
+        },
+        "version": "as downloaded by TxGNN's TxData; release not identified (config/txgnn_checkpoint.json)"
+      }
+    ],
+    "matcher": [
+      {
+        "path": "services/stage1/src/stage1/profile_match.py",
+        "sha256": "7dba222d9f6d01995694eb7c93566b19fcf577dbf967aa2453c699c158cdd3ff"
+      },
+      {
+        "path": "services/stage1/src/stage1/profile_record.py",
+        "sha256": "db6e593559be42336ff3d2ca908448322d33d7ac45300f6dc552ed1c29571977"
+      }
+    ]
+  },
+  "profile": {
+    "conflicts": [],
+    "findings": [
+      {
+        "excluded": true,
+        "hpo_id": "HP:0001195",
+        "ic": 5.329768765,
+        "index": 0,
+        "label": "observed",
+        "term": "Single umbilical artery"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0001629",
+        "ic": 2.947516269,
+        "index": 1,
+        "label": "observed",
+        "term": "Ventricular septal defect"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0010773",
+        "ic": 6.404283502,
+        "index": 2,
+        "label": "observed",
+        "term": "Partial anomalous pulmonary venous return"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0011662",
+        "ic": 7.65704647,
+        "index": 3,
+        "label": "observed",
+        "term": "Tricuspid atresia"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0001660",
+        "ic": 6.152969073,
+        "index": 4,
+        "label": "observed",
+        "term": "Truncus arteriosus"
+      },
+      {
+        "excluded": true,
+        "hpo_id": "HP:0001642",
+        "ic": 4.101698409,
+        "index": 5,
+        "label": "observed",
+        "term": "Pulmonic stenosis"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0002243",
+        "ic": 6.210127487,
+        "index": 6,
+        "label": "observed",
+        "term": "Protein-losing enteropathy"
+      },
+      {
+        "excluded": true,
+        "hpo_id": "HP:0000085",
+        "ic": 4.794845589,
+        "index": 7,
+        "label": "observed",
+        "term": "Horseshoe kidney"
+      },
+      {
+        "excluded": true,
+        "hpo_id": "HP:0000107",
+        "ic": 3.884285532,
+        "index": 8,
+        "label": "observed",
+        "term": "Renal cyst"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0000083",
+        "ic": 3.44122201,
+        "index": 9,
+        "label": "observed",
+        "term": "Renal insufficiency"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0003259",
+        "ic": 5.354461377,
+        "index": 10,
+        "label": "observed",
+        "onset": {
+          "age": {
+            "iso8601duration": "P1Y3M"
+          }
+        },
+        "term": "Elevated circulating creatinine concentration"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0001263",
+        "ic": 1.4662189,
+        "index": 11,
+        "label": "observed",
+        "term": "Global developmental delay"
+      }
+    ],
+    "not_assessed_systems": [
+      {
+        "hpo_id": "HP:0000152",
+        "term": "Abnormality of head or neck"
+      },
+      {
+        "hpo_id": "HP:0000478",
+        "term": "Abnormality of the eye"
+      },
+      {
+        "hpo_id": "HP:0000598",
+        "term": "Abnormality of the ear"
+      },
+      {
+        "hpo_id": "HP:0000769",
+        "term": "Abnormality of the breast"
+      },
+      {
+        "hpo_id": "HP:0000818",
+        "term": "Abnormality of the endocrine system"
+      },
+      {
+        "hpo_id": "HP:0001507",
+        "term": "Growth abnormality"
+      },
+      {
+        "hpo_id": "HP:0001574",
+        "term": "Abnormality of the integument"
+      },
+      {
+        "hpo_id": "HP:0001608",
+        "term": "Abnormality of the voice"
+      },
+      {
+        "hpo_id": "HP:0001871",
+        "term": "Abnormality of blood and blood-forming tissues"
+      },
+      {
+        "hpo_id": "HP:0002664",
+        "term": "Neoplasm"
+      },
+      {
+        "hpo_id": "HP:0002715",
+        "term": "Abnormality of the immune system"
+      },
+      {
+        "hpo_id": "HP:0025142",
+        "term": "Constitutional symptom"
+      },
+      {
+        "hpo_id": "HP:0025354",
+        "term": "Abnormal cellular phenotype"
+      },
+      {
+        "hpo_id": "HP:0033127",
+        "term": "Abnormality of the musculoskeletal system"
+      },
+      {
+        "hpo_id": "HP:0040064",
+        "term": "Abnormality of limbs"
+      },
+      {
+        "hpo_id": "HP:0045027",
+        "term": "Abnormality of the thoracic cavity"
+      }
+    ],
+    "partition": "development",
+    "profile_id": "9c24bd783935051a",
+    "protocol": {
+      "id": "gate-b-protocol",
+      "manifest_hash": "f8a81e4ad9cdbea349779dbfc2dddeca1523974f2b7ff502501c2f5f0a691b51",
+      "version": 2
+    },
+    "subject": {
+      "sex": "MALE",
+      "timeAtLastEncounter": {
+        "age": {
+          "iso8601duration": "P5Y"
+        }
+      }
+    },
+    "unmatched": []
+  },
+  "reported_genetics": {
+    "label": "reported",
+    "used_in_rank": false,
+    "variants": [
+      {
+        "acmg_class": "PATHOGENIC",
+        "allelic_state": {
+          "id": "GENO:0000135",
+          "label": "heterozygous"
+        },
+        "expressions": [
+          {
+            "syntax": "hgvs.c",
+            "value": "NM_017799.4:c.1644delT"
+          },
+          {
+            "syntax": "hgvs.g",
+            "value": "NC_000014.9:g.56633091del"
+          },
+          {
+            "syntax": "hgvs.p",
+            "value": "NP_060269.3:p.(Pro549LeufsTer46)"
+          }
+        ],
+        "gene_symbol": "TMEM260",
+        "hgnc_id": "HGNC:20185",
+        "interpretation_status": "CAUSATIVE"
+      },
+      {
+        "acmg_class": "PATHOGENIC",
+        "allelic_state": {
+          "id": "GENO:0000135",
+          "label": "heterozygous"
+        },
+        "expressions": [
+          {
+            "syntax": "hgvs.c",
+            "value": "NM_017799.4:c.1393C>T"
+          },
+          {
+            "syntax": "hgvs.g",
+            "value": "NC_000014.9:g.56621697C>T"
+          },
+          {
+            "syntax": "hgvs.p",
+            "value": "NP_060269.3:p.(Gln465Ter)"
+          }
+        ],
+        "gene_symbol": "TMEM260",
+        "hgnc_id": "HGNC:20185",
+        "interpretation_status": "CAUSATIVE"
+      }
+    ]
+  },
+  "schema_version": 1,
+  "settings": {
+    "borrowed_max": 5,
+    "cards_max": 10,
+    "donor_drugs_max": 20,
+    "features_max": 300,
+    "ic_basis": "annotation_universe_diseases",
+    "identity_rule": "never_named_by_matcher",
+    "mica_tie_break": "more_ancestors_then_lowest_id",
+    "score_decimals": 9,
+    "similarity": "resnik_bma_symmetric_observed_only",
+    "tie_break": "score_desc_then_omim_id_asc"
+  },
+  "universe": {
+    "dropped_rows": {
+      "not_aspect_p": 17553,
+      "not_omim": 116957,
+      "not_qualifier": 0,
+      "zero_frequency": 3072
+    },
+    "n_diseases": 8462,
+    "n_rows": 149046,
+    "n_withheld": 1
+  }
+}
