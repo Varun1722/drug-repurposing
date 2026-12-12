@@ -20,7 +20,7 @@ import {
   EntryV1Schema,
   getRunRegistry,
   outcomeTiming,
-  type RegistryEntry,
+  type RegistryEntryV1,
 } from "./dossier-registry"
 import {
   ClaimV1Schema,
@@ -137,7 +137,7 @@ export interface DossierRecords {
   manifests: StoredManifest[]
   candidates: (SavedCandidate & { createdAt: string })[]
   claims: (SavedClaim & { createdAt: string })[]
-  entries: RegistryEntry[]
+  entries: RegistryEntryV1[]
 }
 
 /** A manifest as stored, its version, schema and hash re-checked (used by a candidate or not). */
@@ -152,27 +152,26 @@ interface AllRecords {
   run: { runId: string; disease: string }
   candidates: SavedCandidate[]
   claims: SavedClaim[]
-  entries: RegistryEntry[]
+  entries: RegistryEntryV1[]
   manifests: StoredManifest[]
   times: { candidates: Record<string, string>; claims: Record<string, string> }
   revisionHead: number
-  /** Whether the run holds a trial search (010a), which schema revision 1 does not carry. */
-  hasTrialSearches: boolean
-  /** Whether the run holds a literature trace (010b), which schema revision 1 does not carry either. */
-  hasLiteratureTraces: boolean
+  /** The first table of UNCARRIED the run holds rows of, or null. */
+  uncarried: string | null
 }
 
 const createdAtText = (table: string) =>
   sql.raw(`json_object_agg(${table}.id, to_char(${table}.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))`)
 
-/** SQL true when run `r` holds a trial search: schema revision 1 cannot carry it, and its not_exported list cannot change. */
-const trialSearchesHeld = sql`EXISTS (SELECT 1 FROM trial_searches t WHERE t.run_id = r.id)`
-const trialSearchesRefused = () =>
-  new DossierError("unsupported_version", "the run holds trial_searches, which schema revision 1 does not carry; nothing was written")
-/** SQL true when run `r` holds a literature trace: refused for the same reason as a trial search. */
-const literatureTracesHeld = sql`EXISTS (SELECT 1 FROM literature_traces l WHERE l.run_id = r.id)`
-const literatureTracesRefused = () =>
-  new DossierError("unsupported_version", "the run holds literature_traces, which schema revision 1 does not carry; nothing was written")
+/**
+ * Tables schema revision 1 does not carry, in refusal order: trial searches (010a), literature traces (010b), the
+ * dossier run's records (010c). A run holding any is refused, since revision 1's not_exported list cannot change.
+ */
+const UNCARRIED = ["trial_searches", "literature_traces", "dossier_runs", "dossier_reviews", "dossier_edges"] as const
+/** SQL: the first UNCARRIED table run `r` holds rows of, or NULL. */
+const uncarriedHeld = sql.raw(`coalesce(${UNCARRIED.map((t) => `(SELECT '${t}'::text WHERE EXISTS (SELECT 1 FROM ${t} x WHERE x.run_id = r.id))`).join(", ")})`)
+const uncarriedRefused = (table: string) =>
+  new DossierError("unsupported_version", `the run holds ${table}, which schema revision 1 does not carry; nothing was written`)
 
 /** A stored manifest: its version, schema and hash, as getRunCandidates and getRunManifest check it. */
 function openManifest(manifestId: string, manifest: unknown, manifestSha256: string, createdAt: string): StoredManifest {
@@ -189,8 +188,7 @@ async function loadAll(db: Db, ownerId: string, run: string): Promise<AllRecords
   const result = await db.execute(sql`
     SELECT r.disease,
       (SELECT coalesce(max(e.revision), 0)::int FROM dossier_exports e WHERE e.run_id = r.id) AS revision_head,
-      ${trialSearchesHeld} AS trial_searches,
-      ${literatureTracesHeld} AS literature_traces,
+      ${uncarriedHeld} AS uncarried,
       (SELECT ${createdAtText("h")} FROM candidate_hypotheses h WHERE h.run_id = r.id) AS candidates,
       (SELECT json_agg(json_build_object('id', m.id, 'manifest', m.manifest, 'sha256', m.manifest_sha256,
         'created_at', to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')))
@@ -201,8 +199,7 @@ async function loadAll(db: Db, ownerId: string, run: string): Promise<AllRecords
   type Row = {
     disease: string
     revision_head: number
-    trial_searches: boolean
-    literature_traces: boolean
+    uncarried: string | null
     candidates: Record<string, string> | null
     manifests: Manifest[] | null
     claims: Record<string, string> | null
@@ -214,6 +211,9 @@ async function loadAll(db: Db, ownerId: string, run: string): Promise<AllRecords
   const claims = await getRunClaims(db, ownerId, run)
   const entries = await getRunRegistry(db, ownerId, run)
   if (candidates === null || claims === null || entries === null) return null
+  const v1 = entries.filter((e): e is RegistryEntryV1 => e.entry.schema_version === 1)
+  // A decision v2 (010c) is carried by schema revision 2 only (010c4).
+  if (v1.length !== entries.length) throw new DossierError("unsupported_version", "the run holds a version 2 decision, which schema revision 1 does not carry; nothing was written")
   const manifests = (row.manifests ?? []).map((m) => openManifest(m.id, m.manifest, m.sha256, m.created_at))
   const times = { candidates: row.candidates ?? {}, claims: row.claims ?? {} }
   return {
@@ -221,11 +221,10 @@ async function loadAll(db: Db, ownerId: string, run: string): Promise<AllRecords
     manifests,
     candidates,
     claims,
-    entries,
+    entries: v1,
     times,
     revisionHead: Number(row.revision_head),
-    hasTrialSearches: row.trial_searches,
-    hasLiteratureTraces: row.literature_traces,
+    uncarried: row.uncarried,
   }
 }
 
@@ -482,7 +481,7 @@ async function storeAtHead(db: Db, ownerId: string, run: string, all: AllRecords
     // ON CONFLICT DO NOTHING: an UPDATE is refused by the immutability trigger; the same pins return the existing row below.
     result = await db.execute(sql`
       WITH r AS (SELECT id FROM runs WHERE id = ${run} AND owner_id = ${ownerId}),
-      ok AS (SELECT r.id FROM r WHERE ${recordsMatch(records)} AND NOT ${trialSearchesHeld} AND NOT ${literatureTracesHeld}),
+      ok AS (SELECT r.id FROM r WHERE ${recordsMatch(records)} AND ${uncarriedHeld} IS NULL),
       ins AS (
         INSERT INTO dossier_exports (run_id, revision, schema_revision, as_of_seq, options_sha256, records_as_of, body, body_sha256, body_bytes)
         SELECT id, ${all.revisionHead + 1}::int, ${DOSSIER_SCHEMA_REVISION}::int, ${options.asOfSeq}::int, ${optionsSha},
@@ -490,15 +489,14 @@ async function storeAtHead(db: Db, ownerId: string, run: string, all: AllRecords
         FROM ok
         ON CONFLICT DO NOTHING
       )
-      SELECT EXISTS (SELECT 1 FROM ok) AS records_match, ${trialSearchesHeld} AS trial_searches, ${literatureTracesHeld} AS literature_traces FROM r`)
+      SELECT EXISTS (SELECT 1 FROM ok) AS records_match, ${uncarriedHeld} AS uncarried FROM r`)
   } catch (error) {
     if (hasConstraint(error, REVISION_CONSTRAINT)) throw new DossierError("conflict", `a concurrent export took revision ${all.revisionHead + 1}`)
     throw error
   }
-  const rows = (result as unknown as { rows: { records_match: boolean; trial_searches: boolean; literature_traces: boolean }[] }).rows
+  const rows = (result as unknown as { rows: { records_match: boolean; uncarried: string | null }[] }).rows
   if (rows.length === 0) return null // the run is not the caller's (deleted meanwhile)
-  if (rows[0].trial_searches) throw trialSearchesRefused() // saved after loadAll's check
-  if (rows[0].literature_traces) throw literatureTracesRefused() // saved after loadAll's check
+  if (rows[0].uncarried !== null) throw uncarriedRefused(rows[0].uncarried) // saved after loadAll's check
   if (!rows[0].records_match) throw new DossierError("conflict", "records were saved meanwhile at or before records_as_of; retry")
   return selectExport(
     db,
@@ -513,7 +511,7 @@ async function storeAtHead(db: Db, ownerId: string, run: string, all: AllRecords
  * Store one revision of the run's export, or return the existing one with the same pins and options (same id, same
  * bytes). asOfSeq at the registry head builds from the current records; below it, it must name an existing
  * revision's as_of_seq for these options (the latest such revision is returned). The stored row is read back and
- * rebuilt. Throws DossierError: unsupported_version (also for a run holding a trial search or a literature trace), invalid, over_cap
+ * rebuilt. Throws DossierError: unsupported_version (also for a run holding a trial search, a literature trace or dossier run records), invalid, over_cap
  * (nothing written), conflict (a concurrent export took the revision number; retry). Null when the run is not the
  * caller's or runId is not a uuid.
  */
@@ -523,8 +521,7 @@ export async function exportDossier(db: Db, ownerId: string, runId: string, opti
   const run = runId.toLowerCase()
   const all = await loadAll(db, ownerId, run)
   if (all === null) return null
-  if (all.hasTrialSearches) throw trialSearchesRefused()
-  if (all.hasLiteratureTraces) throw literatureTracesRefused()
+  if (all.uncarried !== null) throw uncarriedRefused(all.uncarried)
   const head = all.entries.length === 0 ? 0 : all.entries[all.entries.length - 1].seq
   if (parsed.asOfSeq > head) throw new DossierError("invalid", `options.asOfSeq: past the registry head ${head}`)
   const optionsSha = sha256(canonicalJson(bodyOptions(parsed)))
