@@ -739,7 +739,7 @@ export const dossierExports = pgTable(
     body: text("body").notNull(),
     bodySha256: text("body_sha256").notNull(),
     bodyBytes: integer("body_bytes").notNull(),
-    /** The greatest created_at among the candidate, manifest and claim rows the build carried; null for a run with none. */
+    /** The greatest created_at among every row kind the build carried (revision 1: candidates, manifests, claims; revision 2: every kind, an edge by its review's); null for a run with none. */
     recordsAsOf: timestamp("records_as_of", { withTimezone: true }),
     createdAt: createdAt(),
   },

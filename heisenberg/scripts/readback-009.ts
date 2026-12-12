@@ -1,5 +1,6 @@
 // Slice 009's independent readback: open a file-backed PGlite, re-read every stored dossier revision of one run,
-// rebuild each from the stored records at its pinned positions, and compare the bytes. Offline: no network.
+// rebuild each from the stored records at its pinned positions with its schema revision's builder (1: 009, 2: 010c4),
+// and compare the bytes. Offline: no network.
 // Exit 0 when every revision matches, 1 on any difference or refusal, 2 on bad arguments.
 //
 //   node --import tsx scripts/readback-009.ts <pglite-data-dir> <owner-id> <run-id>
@@ -11,7 +12,7 @@ import { drizzle } from "drizzle-orm/pglite"
 
 import type { Db } from "../lib/db"
 import * as schema from "../lib/db-schema"
-import { buildDossier, loadDossierRecords, readDossierExport } from "../lib/dossier-export"
+import { buildDossier, buildDossierV2, loadDossierRecords, loadDossierRecordsV2, readDossierExport } from "../lib/dossier-export"
 
 /** Every difference found, one line each; [] when every revision reads back byte for byte. */
 export async function readback(dataDir: string, ownerId: string, runId: string): Promise<string[]> {
@@ -41,21 +42,25 @@ export async function readback(dataDir: string, ownerId: string, runId: string):
       // Our own rebuild, from the positions and options the stored body records.
       try {
         const body = JSON.parse(row.body)
-        const records = await loadDossierRecords(db, ownerId, runId, { asOfSeq: body.as_of_seq, recordsAsOf: body.records_as_of })
-        if (records === null) {
-          problems.push(`${where}: run not readable by ${ownerId}`)
-          continue
-        }
-        const rebuilt = buildDossier(records, {
-          schemaRevision: body.schema_revision,
+        const pin = { asOfSeq: body.as_of_seq, recordsAsOf: body.records_as_of }
+        const options = {
           asOfSeq: body.as_of_seq,
           ordering: body.options.ordering,
           rights: body.options.rights,
           bytesMax: body.options.bytes_max,
           entriesMax: body.options.entries_max,
           revision: body.revision,
-        })
-        if (rebuilt !== row.body) problems.push(`${where}: rebuilt bytes differ from the stored body`)
+        }
+        let rebuilt: string | null
+        if (body.schema_revision === 2) {
+          const records = await loadDossierRecordsV2(db, ownerId, runId, pin)
+          rebuilt = records === null ? null : buildDossierV2(records, { ...options, schemaRevision: 2 })
+        } else {
+          const records = await loadDossierRecords(db, ownerId, runId, pin)
+          rebuilt = records === null ? null : buildDossier(records, { ...options, schemaRevision: body.schema_revision })
+        }
+        if (rebuilt === null) problems.push(`${where}: run not readable by ${ownerId}`)
+        else if (rebuilt !== row.body) problems.push(`${where}: rebuilt bytes differ from the stored body`)
       } catch (error) {
         problems.push(`${where}: rebuild refused: ${String(error)}`)
       }
