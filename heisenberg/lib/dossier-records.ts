@@ -9,6 +9,7 @@
 
 import { sql, type SQL } from "drizzle-orm"
 import { assert } from "./assert"
+import { TRANSFER_BYTES_MAX, TransferV1Schema } from "./analogue-transfer"
 import { CANDIDATE_RECORD_BYTES_MAX, canonicalJson, getRunCandidates, ManifestV1Schema, sha256, type RunManifestV1, type SavedCandidate } from "./candidate-records"
 import type { CombinedRow } from "./candidate-types"
 import type { Db } from "./db"
@@ -33,6 +34,7 @@ import {
   type DossierReviewV1,
   type DossierRunV1,
   type ReviewInput,
+  type ReviewTransfer,
   type ReviewTrace,
 } from "./dossier-run"
 import { CEILINGS } from "./estimates"
@@ -55,9 +57,9 @@ assert(
     NEON_HTTP_RESPONSE_BYTES_MAX,
   "dossier-records: getDossierRun's worst case exceeds one neon-http response"
 )
-// refreshReview reads a candidate's row and manifest, the overlap record, its newest trial search and its newest trace per claim in one.
+// refreshReview reads a candidate's row and manifest, the overlap record, its newest trial search, its newest trace per claim and its newest transfer in one.
 assert(
-  2 * (DOSSIER_RUN_BYTES_MAX + CANDIDATE_RECORD_BYTES_MAX + OVERLAP_RECORD_BYTES_MAX + TRIAL_SEARCH_BYTES_MAX + LIT_TRACES_PER_CANDIDATE_MAX * LIT_TRACE_BYTES_MAX) <
+  2 * (DOSSIER_RUN_BYTES_MAX + CANDIDATE_RECORD_BYTES_MAX + OVERLAP_RECORD_BYTES_MAX + TRIAL_SEARCH_BYTES_MAX + LIT_TRACES_PER_CANDIDATE_MAX * LIT_TRACE_BYTES_MAX + TRANSFER_BYTES_MAX) <
     NEON_HTTP_RESPONSE_BYTES_MAX,
   "dossier-records: refreshReview's read exceeds one neon-http response"
 )
@@ -159,6 +161,7 @@ function resolvedValue(v: string, run: SQL, candidate: SQL): SQL {
         AND x.trace -> 'resolution' -> 'cites' @> jsonb_build_array(jsonb_build_object('pmid', ${col("pmid")}, 'passage_index', ${col("passage_index")})))
     WHEN 'evidence' THEN (SELECT x.record #> ${col("path")} FROM evidence_records x JOIN claim_records c ON c.id = x.claim_id
       WHERE x.id = ${col("record_id")} AND x.run_id = ${run} AND c.candidate_id = ${candidate})
+    WHEN 'profile_field' THEN (SELECT x.transfer #> ${col("path")} FROM analogue_transfers x WHERE x.id = ${col("record_id")} AND x.run_id = ${run} AND x.candidate_id = ${candidate})
   END`
 }
 
@@ -171,6 +174,7 @@ function recordFound(v: string, run: SQL, candidate: SQL): SQL {
     WHEN 'trial_field' THEN EXISTS (SELECT 1 FROM trial_searches x WHERE x.id = ${col("record_id")} AND x.run_id = ${run} AND x.candidate_id = ${candidate})
     WHEN 'literature_passage' THEN EXISTS (SELECT 1 FROM literature_traces x WHERE x.id = ${col("record_id")} AND x.run_id = ${run} AND x.candidate_id = ${candidate})
     WHEN 'evidence' THEN EXISTS (SELECT 1 FROM evidence_records x JOIN claim_records c ON c.id = x.claim_id WHERE x.id = ${col("record_id")} AND x.run_id = ${run} AND c.candidate_id = ${candidate})
+    WHEN 'profile_field' THEN EXISTS (SELECT 1 FROM analogue_transfers x WHERE x.id = ${col("record_id")} AND x.run_id = ${run} AND x.candidate_id = ${candidate})
   END`
 }
 
@@ -256,9 +260,9 @@ export async function saveDossierReview(db: Db, ownerId: string, runId: string, 
       ),
       e AS (
         INSERT INTO dossier_edges (run_id, review_id, ordinal, relation, kind, from_node, to_node, candidate_id, overlap_record_id,
-          trial_search_id, literature_trace_id, evidence_id, pointer, lineage, edge, edge_sha256)
+          trial_search_id, literature_trace_id, evidence_id, transfer_id, pointer, lineage, edge, edge_sha256)
         SELECT ins.run_id, ins.id, v.ordinal, v.relation, v.kind, v.from_node, v.to_node, ${pointerColumn("candidate_field")}, ${pointerColumn("overlap_field")},
-          ${pointerColumn("trial_field")}, ${pointerColumn("literature_passage")}, ${pointerColumn("evidence")}, v.pointer, v.lineage, v.edge, v.edge_sha256
+          ${pointerColumn("trial_field")}, ${pointerColumn("literature_passage")}, ${pointerColumn("evidence")}, ${pointerColumn("profile_field")}, v.pointer, v.lineage, v.edge, v.edge_sha256
         FROM ins CROSS JOIN v RETURNING id, ordinal
       )
       SELECT ins.id, ins.seq, coalesce((SELECT json_agg(e.id ORDER BY e.ordinal) FROM e), '[]'::json) AS edge_ids FROM ins
@@ -313,6 +317,7 @@ interface RefreshRow {
   overlap: { id: string; record: unknown; record_sha256: string } | null
   trial_search: { id: string; search: unknown; search_sha256: string } | null
   traces: { id: string; trace: unknown; trace_sha256: string }[] | null
+  transfer: { id: string; transfer: unknown; transfer_sha256: string } | null
 }
 
 /** One statement: the run's halt, its dossier run, the candidate, the run's newest overlap record, the newest trial search and the newest trace per claim. */
@@ -327,13 +332,15 @@ async function readForReview(db: Db, ownerId: string, run: string, candidate: st
       (SELECT row_to_json(x) FROM (SELECT t.id, t.search, t.search_sha256 FROM trial_searches t WHERE t.run_id = r.id AND t.candidate_id = ${candidate}
          ORDER BY t.created_at DESC, t.id DESC LIMIT 1) x) AS trial_search,
       (SELECT json_agg(x) FROM (SELECT DISTINCT ON (t.trace #>> '{claim,text}') t.id, t.trace, t.trace_sha256 FROM literature_traces t
-         WHERE t.run_id = r.id AND t.candidate_id = ${candidate} ORDER BY t.trace #>> '{claim,text}', t.created_at DESC, t.id DESC) x) AS traces
+         WHERE t.run_id = r.id AND t.candidate_id = ${candidate} ORDER BY t.trace #>> '{claim,text}', t.created_at DESC, t.id DESC) x) AS traces,
+      (SELECT row_to_json(x) FROM (SELECT a.id, a.transfer, a.transfer_sha256 FROM analogue_transfers a WHERE a.run_id = r.id AND a.candidate_id = ${candidate}
+         ORDER BY a.created_at DESC, a.id DESC LIMIT 1) x) AS transfer
     FROM runs r WHERE r.id = ${run} AND r.owner_id = ${ownerId}`)
   return rowsOf<RefreshRow>(result)[0] ?? null
 }
 
 /** Our own stored records, re-hashed and parsed (their own reads re-check them in full against their bytes). */
-function openForReview(row: RefreshRow, run: string): { candidate: SavedCandidate; options: DossierOptions; trial: ReviewInput["trialSearch"]; traces: ReviewTrace[]; overlap: SavedOverlapRecord | null } {
+function openForReview(row: RefreshRow, run: string): { candidate: SavedCandidate; options: DossierOptions; trial: ReviewInput["trialSearch"]; traces: ReviewTrace[]; overlap: SavedOverlapRecord | null; transfer: ReviewTransfer | null } {
   const { dossier_run: d, candidate: c } = row
   assert(d !== null && sha256(canonicalJson(d.dossier_run)) === d.dossier_run_sha256, `run ${run}: dossier run missing or its hash differs`)
   assert(c !== null, "refreshReview: candidate missing")
@@ -352,6 +359,9 @@ function openForReview(row: RefreshRow, run: string): { candidate: SavedCandidat
     assert(parsed.success && sha256(canonicalJson(x.trace)) === x.trace_sha256, `literature trace ${x.id}: does not parse or its hash differs`)
     return { traceId: x.id, trace: parsed.data }
   })
+  const a = row.transfer
+  const transfer = a === null ? null : TransferV1Schema.safeParse(a.transfer)
+  assert(a === null || (transfer?.success === true && sha256(canonicalJson(a.transfer)) === a.transfer_sha256), "refreshReview: analogue transfer does not parse or its hash differs")
   const dossierRun = d.dossier_run as DossierRunV1
   return {
     candidate,
@@ -359,6 +369,7 @@ function openForReview(row: RefreshRow, run: string): { candidate: SavedCandidat
     trial: t === null || search?.success !== true ? null : { searchId: t.id, search: search.data },
     traces,
     overlap: o === null ? null : { id: o.id, runId: run, record: o.record as OverlapRecordV1 },
+    transfer: a === null || transfer?.success !== true ? null : { transferId: a.id, transfer: transfer.data },
   }
 }
 
@@ -391,6 +402,7 @@ export async function refreshReview(db: Db, ownerId: string, runId: string, cand
     traces: { support: traceOf(texts?.support), contrary: traceOf(texts?.contrary) },
     options: opened.options,
     notRequested: typeof notRequested === "object" ? { trials: notRequested.trials ?? halt, support: notRequested.support ?? halt, contrary: notRequested.contrary ?? halt } : (notRequested ?? halt),
+    transfer: opened.transfer,
   })
   return saveDossierReview(db, ownerId, run, { candidateId: opened.candidate.candidateId, review, edges })
 }
@@ -476,8 +488,8 @@ interface StoredEdge {
 const STORED_POINTER = sql.raw(`
   CASE WHEN e.candidate_id IS NOT NULL THEN 'candidate_field' WHEN e.overlap_record_id IS NOT NULL THEN 'overlap_field'
     WHEN e.trial_search_id IS NOT NULL THEN 'trial_field' WHEN e.literature_trace_id IS NOT NULL THEN 'literature_passage'
-    WHEN e.evidence_id IS NOT NULL THEN 'evidence' END AS pointer_kind,
-  coalesce(e.candidate_id, e.overlap_record_id, e.trial_search_id, e.literature_trace_id, e.evidence_id) AS record_id,
+    WHEN e.evidence_id IS NOT NULL THEN 'evidence' WHEN e.transfer_id IS NOT NULL THEN 'profile_field' END AS pointer_kind,
+  coalesce(e.candidate_id, e.overlap_record_id, e.trial_search_id, e.literature_trace_id, e.evidence_id, e.transfer_id) AS record_id,
   CASE
     WHEN e.candidate_id IS NOT NULL THEN (SELECT x.row #> ARRAY(SELECT jsonb_array_elements_text(e.pointer -> 'path')) FROM candidate_hypotheses x WHERE x.id = e.candidate_id)
     WHEN e.overlap_record_id IS NOT NULL THEN (SELECT x.record #> ARRAY(SELECT jsonb_array_elements_text(e.pointer -> 'path')) FROM overlap_records x WHERE x.id = e.overlap_record_id)
@@ -485,12 +497,14 @@ const STORED_POINTER = sql.raw(`
     WHEN e.literature_trace_id IS NOT NULL THEN (SELECT p -> 'sha256' FROM literature_traces x, jsonb_array_elements(x.trace -> 'records') rec, jsonb_array_elements(rec -> 'passages') p
       WHERE x.id = e.literature_trace_id AND rec ->> 'state' = 'available' AND rec ->> 'pmid' = e.pointer ->> 'pmid' AND p ->> 'index' = e.pointer ->> 'passage_index')
     WHEN e.evidence_id IS NOT NULL THEN (SELECT x.record #> ARRAY(SELECT jsonb_array_elements_text(e.pointer -> 'path')) FROM evidence_records x WHERE x.id = e.evidence_id)
+    WHEN e.transfer_id IS NOT NULL THEN (SELECT x.transfer #> ARRAY(SELECT jsonb_array_elements_text(e.pointer -> 'path')) FROM analogue_transfers x WHERE x.id = e.transfer_id)
   END AS stored_value,
   CASE
     WHEN e.candidate_id IS NOT NULL THEN e.candidate_id
     WHEN e.trial_search_id IS NOT NULL THEN (SELECT x.candidate_id FROM trial_searches x WHERE x.id = e.trial_search_id)
     WHEN e.literature_trace_id IS NOT NULL THEN (SELECT x.candidate_id FROM literature_traces x WHERE x.id = e.literature_trace_id)
     WHEN e.evidence_id IS NOT NULL THEN (SELECT c.candidate_id FROM evidence_records x JOIN claim_records c ON c.id = x.claim_id WHERE x.id = e.evidence_id)
+    WHEN e.transfer_id IS NOT NULL THEN (SELECT x.candidate_id FROM analogue_transfers x WHERE x.id = e.transfer_id)
   END AS record_candidate_id,
   (SELECT x.trace -> 'resolution' -> 'cites' @> jsonb_build_array(jsonb_build_object('pmid', e.pointer -> 'pmid', 'passage_index', e.pointer -> 'passage_index'))
    FROM literature_traces x WHERE x.id = e.literature_trace_id) AS cited,

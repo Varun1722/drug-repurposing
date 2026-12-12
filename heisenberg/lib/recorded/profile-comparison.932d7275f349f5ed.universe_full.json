@@ -1,0 +1,1603 @@
+{
+  "abstain_reason": null,
+  "cards": [
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:619868",
+          "disease_name": "Cholestasis, progressive familial intrahepatic, 10",
+          "evidence": "PCS",
+          "frequency": "2/4",
+          "hpo_id": "HP:0003073",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:27532546",
+          "source": "hpo_annotations",
+          "term": "Hypoalbuminemia"
+        },
+        "ic": 4.780779123,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Cholestasis, progressive familial intrahepatic, 10",
+        "omim_id": "OMIM:619868"
+      },
+      "donor_drugs": {
+        "drugs": [
+          {
+            "drug_ec_id": "EC:01711",
+            "drug_name": "Ursodeoxycholic acid",
+            "known_for_mondo_ids": [
+              "MONDO:0030810"
+            ]
+          }
+        ],
+        "group": {
+          "basis": "mondo_id",
+          "group_id": "MONDO:0030810",
+          "member_mondo_ids": [
+            "MONDO:0030810"
+          ]
+        },
+        "label": "curated",
+        "n_total": 1,
+        "status": "known"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0030810",
+            "name": "Cholestasis, progressive familial intrahepatic, 10"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:619868",
+          "disease_name": "Cholestasis, progressive familial intrahepatic, 10",
+          "evidence": "PCS",
+          "frequency": "4/5",
+          "hpo_id": "HP:0000952",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:27532546",
+          "source": "hpo_annotations",
+          "term": "Jaundice"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0002650",
+          "ic": 2.161021529,
+          "index": 13,
+          "label": "observed",
+          "term": "Scoliosis"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 1,
+      "rank_hi": 1,
+      "rank_lo": 1,
+      "resemblance": {
+        "disease_to_profile": 3.707158504,
+        "label": "computed",
+        "profile_to_disease": 3.696678752,
+        "score": 3.701918628
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:619868",
+          "disease_name": "Cholestasis, progressive familial intrahepatic, 10",
+          "evidence": "PCS",
+          "frequency": "5/5",
+          "hpo_id": "HP:0003573",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:27532546",
+          "source": "hpo_annotations",
+          "term": "Increased total bilirubin"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0003573",
+          "ic": 6.645563727,
+          "index": 2,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Increased total bilirubin"
+        },
+        "mica": {
+          "hpo_id": "HP:0003573",
+          "ic": 6.645563727,
+          "label": "computed",
+          "term": "Increased total bilirubin"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:620010",
+          "disease_name": "Cholestasis, progressive familial intrahepatic, 12",
+          "evidence": "PCS",
+          "frequency": "3/3",
+          "hpo_id": "HP:0000093",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:31479177",
+          "source": "hpo_annotations",
+          "term": "Proteinuria"
+        },
+        "ic": 3.993602992,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Cholestasis, progressive familial intrahepatic, 12",
+        "omim_id": "OMIM:620010"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "mondo_id",
+          "group_id": "MONDO:0031040",
+          "member_mondo_ids": [
+            "MONDO:0031040"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0031040",
+            "name": "Cholestasis, progressive familial intrahepatic, 12"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:620010",
+          "disease_name": "Cholestasis, progressive familial intrahepatic, 12",
+          "evidence": "PCS",
+          "frequency": "2/3",
+          "hpo_id": "HP:0003645",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:31479177",
+          "source": "hpo_annotations",
+          "term": "Prolonged partial thromboplastin time"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0001928",
+          "ic": 4.247668454,
+          "index": 6,
+          "label": "observed",
+          "term": "Abnormality of coagulation"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 2,
+      "rank_hi": 2,
+      "rank_lo": 2,
+      "resemblance": {
+        "disease_to_profile": 3.532199083,
+        "label": "computed",
+        "profile_to_disease": 3.483311765,
+        "score": 3.507755424
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:620010",
+          "disease_name": "Cholestasis, progressive familial intrahepatic, 12",
+          "evidence": "PCS",
+          "frequency": "1/3",
+          "hpo_id": "HP:0012202",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:31479177",
+          "source": "hpo_annotations",
+          "term": "Increased serum bile acid concentration"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0012202",
+          "ic": 6.047726726,
+          "index": 4,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Increased serum bile acid concentration"
+        },
+        "mica": {
+          "hpo_id": "HP:0012202",
+          "ic": 6.047726726,
+          "label": "computed",
+          "term": "Increased serum bile acid concentration"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "kind": "none",
+        "reason": "every_annotated_finding_assessed"
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Cholestasis, progressive familial intrahepatic, 11",
+        "omim_id": "OMIM:619874"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "mondo_id",
+          "group_id": "MONDO:0030815",
+          "member_mondo_ids": [
+            "MONDO:0030815"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0030815",
+            "name": "Cholestasis, progressive familial intrahepatic, 11"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:619874",
+          "disease_name": "Cholestasis, progressive familial intrahepatic, 11",
+          "evidence": "PCS",
+          "frequency": "1/1",
+          "hpo_id": "HP:0012202",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:34585848",
+          "source": "hpo_annotations",
+          "term": "Increased serum bile acid concentration"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0000952",
+          "ic": 3.8844037,
+          "index": 12,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Jaundice"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 3,
+      "rank_hi": 3,
+      "rank_lo": 3,
+      "resemblance": {
+        "disease_to_profile": 5.030395242,
+        "label": "computed",
+        "profile_to_disease": 1.956382954,
+        "score": 3.493389098
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:619874",
+          "disease_name": "Cholestasis, progressive familial intrahepatic, 11",
+          "evidence": "PCS",
+          "frequency": "1/1",
+          "hpo_id": "HP:0012202",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:34585848",
+          "source": "hpo_annotations",
+          "term": "Increased serum bile acid concentration"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0012202",
+          "ic": 6.047726726,
+          "index": 4,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Increased serum bile acid concentration"
+        },
+        "mica": {
+          "hpo_id": "HP:0012202",
+          "ic": 6.047726726,
+          "label": "computed",
+          "term": "Increased serum bile acid concentration"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "kind": "none",
+        "reason": "every_annotated_finding_assessed"
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Hyperbilirubinemia, conjugated, type III",
+        "omim_id": "OMIM:237550"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "9381",
+          "member_mondo_ids": [
+            "MONDO:0009381"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0009381",
+            "name": "Hyperbilirubinemia, conjugated, type 3"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:237550",
+          "disease_name": "Hyperbilirubinemia, conjugated, type III",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0000952",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:237550",
+          "source": "hpo_annotations",
+          "term": "Jaundice"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0001510",
+          "ic": 1.535220225,
+          "index": 10,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Growth delay"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 4,
+      "rank_hi": 4,
+      "rank_lo": 4,
+      "resemblance": {
+        "disease_to_profile": 4.672171881,
+        "label": "computed",
+        "profile_to_disease": 2.082292872,
+        "score": 3.377232376
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:237550",
+          "disease_name": "Hyperbilirubinemia, conjugated, type III",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0002908",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:237550",
+          "source": "hpo_annotations",
+          "term": "Conjugated hyperbilirubinemia"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0002908",
+          "ic": 5.459940061,
+          "index": 5,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Conjugated hyperbilirubinemia"
+        },
+        "mica": {
+          "hpo_id": "HP:0002908",
+          "ic": 5.459940061,
+          "label": "computed",
+          "term": "Conjugated hyperbilirubinemia"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:619662",
+          "disease_name": "Cholestasis, progressive familial intrahepatic, 8",
+          "evidence": "PCS",
+          "frequency": "1/4",
+          "hpo_id": "HP:0030991",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:30250217",
+          "source": "hpo_annotations",
+          "term": "Sclerosing cholangitis"
+        },
+        "ic": 6.964017458,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Cholestasis, progressive familial intrahepatic, 8",
+        "omim_id": "OMIM:619662"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "mondo_id",
+          "group_id": "MONDO:0030505",
+          "member_mondo_ids": [
+            "MONDO:0030505"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0030505",
+            "name": "Cholestasis, progressive familial intrahepatic, 8"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:619662",
+          "disease_name": "Cholestasis, progressive familial intrahepatic, 8",
+          "evidence": "PCS",
+          "frequency": "3/3",
+          "hpo_id": "HP:0000952",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:30976738",
+          "source": "hpo_annotations",
+          "term": "Jaundice"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0001510",
+          "ic": 1.535220225,
+          "index": 10,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Growth delay"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 5,
+      "rank_hi": 5,
+      "rank_lo": 5,
+      "resemblance": {
+        "disease_to_profile": 3.348015768,
+        "label": "computed",
+        "profile_to_disease": 3.317652889,
+        "score": 3.332834328
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:619662",
+          "disease_name": "Cholestasis, progressive familial intrahepatic, 8",
+          "evidence": "PCS",
+          "frequency": "3/3",
+          "hpo_id": "HP:0012202",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:30976738",
+          "source": "hpo_annotations",
+          "term": "Increased serum bile acid concentration"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0012202",
+          "ic": 6.047726726,
+          "index": 4,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Increased serum bile acid concentration"
+        },
+        "mica": {
+          "hpo_id": "HP:0012202",
+          "ic": 6.047726726,
+          "label": "computed",
+          "term": "Increased serum bile acid concentration"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:605479",
+          "disease_name": "Cholestasis, benign recurrent intrahepatic, 2",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0001081",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:605479",
+          "source": "hpo_annotations",
+          "term": "Cholelithiasis"
+        },
+        "ic": 5.459940061,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Cholestasis, benign recurrent intrahepatic, 2",
+        "omim_id": "OMIM:605479"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "11559_9469_19008",
+          "member_mondo_ids": [
+            "MONDO:0011559",
+            "MONDO:0009469",
+            "MONDO:0019008"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0011559",
+            "name": "Benign recurrent intrahepatic cholestasis type 2"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:605479",
+          "disease_name": "Cholestasis, benign recurrent intrahepatic, 2",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0000952",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:605479",
+          "source": "hpo_annotations",
+          "term": "Jaundice"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0001510",
+          "ic": 1.535220225,
+          "index": 10,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Growth delay"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 6,
+      "rank_hi": 6,
+      "rank_lo": 6,
+      "resemblance": {
+        "disease_to_profile": 3.865708677,
+        "label": "computed",
+        "profile_to_disease": 2.778870569,
+        "score": 3.322289623
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:605479",
+          "disease_name": "Cholestasis, benign recurrent intrahepatic, 2",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0002908",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:605479",
+          "source": "hpo_annotations",
+          "term": "Conjugated hyperbilirubinemia"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0002908",
+          "ic": 5.459940061,
+          "index": 5,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Conjugated hyperbilirubinemia"
+        },
+        "mica": {
+          "hpo_id": "HP:0002908",
+          "ic": 5.459940061,
+          "label": "computed",
+          "term": "Conjugated hyperbilirubinemia"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:243300",
+          "disease_name": "Cholestasis, benign recurrent intrahepatic 1",
+          "evidence": "TAS",
+          "frequency": "",
+          "hpo_id": "HP:0006575",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:243300",
+          "source": "hpo_annotations",
+          "term": "Intrahepatic cholestasis with episodic jaundice"
+        },
+        "ic": 8.350311819,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Cholestasis, benign recurrent intrahepatic 1",
+        "omim_id": "OMIM:243300"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "11559_9469_19008",
+          "member_mondo_ids": [
+            "MONDO:0011559",
+            "MONDO:0009469",
+            "MONDO:0019008"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0009469",
+            "name": "Benign recurrent intrahepatic cholestasis type 1"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:243300",
+          "disease_name": "Cholestasis, benign recurrent intrahepatic 1",
+          "evidence": "PCS",
+          "frequency": "",
+          "hpo_id": "HP:0000365",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:19478059",
+          "source": "hpo_annotations",
+          "term": "Hearing impairment"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0001510",
+          "ic": 1.535220225,
+          "index": 10,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Growth delay"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 7,
+      "rank_hi": 7,
+      "rank_lo": 7,
+      "resemblance": {
+        "disease_to_profile": 3.782857002,
+        "label": "computed",
+        "profile_to_disease": 2.827511828,
+        "score": 3.305184415
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:243300",
+          "disease_name": "Cholestasis, benign recurrent intrahepatic 1",
+          "evidence": "TAS",
+          "frequency": "",
+          "hpo_id": "HP:0012202",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:243300",
+          "source": "hpo_annotations",
+          "term": "Increased serum bile acid concentration"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0012202",
+          "ic": 6.047726726,
+          "index": 4,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Increased serum bile acid concentration"
+        },
+        "mica": {
+          "hpo_id": "HP:0012202",
+          "ic": 6.047726726,
+          "label": "computed",
+          "term": "Increased serum bile acid concentration"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:210500",
+          "disease_name": "Biliary atresia, extrahepatic",
+          "evidence": "TAS",
+          "frequency": "",
+          "hpo_id": "HP:0011984",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:210500",
+          "source": "hpo_annotations",
+          "term": "Atretic gallbladder"
+        },
+        "ic": 9.043459,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Biliary atresia, extrahepatic",
+        "omim_id": "OMIM:210500"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "100285",
+          "member_mondo_ids": [
+            "MONDO:0100285"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0100285",
+            "name": "Extrahepatic biliary atresia"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:210500",
+          "disease_name": "Biliary atresia, extrahepatic",
+          "evidence": "TAS",
+          "frequency": "",
+          "hpo_id": "HP:0000952",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:210500",
+          "source": "hpo_annotations",
+          "term": "Jaundice"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0001510",
+          "ic": 1.535220225,
+          "index": 10,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Growth delay"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 8,
+      "rank_hi": 8,
+      "rank_lo": 8,
+      "resemblance": {
+        "disease_to_profile": 3.75130764,
+        "label": "computed",
+        "profile_to_disease": 2.660575594,
+        "score": 3.205941617
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:210500",
+          "disease_name": "Biliary atresia, extrahepatic",
+          "evidence": "TAS",
+          "frequency": "",
+          "hpo_id": "HP:0003573",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:210500",
+          "source": "hpo_annotations",
+          "term": "Increased total bilirubin"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0003573",
+          "ic": 6.645563727,
+          "index": 2,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Increased total bilirubin"
+        },
+        "mica": {
+          "hpo_id": "HP:0003573",
+          "ic": 6.645563727,
+          "label": "computed",
+          "term": "Increased total bilirubin"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:237500",
+          "disease_name": "DUBIN-JOHNSON syndrome",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0001080",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:237500",
+          "source": "hpo_annotations",
+          "term": "Biliary tract abnormality"
+        },
+        "ic": 4.725970886,
+        "kind": "unassessed",
+        "n_other_cards_with": 2
+      },
+      "disease": {
+        "label": "curated",
+        "name": "DUBIN-JOHNSON syndrome",
+        "omim_id": "OMIM:237500"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "9380",
+          "member_mondo_ids": [
+            "MONDO:0009380"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0009380",
+            "name": "Dubin-johnson syndrome"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:237500",
+          "disease_name": "DUBIN-JOHNSON syndrome",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0000952",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:237500",
+          "source": "hpo_annotations",
+          "term": "Jaundice"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0001510",
+          "ic": 1.535220225,
+          "index": 10,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Growth delay"
+        },
+        "kind": "unexplained",
+        "mica": {
+          "hpo_id": "HP:0000118",
+          "ic": -0.0,
+          "label": "computed",
+          "term": "Phenotypic abnormality"
+        }
+      },
+      "rank": 9,
+      "rank_hi": 9,
+      "rank_lo": 9,
+      "resemblance": {
+        "disease_to_profile": 4.232481102,
+        "label": "computed",
+        "profile_to_disease": 2.082292872,
+        "score": 3.157386987
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:237500",
+          "disease_name": "DUBIN-JOHNSON syndrome",
+          "evidence": "IEA",
+          "frequency": "",
+          "hpo_id": "HP:0002908",
+          "label": "curated",
+          "onset": "",
+          "reference": "OMIM:237500",
+          "source": "hpo_annotations",
+          "term": "Conjugated hyperbilirubinemia"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0002908",
+          "ic": 5.459940061,
+          "index": 5,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Conjugated hyperbilirubinemia"
+        },
+        "mica": {
+          "hpo_id": "HP:0002908",
+          "ic": 5.459940061,
+          "label": "computed",
+          "term": "Conjugated hyperbilirubinemia"
+        }
+      }
+    },
+    {
+      "discriminator": {
+        "annotation": {
+          "database_id": "OMIM:605814",
+          "disease_name": "Citrullinemia, type II, neonatal-onset",
+          "evidence": "PCS",
+          "frequency": "1/1",
+          "hpo_id": "HP:0001403",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:11281457",
+          "source": "hpo_annotations",
+          "term": "Macrovesicular hepatic steatosis"
+        },
+        "ic": 6.40440167,
+        "kind": "unassessed",
+        "n_other_cards_with": 0
+      },
+      "disease": {
+        "label": "curated",
+        "name": "Citrullinemia, type II, neonatal-onset",
+        "omim_id": "OMIM:605814"
+      },
+      "donor_drugs": {
+        "drugs": [],
+        "group": {
+          "basis": "primekg_node",
+          "group_id": "11601",
+          "member_mondo_ids": [
+            "MONDO:0011601"
+          ]
+        },
+        "label": "curated",
+        "n_total": 0,
+        "status": "no_known_drug"
+      },
+      "mapping": {
+        "label": "curated",
+        "mondo": [
+          {
+            "mondo_id": "MONDO:0011601",
+            "name": "Neonatal intrahepatic cholestasis due to citrin deficiency"
+          }
+        ],
+        "status": "one"
+      },
+      "mismatch": {
+        "annotation": {
+          "database_id": "OMIM:605814",
+          "disease_name": "Citrullinemia, type II, neonatal-onset",
+          "evidence": "PCS",
+          "frequency": "3/3",
+          "hpo_id": "HP:0002161",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:11281457",
+          "source": "hpo_annotations",
+          "term": "Hyperlysinemia"
+        },
+        "finding": {
+          "excluded": true,
+          "hpo_id": "HP:0003112",
+          "ic": 4.019578479,
+          "index": 3,
+          "label": "observed",
+          "term": "Abnormal circulating amino acid concentration"
+        },
+        "kind": "contradiction"
+      },
+      "rank": 10,
+      "rank_hi": 10,
+      "rank_lo": 10,
+      "resemblance": {
+        "disease_to_profile": 3.186369392,
+        "label": "computed",
+        "profile_to_disease": 2.957466198,
+        "score": 3.071917795
+      },
+      "shared": {
+        "annotation": {
+          "database_id": "OMIM:605814",
+          "disease_name": "Citrullinemia, type II, neonatal-onset",
+          "evidence": "PCS",
+          "frequency": "3/3",
+          "hpo_id": "HP:0012202",
+          "label": "curated",
+          "onset": "",
+          "reference": "PMID:11281457",
+          "source": "hpo_annotations",
+          "term": "Increased serum bile acid concentration"
+        },
+        "finding": {
+          "excluded": false,
+          "hpo_id": "HP:0012202",
+          "ic": 6.047726726,
+          "index": 4,
+          "label": "observed",
+          "onset": {
+            "age": {
+              "iso8601duration": "P6M"
+            }
+          },
+          "term": "Increased serum bile acid concentration"
+        },
+        "mica": {
+          "hpo_id": "HP:0012202",
+          "ic": 6.047726726,
+          "label": "computed",
+          "term": "Increased serum bile acid concentration"
+        }
+      }
+    }
+  ],
+  "kind": "profile_comparison",
+  "licences": [
+    {
+      "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html)",
+      "notice": "HPO release v2026-09-01; term names and annotation rows are shown unaltered. The Gate B spec's pin note \"not altered and not redistributed here\" describes 013p's use of these files; 007c commits unaltered HPO term names and annotation rows in this record under decision D8 (slice 007), with the version shown.",
+      "source": "Human Phenotype Ontology (hp.json and phenotype.hpoa)"
+    },
+    {
+      "licence": "BSD-3-Clause",
+      "notice": "The masked profile and the reported variants come from one phenopacket of this release, distributed under its licence:\n\nBSD 3-Clause License\n\nCopyright (c) 2022, Monarch Initiative\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its\n   contributors may be used to endorse or promote products derived from\n   this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\"\nAND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE\nIMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE\nFOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL\nDAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR\nSERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\nCAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,\nOR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n",
+      "source": "Phenopacket Store 0.1.27"
+    },
+    {
+      "licence": "CC BY 4.0",
+      "notice": "Disease names, MONDO crossreferences and drug names: Every Cure, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+      "source": "Every Cure disease list and drug list"
+    },
+    {
+      "licence": "Research use; the model card states no licence.",
+      "notice": "Donor drugs are the known positives of the pinned MATRIX snapshot; research use, no licence stated.",
+      "source": "MATRIX snapshot known positives"
+    }
+  ],
+  "mode": "universe_full",
+  "n_ranked": 8463,
+  "outcome": "analogues",
+  "pins": {
+    "inputs": [
+      {
+        "first_available": "2026-09-03",
+        "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html): free to use with acknowledgement and the version cited; not altered and not redistributed here.",
+        "name": "hpo_ontology",
+        "pin": {
+          "kind": "sha256",
+          "value": "a7b3a012e7b4007a35a7cf8da35f2373b54cc16907f80d13d62470d31f833501"
+        },
+        "version": "v2026-09-01"
+      },
+      {
+        "first_available": "2026-09-03",
+        "licence": "HPO licence (https://human-phenotype-ontology.github.io/license.html): free to use with acknowledgement and the version cited; not altered and not redistributed here.",
+        "name": "hpo_annotations",
+        "pin": {
+          "kind": "sha256",
+          "value": "e89aa39c8f97bf5a52c5d160f9250a603681d630ade8ec2679d84ac5aece1f72"
+        },
+        "version": "v2026-09-01"
+      },
+      {
+        "first_available": "2026-06-09",
+        "licence": "BSD-3-Clause",
+        "name": "phenopacket_store",
+        "pin": {
+          "kind": "sha256",
+          "value": "d0c70005bb09b87035087516252b6b539fbc0415be7c664b73c9cde7eedf205a"
+        },
+        "version": "0.1.27"
+      },
+      {
+        "first_available": "2026-08-03",
+        "licence": "CC BY 4.0",
+        "name": "every_cure_disease_list",
+        "pin": {
+          "kind": "sha256",
+          "value": "55c20e9f411d0d78cd50800e6f38678d8baf3c63b087badf280a52908260a553"
+        },
+        "version": "c302a048c4018c94c855635a14849ca4a848e95f"
+      },
+      {
+        "first_available": "2026-09-10",
+        "licence": "CC BY 4.0",
+        "name": "every_cure_drug_list",
+        "pin": {
+          "kind": "sha256",
+          "value": "50953e07fb6d9ee3edc27cfc778cfddbaf13960ecfc6f76ff1fa3e42342a2075"
+        },
+        "version": "25640b38181d9953566f21aa7d363b13ab4640be"
+      },
+      {
+        "first_available": "2026-07-01",
+        "licence": "Research use; the model card states no licence.",
+        "name": "matrix_scores",
+        "pin": {
+          "kind": "revision",
+          "value": "d6b121bf38112cf28e7c813d0a062651757c52a1"
+        },
+        "version": "d6b121bf38112cf28e7c813d0a062651757c52a1"
+      },
+      {
+        "first_available": "2026-10-07",
+        "licence": "Not recorded in this repo.",
+        "name": "primekg_nodes",
+        "pin": {
+          "kind": "sha256",
+          "value": "18ebcf24887e8529b95c7a7c96c81089cc7c5ba22d53a5c05d56480331961af8"
+        },
+        "version": "as downloaded by TxGNN's TxData; release not identified (config/txgnn_checkpoint.json)"
+      }
+    ],
+    "matcher": [
+      {
+        "path": "services/stage1/src/stage1/profile_match.py",
+        "sha256": "7dba222d9f6d01995694eb7c93566b19fcf577dbf967aa2453c699c158cdd3ff"
+      },
+      {
+        "path": "services/stage1/src/stage1/profile_record.py",
+        "sha256": "db6e593559be42336ff3d2ca908448322d33d7ac45300f6dc552ed1c29571977"
+      }
+    ]
+  },
+  "profile": {
+    "conflicts": [],
+    "findings": [
+      {
+        "excluded": false,
+        "hpo_id": "HP:0031956",
+        "ic": 4.510859507,
+        "index": 0,
+        "label": "observed",
+        "onset": {
+          "age": {
+            "iso8601duration": "P1Y11M"
+          }
+        },
+        "term": "Elevated circulating aspartate aminotransferase concentration"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0031964",
+        "ic": 4.532599493,
+        "index": 1,
+        "label": "observed",
+        "onset": {
+          "age": {
+            "iso8601duration": "P1Y11M"
+          }
+        },
+        "term": "Elevated circulating alanine aminotransferase concentration"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0003573",
+        "ic": 6.645563727,
+        "index": 2,
+        "label": "observed",
+        "onset": {
+          "age": {
+            "iso8601duration": "P6M"
+          }
+        },
+        "term": "Increased total bilirubin"
+      },
+      {
+        "excluded": true,
+        "hpo_id": "HP:0003112",
+        "ic": 4.019578479,
+        "index": 3,
+        "label": "observed",
+        "term": "Abnormal circulating amino acid concentration"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0012202",
+        "ic": 6.047726726,
+        "index": 4,
+        "label": "observed",
+        "onset": {
+          "age": {
+            "iso8601duration": "P6M"
+          }
+        },
+        "term": "Increased serum bile acid concentration"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0002908",
+        "ic": 5.459940061,
+        "index": 5,
+        "label": "observed",
+        "onset": {
+          "age": {
+            "iso8601duration": "P6M"
+          }
+        },
+        "term": "Conjugated hyperbilirubinemia"
+      },
+      {
+        "excluded": true,
+        "hpo_id": "HP:0001928",
+        "ic": 4.247668454,
+        "index": 6,
+        "label": "observed",
+        "term": "Abnormality of coagulation"
+      },
+      {
+        "excluded": true,
+        "hpo_id": "HP:0010701",
+        "ic": 3.437656933,
+        "index": 7,
+        "label": "observed",
+        "term": "Abnormal circulating immunoglobulin concentration"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0001433",
+        "ic": 4.521670423,
+        "index": 8,
+        "label": "observed",
+        "onset": {
+          "age": {
+            "iso8601duration": "P6M"
+          }
+        },
+        "term": "Hepatosplenomegaly"
+      },
+      {
+        "excluded": true,
+        "hpo_id": "HP:0001627",
+        "ic": 1.832640546,
+        "index": 9,
+        "label": "observed",
+        "term": "Abnormal heart morphology"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0001510",
+        "ic": 1.535220225,
+        "index": 10,
+        "label": "observed",
+        "onset": {
+          "age": {
+            "iso8601duration": "P6M"
+          }
+        },
+        "term": "Growth delay"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0000989",
+        "ic": 4.949114437,
+        "index": 11,
+        "label": "observed",
+        "onset": {
+          "age": {
+            "iso8601duration": "P6M"
+          }
+        },
+        "term": "Pruritus"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0000952",
+        "ic": 3.8844037,
+        "index": 12,
+        "label": "observed",
+        "onset": {
+          "age": {
+            "iso8601duration": "P6M"
+          }
+        },
+        "term": "Jaundice"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0002650",
+        "ic": 2.161021529,
+        "index": 13,
+        "label": "observed",
+        "term": "Scoliosis"
+      },
+      {
+        "excluded": false,
+        "hpo_id": "HP:0100810",
+        "ic": 9.043459,
+        "index": 14,
+        "label": "observed",
+        "onset": {
+          "age": {
+            "iso8601duration": "P6M"
+          }
+        },
+        "term": "Pointed helix"
+      }
+    ],
+    "not_assessed_systems": [
+      {
+        "hpo_id": "HP:0000119",
+        "term": "Abnormality of the genitourinary system"
+      },
+      {
+        "hpo_id": "HP:0000152",
+        "term": "Abnormality of head or neck"
+      },
+      {
+        "hpo_id": "HP:0000478",
+        "term": "Abnormality of the eye"
+      },
+      {
+        "hpo_id": "HP:0000707",
+        "term": "Abnormality of the nervous system"
+      },
+      {
+        "hpo_id": "HP:0000769",
+        "term": "Abnormality of the breast"
+      },
+      {
+        "hpo_id": "HP:0000818",
+        "term": "Abnormality of the endocrine system"
+      },
+      {
+        "hpo_id": "HP:0001197",
+        "term": "Abnormality of prenatal development or birth"
+      },
+      {
+        "hpo_id": "HP:0001608",
+        "term": "Abnormality of the voice"
+      },
+      {
+        "hpo_id": "HP:0002086",
+        "term": "Abnormality of the respiratory system"
+      },
+      {
+        "hpo_id": "HP:0002664",
+        "term": "Neoplasm"
+      },
+      {
+        "hpo_id": "HP:0025142",
+        "term": "Constitutional symptom"
+      },
+      {
+        "hpo_id": "HP:0040064",
+        "term": "Abnormality of limbs"
+      },
+      {
+        "hpo_id": "HP:0045027",
+        "term": "Abnormality of the thoracic cavity"
+      }
+    ],
+    "partition": "development",
+    "profile_id": "932d7275f349f5ed",
+    "protocol": {
+      "id": "gate-b-protocol",
+      "manifest_hash": "f8a81e4ad9cdbea349779dbfc2dddeca1523974f2b7ff502501c2f5f0a691b51",
+      "version": 2
+    },
+    "subject": {
+      "sex": "FEMALE",
+      "timeAtLastEncounter": {
+        "age": {
+          "iso8601duration": "P1Y11M"
+        }
+      }
+    },
+    "unmatched": []
+  },
+  "reported_genetics": {
+    "label": "reported",
+    "used_in_rank": false,
+    "variants": [
+      {
+        "acmg_class": "PATHOGENIC",
+        "allelic_state": {
+          "id": "GENO:0000136",
+          "label": "homozygous"
+        },
+        "expressions": [
+          {
+            "syntax": "hgvs.c",
+            "value": "NM_004817.4:c.2355+1G>C"
+          },
+          {
+            "syntax": "hgvs.g",
+            "value": "NC_000009.12:g.69238790G>C"
+          },
+          {
+            "syntax": "hgvs.p",
+            "value": "NP_004808.2:p.?"
+          }
+        ],
+        "gene_symbol": "TJP2",
+        "hgnc_id": "HGNC:11828",
+        "interpretation_status": "CAUSATIVE"
+      }
+    ]
+  },
+  "schema_version": 1,
+  "settings": {
+    "borrowed_max": 5,
+    "cards_max": 10,
+    "donor_drugs_max": 20,
+    "features_max": 300,
+    "ic_basis": "annotation_universe_diseases",
+    "identity_rule": "never_named_by_matcher",
+    "mica_tie_break": "more_ancestors_then_lowest_id",
+    "score_decimals": 9,
+    "similarity": "resnik_bma_symmetric_observed_only",
+    "tie_break": "score_desc_then_omim_id_asc"
+  },
+  "universe": {
+    "dropped_rows": {
+      "not_aspect_p": 17553,
+      "not_omim": 116957,
+      "not_qualifier": 0,
+      "zero_frequency": 3072
+    },
+    "n_diseases": 8463,
+    "n_rows": 149069,
+    "n_withheld": 0
+  }
+}

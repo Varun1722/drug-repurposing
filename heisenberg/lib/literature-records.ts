@@ -1479,7 +1479,8 @@ async function refusalOf(
 
 // ---------- read ----------
 
-interface StoredRow {
+/** One stored trace row as openStoredTrace takes it: the trace, its candidate's drug and run disease, and its artifacts. */
+export interface StoredTraceRow {
   candidate_id: string | null
   drug_name: string | null
   mondo_id: string | null
@@ -1506,7 +1507,7 @@ function assertIdentifiers(t: LiteratureTraceV1, where: string): void {
 }
 
 /** The stored bytes of each request, re-hashed; and each available record's XML re-parsed against the trace (I1, I3, I8). */
-function readArtifacts(t: LiteratureTraceV1, row: StoredRow, where: string): { bytes: (Uint8Array | null)[]; passages: SavedLiteratureTrace["passages"] } {
+function readArtifacts(t: LiteratureTraceV1, row: StoredTraceRow, where: string): { bytes: (Uint8Array | null)[]; passages: SavedLiteratureTrace["passages"] } {
   const bytes = t.requests.map((q) => {
     if (q.artifact === null) return null
     const found = row.artifacts?.[q.artifact.sha256]
@@ -1543,7 +1544,7 @@ function readArtifacts(t: LiteratureTraceV1, row: StoredRow, where: string): { b
 }
 
 /** Dispatch on the version, re-run the build's checks as asserts, and rebuild from the stored bytes (I2). */
-function openTrace(row: StoredRow, run: string, candidate: string): { saved: SavedLiteratureTrace; capture: LiteratureCapture } {
+function openTrace(row: StoredTraceRow, run: string, candidate: string): { saved: SavedLiteratureTrace; capture: LiteratureCapture } {
   const where = `literature trace ${row.id}`
   const stored = row.trace
   const version = stored !== null && typeof stored === "object" && "schema_version" in stored ? stored.schema_version : undefined
@@ -1590,24 +1591,40 @@ function openTrace(row: StoredRow, run: string, candidate: string): { saved: Sav
   return { saved: { traceId: row.id, runId: run, candidateId: candidate, createdAt: row.created_at, trace: t, traceSha256: row.trace_sha256, passages }, capture }
 }
 
-/** One statement: the run row, its candidate (even without traces, which tells "none" from "not yours") and its traces (one when `traceId` is set). */
-async function readTraces(db: Db, ownerId: string, run: string, candidate: string, traceId: string | null): Promise<{ saved: SavedLiteratureTrace; capture: LiteratureCapture }[] | null> {
-  // Each trace with the artifacts its requests name. A lax JSON path, so an edited record trips an assert, not SQL.
-  const result = await db.execute(sql`
-    SELECT h.id AS candidate_id, h.row ->> 'drug_name' AS drug_name,
+/**
+ * SQL: the StoredTraceRow columns of trace `t`, its candidate `h` and that candidate's manifest `m`, with the artifacts
+ * its requests name. A lax JSON path, so an edited record trips an assert, not SQL.
+ */
+const TRACE_ROW_COLUMNS = sql`h.id AS candidate_id, h.row ->> 'drug_name' AS drug_name,
       m.manifest #>> '{envelope,disease,mondo_id}' AS mondo_id, m.manifest #>> '{envelope,disease,name}' AS disease_name,
       t.id, t.run_id AS trace_run_id, t.candidate_id AS trace_candidate_id, t.trace, t.trace_sha256,
       to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
       (SELECT json_object_agg(a.sha256, json_build_object('bytes', a.bytes, 'content', translate(encode(a.content, 'base64'), chr(10), '')))
        FROM evidence_artifacts a
-       WHERE a.sha256 IN (SELECT jsonb_path_query(t.trace, 'lax $.requests[*].artifact.sha256') #>> '{}')) AS artifacts
+       WHERE a.sha256 IN (SELECT jsonb_path_query(t.trace, 'lax $.requests[*].artifact.sha256') #>> '{}')) AS artifacts`
+
+/** SQL: the StoredTraceRow of the trace whose id is `traceId`, as JSON (null for none), for another record's one-statement read. */
+export function storedTraceRowJson(traceId: SQL): SQL {
+  return sql`(SELECT row_to_json(x) FROM (SELECT ${TRACE_ROW_COLUMNS} FROM literature_traces t
+    JOIN candidate_hypotheses h ON h.id = t.candidate_id AND h.run_id = t.run_id JOIN run_manifests m ON m.id = h.manifest_id WHERE t.id = ${traceId}) x)`
+}
+
+/** A StoredTraceRow of `run` and `candidate`, re-checked and rebuilt as getLiteratureTraces does (asserts on any mismatch). */
+export function openStoredTrace(row: StoredTraceRow, run: string, candidate: string): SavedLiteratureTrace {
+  return openTrace(row, run, candidate).saved
+}
+
+/** One statement: the run row, its candidate (even without traces, which tells "none" from "not yours") and its traces (one when `traceId` is set). */
+async function readTraces(db: Db, ownerId: string, run: string, candidate: string, traceId: string | null): Promise<{ saved: SavedLiteratureTrace; capture: LiteratureCapture }[] | null> {
+  const result = await db.execute(sql`
+    SELECT ${TRACE_ROW_COLUMNS}
     FROM runs r
     LEFT JOIN candidate_hypotheses h ON h.run_id = r.id AND h.id = ${candidate}
     LEFT JOIN run_manifests m ON m.id = h.manifest_id
     LEFT JOIN literature_traces t ON t.candidate_id = h.id AND (${traceId}::uuid IS NULL OR t.id = ${traceId}::uuid)
     WHERE r.id = ${run} AND r.owner_id = ${ownerId}
     ORDER BY t.created_at, t.id`)
-  const rows = (result as unknown as { rows: StoredRow[] }).rows
+  const rows = (result as unknown as { rows: StoredTraceRow[] }).rows
   if (rows.length === 0 || rows[0].candidate_id === null) return null
   return rows.filter((row) => row.id !== null).map((row) => openTrace(row, run, candidate))
 }

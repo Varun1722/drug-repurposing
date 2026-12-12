@@ -165,9 +165,10 @@ const createdAtText = (table: string) =>
 
 /**
  * Tables schema revision 1 does not carry, in refusal order: trial searches (010a), literature traces (010b), the
- * dossier run's records (010c). A run holding any is refused, since revision 1's not_exported list cannot change.
+ * dossier run's records (010c2) and analogue transfers (010c3). A run holding any is refused, since revision 1's
+ * not_exported list cannot change.
  */
-const UNCARRIED = ["trial_searches", "literature_traces", "dossier_runs", "dossier_reviews", "dossier_edges"] as const
+const UNCARRIED = ["trial_searches", "literature_traces", "dossier_runs", "dossier_reviews", "dossier_edges", "analogue_transfers"] as const
 /** SQL: the first UNCARRIED table run `r` holds rows of, or NULL. */
 const uncarriedHeld = sql.raw(`coalesce(${UNCARRIED.map((t) => `(SELECT '${t}'::text WHERE EXISTS (SELECT 1 FROM ${t} x WHERE x.run_id = r.id))`).join(", ")})`)
 const uncarriedRefused = (table: string) =>
