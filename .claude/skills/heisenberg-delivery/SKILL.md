@@ -53,6 +53,8 @@ Formal check:         none, or the property, its harm and the tool (tigerstyle �
 
 The failure cases **are** the test list. This overrides `prepare-next-slice`'s rule against requiring a test plan, for the feature and science lanes only.
 
+**Science lane: dry-run the rules before the build.** One reviewer runs the contract's rules on real data before any code is written: the selection rule over the recorded cases, and two candidates walked by hand through the verdict rules. Every question goes to the user at contract approval. In 010c, seven amendments landed mid-build. One rule changed after the first pick had been made, and two of 010c2's four Musts were rulings on the contract; each meant re-implementing, re-testing and re-reviewing.
+
 ## 3. Build
 
 This overrides `implement-slice` and `implement-tests`.
@@ -79,6 +81,10 @@ This overrides `implement-slice` and `implement-tests`.
 
 CI runs only the `heisenberg/` row today (roadmap §9.5). Run the Python rows locally.
 
+- **Run the rows together and keep full logs.** Start lint and tsc, `pnpm test`, `pytest` and `check.sh` at the same time, each writing its whole output to its own log file, and read the exit code and counts from the log. Never trim a gate's output with `tail` (010c ran `check.sh`'s 11 minutes twice to get a count back). Skip a row whose area the PR does not touch: no Python changed means no `pytest`.
+- **Pages: a real browser on a private copy.** No local database speaks neon-http, so the copy's `getDb` is a file-backed PGlite seeded from the test worlds, and its sign-in is a fixed user. The next slice that checks a page commits this as `heisenberg/scripts/preview-pglite.sh` (clone the worktree outside the repo, patch `lib/db.ts`, `lib/auth.ts` and `proxy.ts`, seed, run `next dev`), and later slices reuse it. Its pitfalls so far: tsx compiles scripts to CommonJS, so the seed wraps top-level `await` in a function; Turbopack cannot bundle PGlite's WebAssembly, so the copy's `next.config.mjs` sets `serverExternalPackages: ["@electric-sql/pglite"]`; the copy holds a copy of `.env`, so delete it afterwards.
+- **Read the rendered test worlds before review.** The implementer prints each test world's page as text and reads it once before handing over. 010c4's "rank 7 among 5" was on the page from the start.
+
 ## 5. Review
 
 This adds to `review-slice`.
@@ -87,6 +93,7 @@ This adds to `review-slice`.
 - **Number of reviewers:** by lane (§1), not by mood.
 - **One pass.** Every fix gets a test. A second pass happens only when a *Must fix* touched science or security.
 - **Tag each finding** with a short kind, for the learning rule: `[kind: unbounded-loop]`, `[kind: swallowed-error]`, `[kind: missing-assert]`, `[kind: default-option]`, `[kind: dropped-data]`, `[kind: contract-drift]`, `[kind: id-mix]`, or a new short kebab-case kind when none fits.
+- **Report in the slice file's format:** one numbered line per finding, in the form `<Must | Should | Nice>, <fixed | not fixed> [kind: …]: what was wrong, the case, the fix`, plus the number of single-check deletions run and how many survived. The Review Notes are then a paste, not a reconstruction.
 - **A diff that touches a file a model covers** reruns the model. An intended change updates the model and its last-checked commit in the same PR.
 
 ## 6. Sign-off
@@ -105,6 +112,7 @@ This adds to `complete-slice`. **The learning rule runs on every completion, wit
 **Notes.**
 - At most 5 bullets of completion learnings in the slice file.
 - Open findings become checkboxes in `docs/roadmap.md` (§9.5, or the section they belong to), not prose in the slice.
+- **Write a PR's notes when its code is committed**, in that PR's last commit, not at the end of the slice. In a stack that will be rebased, name commits by their subject, not their id: a rebase rewrites ids, and 010c's end-of-slice notes needed three more rebases to keep them true.
 
 **Learning rule.** For each `[kind: …]` finding of this slice:
 1. Search earlier slices' Review Notes and Completion Learnings under `docs/rolling-wave/heisenberg/` for the same kind.
