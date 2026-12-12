@@ -1095,7 +1095,7 @@ function studiesOf(records: RecordV1[]): StudyV1[] {
 }
 
 /** A record that never substantiates: retracted, superseded, under concern or itself a notice (a correction does not exclude). */
-const excluded = (r: RecordV1) => r.lineage.retracted !== null || r.lineage.superseded_by.length > 0 || r.lineage.concern.length > 0 || r.lineage.notice
+export const excluded = (r: RecordV1) => r.lineage.retracted !== null || r.lineage.superseded_by.length > 0 || r.lineage.concern.length > 0 || r.lineage.notice
 
 /**
  * The claim's resolution, from confirmations only (D8; re-derived on read). linked: a substantiating record; else
@@ -1253,9 +1253,10 @@ function checkProposals(judgeIn: unknown, proposalsIn: unknown, records: RecordV
     if (pr.pmid !== rec.pmid) throw refuse(where, "not the available records in PMID order")
     if (canonicalJson(pr.passages) !== canonicalJson(rec.passages.map((x) => x.index))) throw refuse(where, "passages are not every passage of the record")
     if (pr.reply === null) {
-      const known = /^(prompt_too_large: |call_failed: |stopped: |reply_too_large: \d+$)/.test(pr.failure ?? "") || pr.failure === "schema: reply is not storable text"
+      // not_judged: a record past the judge's per-trace cap (010c D6) is sent nothing and stays pending_review.
+      const known = /^(prompt_too_large: |call_failed: |stopped: |not_judged: |reply_too_large: \d+$)/.test(pr.failure ?? "") || pr.failure === "schema: reply is not storable text"
       if (pr.tokens !== null || pr.retrieved_at !== null || pr.verdicts !== null || !known) {
-        throw refuse(where, "a proposal with no reply has only a prompt_too_large, call_failed, stopped or reply_too_large failure")
+        throw refuse(where, "a proposal with no reply has only a prompt_too_large, call_failed, stopped, not_judged or reply_too_large failure")
       }
       continue
     }
@@ -1478,7 +1479,8 @@ async function refusalOf(
 
 // ---------- read ----------
 
-interface StoredRow {
+/** One stored trace row as openStoredTrace takes it: the trace, its candidate's drug and run disease, and its artifacts. */
+export interface StoredTraceRow {
   candidate_id: string | null
   drug_name: string | null
   mondo_id: string | null
@@ -1505,7 +1507,7 @@ function assertIdentifiers(t: LiteratureTraceV1, where: string): void {
 }
 
 /** The stored bytes of each request, re-hashed; and each available record's XML re-parsed against the trace (I1, I3, I8). */
-function readArtifacts(t: LiteratureTraceV1, row: StoredRow, where: string): { bytes: (Uint8Array | null)[]; passages: SavedLiteratureTrace["passages"] } {
+function readArtifacts(t: LiteratureTraceV1, row: StoredTraceRow, where: string): { bytes: (Uint8Array | null)[]; passages: SavedLiteratureTrace["passages"] } {
   const bytes = t.requests.map((q) => {
     if (q.artifact === null) return null
     const found = row.artifacts?.[q.artifact.sha256]
@@ -1542,7 +1544,7 @@ function readArtifacts(t: LiteratureTraceV1, row: StoredRow, where: string): { b
 }
 
 /** Dispatch on the version, re-run the build's checks as asserts, and rebuild from the stored bytes (I2). */
-function openTrace(row: StoredRow, run: string, candidate: string): SavedLiteratureTrace {
+function openTrace(row: StoredTraceRow, run: string, candidate: string): { saved: SavedLiteratureTrace; capture: LiteratureCapture } {
   const where = `literature trace ${row.id}`
   const stored = row.trace
   const version = stored !== null && typeof stored === "object" && "schema_version" in stored ? stored.schema_version : undefined
@@ -1584,7 +1586,47 @@ function openTrace(row: StoredRow, run: string, candidate: string): SavedLiterat
     throw error
   }
   assert(canonicalJson(rebuilt) === canonicalJson(stored), `${where}: rebuild differs`)
-  return { traceId: row.id, runId: run, candidateId: candidate, createdAt: row.created_at, trace: t, traceSha256: row.trace_sha256, passages }
+  // Validated by the rebuild above as caller input, so it is a capture.
+  const capture = { options: t.options, requests, discovery } as unknown as LiteratureCapture
+  return { saved: { traceId: row.id, runId: run, candidateId: candidate, createdAt: row.created_at, trace: t, traceSha256: row.trace_sha256, passages }, capture }
+}
+
+/**
+ * SQL: the StoredTraceRow columns of trace `t`, its candidate `h` and that candidate's manifest `m`, with the artifacts
+ * its requests name. A lax JSON path, so an edited record trips an assert, not SQL.
+ */
+const TRACE_ROW_COLUMNS = sql`h.id AS candidate_id, h.row ->> 'drug_name' AS drug_name,
+      m.manifest #>> '{envelope,disease,mondo_id}' AS mondo_id, m.manifest #>> '{envelope,disease,name}' AS disease_name,
+      t.id, t.run_id AS trace_run_id, t.candidate_id AS trace_candidate_id, t.trace, t.trace_sha256,
+      to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
+      (SELECT json_object_agg(a.sha256, json_build_object('bytes', a.bytes, 'content', translate(encode(a.content, 'base64'), chr(10), '')))
+       FROM evidence_artifacts a
+       WHERE a.sha256 IN (SELECT jsonb_path_query(t.trace, 'lax $.requests[*].artifact.sha256') #>> '{}')) AS artifacts`
+
+/** SQL: the StoredTraceRow of the trace whose id is `traceId`, as JSON (null for none), for another record's one-statement read. */
+export function storedTraceRowJson(traceId: SQL): SQL {
+  return sql`(SELECT row_to_json(x) FROM (SELECT ${TRACE_ROW_COLUMNS} FROM literature_traces t
+    JOIN candidate_hypotheses h ON h.id = t.candidate_id AND h.run_id = t.run_id JOIN run_manifests m ON m.id = h.manifest_id WHERE t.id = ${traceId}) x)`
+}
+
+/** A StoredTraceRow of `run` and `candidate`, re-checked and rebuilt as getLiteratureTraces does (asserts on any mismatch). */
+export function openStoredTrace(row: StoredTraceRow, run: string, candidate: string): SavedLiteratureTrace {
+  return openTrace(row, run, candidate).saved
+}
+
+/** One statement: the run row, its candidate (even without traces, which tells "none" from "not yours") and its traces (one when `traceId` is set). */
+async function readTraces(db: Db, ownerId: string, run: string, candidate: string, traceId: string | null): Promise<{ saved: SavedLiteratureTrace; capture: LiteratureCapture }[] | null> {
+  const result = await db.execute(sql`
+    SELECT ${TRACE_ROW_COLUMNS}
+    FROM runs r
+    LEFT JOIN candidate_hypotheses h ON h.run_id = r.id AND h.id = ${candidate}
+    LEFT JOIN run_manifests m ON m.id = h.manifest_id
+    LEFT JOIN literature_traces t ON t.candidate_id = h.id AND (${traceId}::uuid IS NULL OR t.id = ${traceId}::uuid)
+    WHERE r.id = ${run} AND r.owner_id = ${ownerId}
+    ORDER BY t.created_at, t.id`)
+  const rows = (result as unknown as { rows: StoredTraceRow[] }).rows
+  if (rows.length === 0 || rows[0].candidate_id === null) return null
+  return rows.filter((row) => row.id !== null).map((row) => openTrace(row, run, candidate))
 }
 
 /**
@@ -1594,25 +1636,23 @@ function openTrace(row: StoredRow, run: string, candidate: string): SavedLiterat
  */
 export async function getLiteratureTraces(db: Db, ownerId: string, runId: string, candidateId: string): Promise<SavedLiteratureTrace[] | null> {
   if (!isRunId(runId) || !isRunId(candidateId)) return null
-  const run = runId.toLowerCase()
-  const candidate = candidateId.toLowerCase()
-  // One statement: the run row, its candidate (even without traces, which tells "none" from "not yours") and each
-  // trace with the artifacts its requests name. A lax JSON path, so an edited record trips an assert, not SQL.
-  const result = await db.execute(sql`
-    SELECT h.id AS candidate_id, h.row ->> 'drug_name' AS drug_name,
-      m.manifest #>> '{envelope,disease,mondo_id}' AS mondo_id, m.manifest #>> '{envelope,disease,name}' AS disease_name,
-      t.id, t.run_id AS trace_run_id, t.candidate_id AS trace_candidate_id, t.trace, t.trace_sha256,
-      to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
-      (SELECT json_object_agg(a.sha256, json_build_object('bytes', a.bytes, 'content', translate(encode(a.content, 'base64'), chr(10), '')))
-       FROM evidence_artifacts a
-       WHERE a.sha256 IN (SELECT jsonb_path_query(t.trace, 'lax $.requests[*].artifact.sha256') #>> '{}')) AS artifacts
-    FROM runs r
-    LEFT JOIN candidate_hypotheses h ON h.run_id = r.id AND h.id = ${candidate}
-    LEFT JOIN run_manifests m ON m.id = h.manifest_id
-    LEFT JOIN literature_traces t ON t.candidate_id = h.id
-    WHERE r.id = ${run} AND r.owner_id = ${ownerId}
-    ORDER BY t.created_at, t.id`)
-  const rows = (result as unknown as { rows: StoredRow[] }).rows
-  if (rows.length === 0 || rows[0].candidate_id === null) return null
-  return rows.filter((row) => row.id !== null).map((row) => openTrace(row, run, candidate))
+  const opened = await readTraces(db, ownerId, runId.toLowerCase(), candidateId.toLowerCase(), null)
+  return opened === null ? null : opened.map((o) => o.saved)
+}
+
+/**
+ * One trace of the candidate, re-checked and rebuilt as getLiteratureTraces does, with the capture it was built from
+ * (the same requests, bytes and discovery): what a judged or confirmed copy is saved from, with no new request. Null
+ * when the run is not the caller's, the candidate or the trace is not in it, or an id is not a uuid.
+ */
+export async function getLiteratureTrace(
+  db: Db,
+  ownerId: string,
+  runId: string,
+  candidateId: string,
+  traceId: string
+): Promise<{ saved: SavedLiteratureTrace; capture: LiteratureCapture } | null> {
+  if (!isRunId(runId) || !isRunId(candidateId) || !isRunId(traceId)) return null
+  const opened = await readTraces(db, ownerId, runId.toLowerCase(), candidateId.toLowerCase(), traceId.toLowerCase())
+  return opened?.[0] ?? null
 }

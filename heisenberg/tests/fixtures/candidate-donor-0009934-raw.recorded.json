@@ -1,0 +1,313 @@
+{
+  "provenance": {
+    "what": "Alveolar capillary dysplasia with misalignment of pulmonary veins (MONDO:0009934), MATRIX raw variant, top 0 (every known control, no candidate rows), as stage 1's combine_candidates returned it: the donor disease of the rejected first pick PMID_34612517_F2_II_2 (card 4 of 9c24bd783935051a's family_withheld comparison); its donor drug Nitric oxide (EC:01149) is in unscored_known, not known_controls (010c Amendment 6, donor_drug_not_scored).",
+    "recorded_by": "stage1.combine.combine_candidates(LocalSources.open_local(), load_frozen_scores(), \"MONDO:0009934\", variant=\"raw\", top_k=0) and to_json, the call `uv run python -m stage1.combine \"MONDO:0009934\" --variant raw --top 0 --out <file>` makes and stage1.profile_select repeats in-process, services/stage1 at feat/010c2-dossier-run, 2026-12-11; run locally on the pinned data, not through a service job",
+    "source_result_sha256": "68f7123ab96a07da43b898a43305e49ad509571faac02132a4780779d91989ce",
+    "source_result_bytes": 8754,
+    "licence": "MATRIX scores and labels: everycure/matrix-scores revision d6b121bf38112cf28e7c813d0a062651757c52a1 (Hugging Face); the dataset card says research use only and states no licence (checked 2026-12-09). TxGNN scores: frozen table txgnn-dev-scores-ebfafbbee312, checkpoint txgnn-40be1a9c43f3, whose licence is not stated (services/stage1/config/txgnn_checkpoint.json). Drug and disease names, prevalence and deletion reasons: Every Cure drug-list revision 25640b38181d9953566f21aa7d363b13ab4640be and disease-list revision c302a048c4018c94c855635a14849ca4a848e95f (Hugging Face), CC BY 4.0. Reproduced as a research test fixture with attribution; remove on the owner's request."
+  },
+  "request": {
+    "query": "MONDO:0009934",
+    "variant": "raw",
+    "top_k": 0,
+    "matrix_only": false
+  },
+  "job_id": "not_a_job: stage1.combine command line",
+  "recorded_at": "2026-12-11T15:49:55+05:30",
+  "pins": {
+    "stage1_code": {
+      "state": "not_reported",
+      "reason": "the candidate code does not report its version; this result came from services/stage1 at commit 9365381 on 2026-12-11"
+    },
+    "policy": {
+      "state": "not_reported",
+      "reason": "the eligibility and known-use rules live in stage 1, which does not report a policy version"
+    },
+    "budget": {
+      "state": "not_applicable",
+      "reason": "a local lookup of pinned data; no paid calls"
+    },
+    "parent_run_id": null
+  },
+  "result": {
+    "query": "MONDO:0009934",
+    "status": "ok",
+    "disease": {
+      "mondo_id": "MONDO:0009934",
+      "name": "Alveolar capillary dysplasia with misalignment of pulmonary veins",
+      "match_type": "id",
+      "matched_text": "MONDO:0009934",
+      "in_matrix_filter": true,
+      "prevalence_world": null
+    },
+    "choices": [],
+    "matrix": {
+      "status": "ok",
+      "score_variant": "raw",
+      "snapshot_id": "d6b121bf38112cf28e7c813d0a062651757c52a1",
+      "reference_revisions": {
+        "disease_list": "c302a048c4018c94c855635a14849ca4a848e95f",
+        "drug_list": "25640b38181d9953566f21aa7d363b13ab4640be"
+      },
+      "n_scored_drugs": 1746,
+      "n_unscored_known_positive": 3,
+      "n_unscored_known_negative": 1
+    },
+    "txgnn": {
+      "status": "not_in_frozen_table",
+      "source": {
+        "table_id": "txgnn-dev-scores-ebfafbbee312",
+        "checkpoint_id": "txgnn-40be1a9c43f3",
+        "checkpoint_status": "exploratory",
+        "clean_temporal_comparison": "excluded"
+      },
+      "node": {
+        "node_id": "9934",
+        "node_name": "congenital alveolar capillary dysplasia",
+        "merged": false,
+        "member_mondo_ids": [
+          "MONDO:0009934"
+        ],
+        "subtype_resolvable": true,
+        "note": null
+      },
+      "evidence": null,
+      "n_native_scored": 0,
+      "n_not_on_curated_list": 0
+    },
+    "primekg_group": null,
+    "coverage": {
+      "candidates": {
+        "total": 1741,
+        "both": 0,
+        "matrix_only": 1741,
+        "txgnn_only": 0
+      },
+      "known_controls": {
+        "total": 0,
+        "both": 0,
+        "matrix_only": 0,
+        "txgnn_only": 0
+      },
+      "n_excluded": 5,
+      "n_txgnn_withheld": 0,
+      "txgnn_only_matrix_labels": {}
+    },
+    "candidates": [],
+    "known_controls": [],
+    "excluded": [
+      {
+        "drug_ec_id": "EC:00369",
+        "drug_name": "Chlophedianol",
+        "drug_curie": "RXCUI:1429358",
+        "drugbank_id": null,
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.00016366525960620493,
+          "rank_in_disease": 1356,
+          "percentile": 22.39,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "not_available",
+        "txgnn_reason": "not_in_frozen_table",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: Duplicated with clofedanol (replaced by EC:00323)",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: Duplicated with clofedanol (replaced by EC:00323)"
+      },
+      {
+        "drug_ec_id": "EC:00615",
+        "drug_name": "Ergonovine",
+        "drug_curie": "UNII:54E5P4SD4U",
+        "drugbank_id": null,
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.001509220921434462,
+          "rank_in_disease": 828,
+          "percentile": 52.63,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "not_available",
+        "txgnn_reason": "not_in_frozen_table",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: synonym of EC:00614 (replaced by EC:00614)",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: synonym of EC:00614 (replaced by EC:00614)"
+      },
+      {
+        "drug_ec_id": "EC:00907",
+        "drug_name": "Levamisole",
+        "drug_curie": "CHEBI:6432",
+        "drugbank_id": "DB00848",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.3961121141910553,
+          "rank_in_disease": 42,
+          "percentile": 97.65,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "not_available",
+        "txgnn_reason": "not_in_frozen_table",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: withdrawn for human use plus complicated legal status given its use in the production of illicit drugs. requested by nick, supported by elliott and matt",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: withdrawn for human use plus complicated legal status given its use in the production of illicit drugs. requested by nick, supported by elliott and matt"
+      },
+      {
+        "drug_ec_id": "EC:01479",
+        "drug_name": "Serdexmethylphenidate",
+        "drug_curie": "UNII:0H8KZ470DW",
+        "drugbank_id": "DB16629",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 0.003063444048166275,
+          "rank_in_disease": 654,
+          "percentile": 62.6,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "not_available",
+        "txgnn_reason": "not_in_frozen_table",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: aggregated with EC:00484 Dexmethylphenidate as it's the prodrug (replaced by EC:00484)",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: aggregated with EC:00484 Dexmethylphenidate as it's the prodrug (replaced by EC:00484)"
+      },
+      {
+        "drug_ec_id": "EC:01697",
+        "drug_name": "Trolamine salicylate",
+        "drug_curie": "CHEBI:28621",
+        "drugbank_id": "DB11079",
+        "n_models": 1,
+        "matrix": {
+          "score_variant": "raw",
+          "score": 8.26157265692018e-05,
+          "rank_in_disease": 1499,
+          "percentile": 14.2,
+          "rank_among_candidates": null,
+          "known_flags": {
+            "is_known_positive": false,
+            "ec_indications_list": false,
+            "ec_indications_list_on_label": false,
+            "ec_indications_list_off_label": false,
+            "off_label": false
+          },
+          "trial_flags": {
+            "trial_sig_better": false,
+            "trial_non_sig_better": false,
+            "trial_sig_worse": false,
+            "trial_non_sig_worse": false
+          }
+        },
+        "matrix_status": "scored",
+        "matrix_label": null,
+        "txgnn": null,
+        "txgnn_status": "not_available",
+        "txgnn_reason": "not_in_frozen_table",
+        "eligible": false,
+        "eligibility_reason": "deleted_in_drug_list: cosmetic product",
+        "already_known": false,
+        "known_basis": [],
+        "excluded_reason": "deleted_in_drug_list: cosmetic product"
+      }
+    ],
+    "txgnn_withheld": [],
+    "unscored_known": [
+      {
+        "drug_curie": "CHEBI:16480",
+        "drug_ec_id": "EC:01149",
+        "drug_name": "Nitric oxide",
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:17997",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:28502",
+        "drug_ec_id": null,
+        "drug_name": null,
+        "label": "known_positive"
+      },
+      {
+        "drug_curie": "CHEBI:15544",
+        "drug_ec_id": "EC:00056",
+        "drug_name": "Alprostadil",
+        "label": "known_negative"
+      }
+    ]
+  }
+}

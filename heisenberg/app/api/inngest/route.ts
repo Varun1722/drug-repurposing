@@ -1,5 +1,6 @@
 import { getDb } from "@/lib/db"
 import { stage1ClientFromEnv } from "@/lib/candidate-service"
+import { createDossierRunFunction, defaultDossierDeps } from "@/lib/dossier-workflow"
 import { inngestGuard } from "@/lib/inngest-guard"
 import {
   createInngestClient,
@@ -9,8 +10,9 @@ import {
 } from "@/lib/stage1-job-workflow"
 import { serve } from "inngest/next"
 
-// Inngest calls this route to run the stage 1 workflow's steps; `serve` checks Inngest's signature. A step
-// is one worker call and one SQL statement (the save step: two calls and two statements), so a minute is ample.
+// Inngest calls this route to run the stage 1 and dossier workflows' steps; `serve` checks Inngest's signature. A stage
+// 1 step is one worker call and one SQL statement (the save step: two calls and two statements); a dossier step fits
+// STEP_MS_MAX 55 s (lib/dossier-run.ts: a 45 s search or trace, or one judge call, plus a halt read and a save).
 export const maxDuration = 60
 
 const inngest = createInngestClient()
@@ -20,6 +22,7 @@ const handlers = serve({
   functions: [
     createStage1JobFunction(inngest, () => defaultWorkflowDeps(getDb(), stage1ClientFromEnv())),
     createStage1SweepFunction(inngest, () => ({ db: getDb() })),
+    createDossierRunFunction(inngest, () => defaultDossierDeps(getDb())),
   ],
 })
 

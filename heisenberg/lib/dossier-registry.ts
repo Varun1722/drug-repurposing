@@ -13,6 +13,7 @@ import { assert } from "./assert"
 import { canonicalJson, PinSchema, sha256, text as storableText, type Pin } from "./candidate-records"
 import type { Db } from "./db"
 import { CANDIDATE_LISTS } from "./db-schema"
+import { DOSSIER_EDGES_PER_CANDIDATE_MAX } from "./dossier-run"
 import { CEILINGS, type RunMode } from "./estimates"
 import { CLAIMS_PER_CANDIDATE_MAX, EVIDENCE_PER_CLAIM_MAX, hasConstraint } from "./evidence-records"
 import { isRunId } from "./runs"
@@ -44,6 +45,15 @@ export const DECISION_POLICY_V1 = {
   ],
 } as const
 export const DECISION_POLICY_SHA256: string = sha256(canonicalJson(DECISION_POLICY_V1))
+/** Decision v2 (010c Amendment 1): v1's policy, its first rule widened to the candidate's dossier edges. */
+export const DECISION_POLICY_V2 = {
+  ...DECISION_POLICY_V1,
+  id: "heisenberg.decision.v2",
+  rules: ["a prediction cites at least one claim or dossier edge of its own candidate", ...DECISION_POLICY_V1.rules.slice(1)],
+} as const
+export const DECISION_POLICY_V2_SHA256: string = sha256(canonicalJson(DECISION_POLICY_V2))
+/** A v2 rationale for a verdict other than the cited review's proposal starts with this, then says why. */
+export const OVERRIDE_PREFIX = "Override:"
 
 export type DossierErrorKind =
   | "invalid"
@@ -118,6 +128,16 @@ export type CorrectionV1 = z.output<typeof CorrectionV1Schema>
 export type EntryV1 = DecisionV1 | OutcomeV1 | CorrectionV1
 const SCHEMA_BY_KIND = { decision: DecisionV1Schema, outcome: OutcomeV1Schema, correction: CorrectionV1Schema } as const
 
+/** A v1 decision citing one dossier review of its candidate and at least one of that review's edges (claims may be none). */
+const DecisionV2Schema = DecisionV1Schema.extend({
+  schema_version: z.literal(2),
+  cites: z.strictObject({ claim_ids: z.array(uuid), evidence_ids: z.array(uuid), review_id: uuid, edge_ids: z.array(uuid).min(1) }),
+  policy: z.strictObject({ id: z.literal(DECISION_POLICY_V2.id), sha256: z.string() }),
+})
+export type DecisionV2 = z.output<typeof DecisionV2Schema>
+/** Every entry a registry holds: v1's three kinds, and decision v2. */
+export type Entry = EntryV1 | DecisionV2
+
 export interface RegistryEntry {
   entryId: string
   runId: string
@@ -127,9 +147,12 @@ export interface RegistryEntry {
   refersTo: string | null
   /** "YYYY-MM-DDTHH:MM:SS.ffffffZ", UTC, formatted in SQL (a JavaScript Date drops microseconds). */
   recordedAt: string
-  entry: EntryV1
+  entry: Entry
   entrySha256: string
 }
+
+/** A registry entry of version 1: what schema revision 1 of the export carries. */
+export type RegistryEntryV1 = RegistryEntry & { entry: EntryV1 }
 
 export interface Appended {
   entryId: string
@@ -140,7 +163,7 @@ export interface Appended {
 // ---------- rules shared by append and read ----------
 
 /** The free texts of an entry and their caps, in UTF-16 code units. */
-function textCaps(entry: EntryV1): [string, string, number][] {
+function textCaps(entry: Entry): [string, string, number][] {
   const other = (path: string, value: string): [string, string, number] => [path, value, ENTRY_TEXT_CHARS_MAX]
   switch (entry.kind) {
     case "decision":
@@ -163,7 +186,7 @@ function textCaps(entry: EntryV1): [string, string, number][] {
 }
 
 /** The first cap the entry breaks, as `path: size > max`, or null. */
-function capProblem(entry: EntryV1): string | null {
+function capProblem(entry: Entry): string | null {
   for (const [path, value, max] of textCaps(entry)) {
     if (value.length > max) return `entry.${path}: ${value.length} > ${max}`
   }
@@ -172,6 +195,9 @@ function capProblem(entry: EntryV1): string | null {
   }
   if (entry.kind === "decision" && entry.cites.evidence_ids.length > EVIDENCE_IDS_MAX) {
     return `entry.cites.evidence_ids: ${entry.cites.evidence_ids.length} > ${EVIDENCE_IDS_MAX}`
+  }
+  if (entry.kind === "decision" && entry.schema_version === 2 && entry.cites.edge_ids.length > DOSSIER_EDGES_PER_CANDIDATE_MAX) {
+    return `entry.cites.edge_ids: ${entry.cites.edge_ids.length} > ${DOSSIER_EDGES_PER_CANDIDATE_MAX}`
   }
   const bytes = Buffer.byteLength(canonicalJson(entry), "utf8")
   if (bytes > DOSSIER_ENTRY_BYTES_MAX) return `entry: ${bytes} bytes > ${DOSSIER_ENTRY_BYTES_MAX}`
@@ -182,12 +208,14 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const CALENDAR_DATE = z.iso.date()
 const hasDuplicates = (ids: readonly string[]) => new Set(ids).size !== ids.length
 
-/** The first v1 rule beyond the schema the entry breaks, or null. */
-function ruleProblem(entry: EntryV1): string | null {
+/** The first rule beyond the schema the entry breaks (v1's, and v2's policy and edge ids), or null. */
+function ruleProblem(entry: Entry): string | null {
   if (entry.kind === "decision") {
-    if (entry.policy.sha256 !== DECISION_POLICY_SHA256) return "entry.policy.sha256: not DECISION_POLICY_SHA256"
+    const [policySha, name] = entry.schema_version === 2 ? [DECISION_POLICY_V2_SHA256, "DECISION_POLICY_V2_SHA256"] : [DECISION_POLICY_SHA256, "DECISION_POLICY_SHA256"]
+    if (entry.policy.sha256 !== policySha) return `entry.policy.sha256: not ${name}`
     if (hasDuplicates(entry.cites.claim_ids)) return "entry.cites.claim_ids: duplicate id"
     if (hasDuplicates(entry.cites.evidence_ids)) return "entry.cites.evidence_ids: duplicate id"
+    if ("edge_ids" in entry.cites && hasDuplicates(entry.cites.edge_ids)) return "entry.cites.edge_ids: duplicate id"
   } else if (entry.kind === "outcome") {
     if (hasDuplicates(entry.cites.claim_ids)) return "entry.cites.claim_ids: duplicate id"
     const registration = entry.observation_kind === "trial_registration"
@@ -256,7 +284,7 @@ interface Stored {
  * the caller's and every citation and independence check passes. ON CONFLICT DO NOTHING (an UPDATE is refused by
  * the immutability trigger), then the existing row of an identical replay. Trigger caps map to over_cap.
  */
-async function appendRow(db: Db, kind: EntryV1["kind"], entry: EntryV1, checks: SQL): Promise<Appended | null> {
+async function appendRow(db: Db, kind: EntryV1["kind"], entry: Entry, checks: SQL): Promise<Appended | null> {
   const json = canonicalJson(entry)
   const hash = sha256(json)
   let result
@@ -309,23 +337,85 @@ function replayOf(existing: Stored[] | null, kind: string, candidateId: string, 
 
 const ownedRun = (runId: string, ownerId: string) => sql`EXISTS (SELECT 1 FROM runs WHERE id = ${runId} AND owner_id = ${ownerId})`
 
+/** What decision v2 adds to the lock: its SQL condition in `ok`, its facts after a refusal, and the refusal they explain. */
+interface DecisionExtra {
+  ok: SQL
+  facts: SQL
+  refuse: (facts: Record<string, unknown>) => void
+}
+
 /**
- * Lock one prediction about a saved candidate. Throws DossierError (nothing written): invalid, over_cap,
+ * Lock one prediction about a saved candidate: a v1 decision, or a v2 decision citing a dossier review of the
+ * candidate and edges of that review (010c Amendment 1). Throws DossierError (nothing written): invalid, over_cap,
  * unsupported_version (input); dangling (an unknown candidate, a cited claim not of this candidate, an evidence id
- * outside the cited claims); invalid (candidate or disease not the saved row's and manifest's); already_locked (the
- * candidate has a different prediction); over_cap (dossier or entry cap). Null when the run is not the caller's or
- * an id is not a uuid. An identical replay returns the same entry.
+ * outside the cited claims; v2: a review not of this candidate, an edge not of the cited review); invalid (candidate
+ * or disease not the saved row's and manifest's; v2: a verdict other than the review's proposal without a rationale
+ * starting "Override:"); already_locked (the candidate has a different prediction); over_cap (dossier or entry cap).
+ * Null when the run is not the caller's or an id is not a uuid. An identical replay returns the same entry.
  */
 export async function lockPrediction(
   db: Db,
   ownerId: string,
   runId: string,
-  input: { candidateId: string; entry: DecisionV1 }
+  input: { candidateId: string; entry: DecisionV1 | DecisionV2 }
 ): Promise<Appended | null> {
+  if (versionOf(input.entry) === 2) return lockDecisionV2(db, ownerId, runId, input.candidateId, input.entry)
   const entry = parseEntry("decision", input.entry)
-  if (!isRunId(runId) || !isRunId(input.candidateId)) return null
+  return lockDecision(db, ownerId, runId, input.candidateId, entry, null)
+}
+
+/** The v2 entry checked as input: schema, caps, policy and duplicate ids (the review and edges are checked in SQL). */
+function parseDecisionV2(input: unknown): DecisionV2 {
+  const parsed = DecisionV2Schema.safeParse(input)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    const path = issue.path.map((part) => (typeof part === "number" ? `[${part}]` : `.${String(part)}`)).join("")
+    throw new DossierError("invalid", `entry${path}: ${issue.code}`)
+  }
+  const overCap = capProblem(parsed.data)
+  if (overCap !== null) throw new DossierError("over_cap", overCap)
+  const broken = ruleProblem(parsed.data)
+  if (broken !== null) throw new DossierError("invalid", broken)
+  return parsed.data
+}
+
+/** A rationale that states an override: "Override:" and then a reason. */
+export const isOverride = (rationale: string) => rationale.startsWith(OVERRIDE_PREFIX) && rationale.slice(OVERRIDE_PREFIX.length).trim() !== ""
+
+async function lockDecisionV2(db: Db, ownerId: string, runId: string, candidateId: string, input: unknown): Promise<Appended | null> {
+  const entry = parseDecisionV2(input)
+  if (!isRunId(runId) || !isRunId(candidateId)) return null
   const run = runId.toLowerCase()
-  const candidate = input.candidateId.toLowerCase()
+  const candidate = candidateId.toLowerCase()
+  const { review_id: reviewId, edge_ids: edgeIds } = entry.cites
+  const override = isOverride(entry.rationale)
+  // The candidate's newest review (A5): no review of the candidate with a higher seq.
+  const newest = sql`NOT EXISTS (SELECT 1 FROM dossier_reviews later WHERE later.candidate_id = rv.candidate_id AND later.seq > rv.seq)`
+  const reviewRow = sql`(SELECT row_to_json(x) FROM (SELECT rv.candidate_id, rv.review #>> '{proposal,verdict}' AS verdict, ${newest} AS newest FROM dossier_reviews rv
+    WHERE rv.id = ${reviewId} AND rv.run_id = ${run}) x)`
+  const edgesFound = sql`(SELECT count(*)::int FROM dossier_edges e WHERE e.run_id = ${run} AND e.review_id = ${reviewId} AND e.id IN ${idSet(edgeIds)})`
+  return lockDecision(db, ownerId, runId, candidateId, entry, {
+    ok: sql`EXISTS (SELECT 1 FROM dossier_reviews rv WHERE rv.id = ${reviewId} AND rv.run_id = ${run} AND rv.candidate_id = ${candidate} AND ${newest}
+        AND (rv.review #>> '{proposal,verdict}' = ${entry.verdict} OR ${override}::boolean))
+      AND ${edgesFound} = ${edgeIds.length}::int`,
+    facts: sql`${reviewRow} AS review, ${edgesFound} AS edges_found`,
+    refuse: (f) => {
+      const review = f.review as { candidate_id: string; verdict: string | null; newest: boolean } | null
+      if (review === null || review.candidate_id !== candidate) throw new DossierError("dangling", "entry.cites.review_id: not a dossier review of this candidate")
+      if (!review.newest) throw new DossierError("invalid", "entry.cites.review_id: not the candidate's newest dossier review")
+      if (f.edges_found !== edgeIds.length) throw new DossierError("dangling", "entry.cites.edge_ids: not edges of the cited review")
+      if (review.verdict !== entry.verdict && !override) {
+        throw new DossierError("invalid", `entry.rationale: a verdict other than the review's proposal needs a rationale starting "${OVERRIDE_PREFIX}" with its reason`)
+      }
+    },
+  })
+}
+
+/** The one append statement of a decision (v1's checks, and v2's `extra`), then a refusal's reason from one fresh read. */
+async function lockDecision(db: Db, ownerId: string, runId: string, candidateId: string, entry: DecisionV1 | DecisionV2, extra: DecisionExtra | null): Promise<Appended | null> {
+  if (!isRunId(runId) || !isRunId(candidateId)) return null
+  const run = runId.toLowerCase()
+  const candidate = candidateId.toLowerCase()
   const claims = idSet(entry.cites.claim_ids)
   const evidence = idSet(entry.cites.evidence_ids)
   const disease = sql`m.manifest #>> '{envelope,disease,mondo_id}' AS mondo_id, m.manifest #>> '{envelope,disease,name}' AS name`
@@ -341,6 +431,7 @@ export async function lockPrediction(
       SELECT h.run_id, h.id AS candidate_id, NULL::uuid AS refers_to FROM h
       WHERE ${ownedRun(run, ownerId)} AND ${matches}
         AND ${claimsFound} = ${entry.cites.claim_ids.length}::int AND ${evidenceFound} = ${entry.cites.evidence_ids.length}::int
+        ${extra === null ? sql`` : sql`AND ${extra.ok}`}
     )`)
   if (appended !== null) return appended
 
@@ -351,7 +442,8 @@ export async function lockPrediction(
     sha256(canonicalJson(entry)),
     sql`${ownedRun(run, ownerId)} AS owned, (SELECT row_to_json(h) FROM (${candidateRow}) h) AS row,
       ${claimsFound} AS claims_found, ${evidenceFound} AS evidence_found,
-      EXISTS (SELECT 1 FROM dossier_entries d WHERE d.candidate_id = ${candidate} AND d.kind = 'decision') AS locked`
+      EXISTS (SELECT 1 FROM dossier_entries d WHERE d.candidate_id = ${candidate} AND d.kind = 'decision') AS locked
+      ${extra === null ? sql`` : sql`, ${extra.facts}`}`
   )
   if (!facts.owned) return null
   if (facts.row === null) throw new DossierError("dangling", "candidateId: not a candidate of this run")
@@ -366,8 +458,10 @@ export async function lockPrediction(
   if (facts.evidence_found !== entry.cites.evidence_ids.length) {
     throw new DossierError("dangling", "entry.cites.evidence_ids: not evidence of the cited claims")
   }
+  // An identical decision already locked is a replay, even after a newer review (the lock is immutable).
   const replay = replayOf(facts.existing, "decision", candidate, null)
   if (replay !== null) return replay
+  extra?.refuse(facts as unknown as Record<string, unknown>)
   if (facts.locked) throw new DossierError("already_locked", "the candidate has a locked prediction")
   assert(false, "lockPrediction: refused with no reason found")
 }
@@ -497,6 +591,9 @@ interface RegistryRow {
   /** first_available: the record's pinned dates.first_available value, or null when it is not pinned. */
   evidence: { id: string; claim_id: string; artifact_sha256: string; first_available: string | null }[] | null
   claims_max: number | null
+  /** On the first row only: the dossier reviews and edges the run's v2 decisions cite. */
+  reviews: { id: string; candidate_id: string; verdict: string | null }[] | null
+  edges: { id: string; review_id: string }[] | null
 }
 
 /** Ids an entry cites (lax JSON path: a malformed stored entry yields none here and fails its schema later). */
@@ -516,14 +613,20 @@ async function selectRegistryRows(db: Db, ownerId: string, run: string): Promise
            'first_available', CASE WHEN v.record #>> '{dates,first_available,state}' = 'pinned' THEN v.record #>> '{dates,first_available,value}' END))
          FROM evidence_records v WHERE v.run_id = r.id AND v.claim_id::text IN ${citedIds("$.cites.claim_ids[*]")}) END AS evidence,
       CASE WHEN row_number() OVER (ORDER BY d.seq) = 1 THEN
-        (SELECT coalesce(max(n), 0)::int FROM (SELECT count(*) AS n FROM claim_records c WHERE c.run_id = r.id GROUP BY c.candidate_id) x) END AS claims_max
+        (SELECT coalesce(max(n), 0)::int FROM (SELECT count(*) AS n FROM claim_records c WHERE c.run_id = r.id GROUP BY c.candidate_id) x) END AS claims_max,
+      CASE WHEN row_number() OVER (ORDER BY d.seq) = 1 THEN
+        (SELECT json_agg(json_build_object('id', rv.id, 'candidate_id', rv.candidate_id, 'verdict', rv.review #>> '{proposal,verdict}')) FROM dossier_reviews rv
+         WHERE rv.run_id = r.id AND rv.id::text IN ${citedIds("$.cites.review_id")}) END AS reviews,
+      CASE WHEN row_number() OVER (ORDER BY d.seq) = 1 THEN
+        (SELECT json_agg(json_build_object('id', x.id, 'review_id', x.review_id)) FROM dossier_edges x
+         WHERE x.run_id = r.id AND x.id::text IN ${citedIds("$.cites.edge_ids[*]")}) END AS edges
     FROM runs r LEFT JOIN dossier_entries d ON d.run_id = r.id
     WHERE r.id = ${run} AND r.owner_id = ${ownerId}
     ORDER BY d.seq`)
   return (result as unknown as { rows: RegistryRow[] }).rows
 }
 
-/** A stored entry: version, hash, schema and v1 rules, re-asserted. */
+/** A stored entry: version, hash, schema and rules (v1's, and v2's for a v2 decision), re-asserted. */
 function openEntry(row: RegistryRow, run: string): RegistryEntry {
   const { id, seq, kind, candidate_id, refers_to, entry_sha256, recorded_at } = row
   assert(
@@ -531,17 +634,28 @@ function openEntry(row: RegistryRow, run: string): RegistryEntry {
     "a joined entry row has null columns"
   )
   const where = `entry ${id}`
-  if (versionOf(row.entry) !== SCHEMA_VERSION) throw new DossierError("unsupported_version", `${where}: schema_version`)
+  const version = versionOf(row.entry)
+  if (version !== SCHEMA_VERSION && !(version === 2 && kind === "decision")) throw new DossierError("unsupported_version", `${where}: schema_version`)
   assert(sha256(canonicalJson(row.entry)) === entry_sha256, `dossier entry hash: ${where}: stored entry hash differs`)
   assert(kind === "decision" || kind === "outcome" || kind === "correction", `dossier entry schema: ${where}: unknown kind`)
-  const parsed = SCHEMA_BY_KIND[kind].safeParse(row.entry)
+  const parsed = version === 2 ? DecisionV2Schema.safeParse(row.entry) : SCHEMA_BY_KIND[kind].safeParse(row.entry)
   assert(parsed.success, `dossier entry schema: ${where}: stored entry does not parse`)
-  const entry: EntryV1 = parsed.data
+  const entry: Entry = parsed.data
   const broken = capProblem(entry) ?? ruleProblem(entry)
   assert(broken === null, `dossier entry schema: ${where}: ${broken}`)
   assert(entry.kind === kind, `dossier entry schema: ${where}: kind disagrees with its column`)
   assert((refers_to === null) === (kind === "decision"), `dossier entry schema: ${where}: refers_to null iff a decision`)
   return { entryId: id, runId: run, seq: Number(seq), kind, candidateId: candidate_id, refersTo: refers_to, recordedAt: recorded_at, entry, entrySha256: entry_sha256 }
+}
+
+/** A v2 decision's review is its candidate's, every cited edge is that review's, and a verdict off the proposal is an override. */
+function checkDossierCites(entry: DecisionV2, candidateId: string, first: RegistryRow, at: string): void {
+  const review = (first.reviews ?? []).find((r) => r.id === entry.cites.review_id)
+  assert(review !== undefined && review.candidate_id === candidateId, `dossier citation: ${at}: review ${entry.cites.review_id} not of its candidate`)
+  for (const edgeId of entry.cites.edge_ids) {
+    assert((first.edges ?? []).some((x) => x.id === edgeId && x.review_id === review.id), `dossier citation: ${at}: edge ${edgeId} not of its review`)
+  }
+  assert(review.verdict === entry.verdict || isOverride(entry.rationale), `dossier citation: ${at}: verdict differs from its review's proposal without an override`)
 }
 
 /** Every cites and refers_to resolves inside the run (and candidate); every outcome is independent of its decision. */
@@ -565,6 +679,7 @@ function checkLinks(entries: RegistryEntry[], first: RegistryRow): void {
         const found = evidence.get(evidenceId)
         assert(found !== undefined && claims.includes(found.claim_id), `dossier citation: ${at}: evidence ${evidenceId} outside its claims`)
       }
+      if (e.entry.schema_version === 2) checkDossierCites(e.entry, e.candidateId, first, at)
     } else if (e.entry.kind === "outcome") {
       assert(target !== undefined && target.entry.kind === "decision", `dossier citation: ${at}: refers_to is not an earlier decision`)
       assert(target.candidateId === e.candidateId, `dossier citation: ${at}: refers_to is another candidate's decision`)

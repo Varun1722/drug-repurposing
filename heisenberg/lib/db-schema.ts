@@ -446,6 +446,8 @@ export const evidenceRecords = pgTable(
       foreignColumns: [claimRecords.id, claimRecords.runId],
     }).onDelete("cascade"),
     unique("evidence_records_claim_ordinal_uq").on(t.claimId, t.ordinal),
+    // The target of dossier_edges' composite foreign key (0016), so an edge can only point at evidence of its own run.
+    unique("evidence_records_id_run_uq").on(t.id, t.runId),
   ]
 )
 
@@ -737,7 +739,7 @@ export const dossierExports = pgTable(
     body: text("body").notNull(),
     bodySha256: text("body_sha256").notNull(),
     bodyBytes: integer("body_bytes").notNull(),
-    /** The greatest created_at among the candidate, manifest and claim rows the build carried; null for a run with none. */
+    /** The greatest created_at among every row kind the build carried (revision 1: candidates, manifests, claims; revision 2: every kind, an edge by its review's); null for a run with none. */
     recordsAsOf: timestamp("records_as_of", { withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -826,3 +828,151 @@ export const literatureTraces = pgTable(
     check("literature_traces_ck", sql`${t.traceSha256} ~ '^[0-9a-f]{64}$'`),
   ]
 )
+
+/** The relations an edge may have, each with its one claim kind (010c's edge table; lib/dossier-run.ts RELATION_KIND). */
+const EDGE_RELATION_KINDS = sql.raw(
+  "('retrieved_for', 'predicted'), ('known_for', 'curated'), ('resembles', 'predicted'), ('registered_in', 'observed'), ('reported_in', 'observed'), ('same_study', 'inferred')"
+)
+
+/**
+ * One dossier run per run (slice 010c): its pinned options and the Gate A selection, as version-tagged JSON written and
+ * read by lib/dossier-records.ts. Never updated or deleted except by the run's deletion (drizzle/0016_*.sql).
+ */
+export const dossierRuns = pgTable(
+  "dossier_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    dossierRun: jsonb("dossier_run").$type<unknown>().notNull(),
+    /** sha256 of the dossier run's canonical JSON. */
+    dossierRunSha256: text("dossier_run_sha256").notNull(),
+    /** sha256 of the canonical JSON of its options: every review of the run names it (saveDossierReview checks it in SQL). */
+    optionsSha256: text("options_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("dossier_runs_run_uq").on(t.runId),
+    unique("dossier_runs_id_run_uq").on(t.id, t.runId),
+    check("dossier_runs_ck", sql`${t.dossierRunSha256} ~ '^[0-9a-f]{64}$' AND ${t.optionsSha256} ~ '^[0-9a-f]{64}$'`),
+  ]
+)
+
+/**
+ * One candidate's dossier review at one point (slice 010c), appended when its evidence changes; earlier ones stay.
+ * `seq` is 1, 2, … per candidate, assigned by the trigger `dossier_reviews_seq`; at most 4 per candidate (0016).
+ */
+export const dossierReviews = pgTable(
+  "dossier_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id").notNull(),
+    seq: integer("seq").notNull(),
+    review: jsonb("review").$type<unknown>().notNull(),
+    /** sha256 of the review's canonical JSON. */
+    reviewSha256: text("review_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "dossier_reviews_candidate_run_fk",
+      columns: [t.candidateId, t.runId],
+      foreignColumns: [candidateHypotheses.id, candidateHypotheses.runId],
+    }).onDelete("cascade"),
+    unique("dossier_reviews_id_run_uq").on(t.id, t.runId),
+    unique("dossier_reviews_candidate_seq_uq").on(t.candidateId, t.seq),
+    // A replayed save finds the existing row.
+    unique("dossier_reviews_candidate_sha_uq").on(t.candidateId, t.reviewSha256),
+    index("dossier_reviews_run_idx").on(t.runId),
+    check("dossier_reviews_ck", sql`${t.seq} > 0 AND ${t.reviewSha256} ~ '^[0-9a-f]{64}$'`),
+  ]
+)
+
+/**
+ * One analogue transfer (slice 010c3): a 007c profile's donor card and borrowed drug traced through the donor run's
+ * review, as version-tagged JSON written and read by lib/analogue-transfer.ts. `candidate_id` is the donor run's
+ * known_controls row, null when the drug has none. Never updated or deleted except by the run's or candidate's
+ * deletion, at most one per card (profile and rank) and 2 per run: see the triggers at the end of drizzle/0017_*.sql.
+ */
+export const analogueTransfers = pgTable(
+  "analogue_transfers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id"),
+    transfer: jsonb("transfer").$type<unknown>().notNull(),
+    /** sha256 of the transfer's canonical JSON. */
+    transferSha256: text("transfer_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "analogue_transfers_candidate_run_fk", columns: [t.candidateId, t.runId], foreignColumns: [candidateHypotheses.id, candidateHypotheses.runId] }).onDelete("cascade"),
+    // The target of dossier_edges' transfer_id foreign key.
+    unique("analogue_transfers_id_run_uq").on(t.id, t.runId),
+    // A replayed save finds the existing row; getTransfers reads by run.
+    unique("analogue_transfers_run_sha_uq").on(t.runId, t.transferSha256),
+    // One transfer per card per run: a decision is never changed by a second transfer.
+    uniqueIndex("analogue_transfers_card_uq").on(t.runId, sql`(${t.transfer} #>> '{profile,profile_id}')`, sql`(${t.transfer} #>> '{choice,rank}')`),
+    check("analogue_transfers_ck", sql`${t.transferSha256} ~ '^[0-9a-f]{64}$'`),
+  ]
+)
+
+/**
+ * One typed, directed edge of a review (slice 010c, D4) with exactly one pointer to a stored record of the same run:
+ * the pointer column's composite foreign key. At most 2,560 rows per run (the trigger `dossier_edges_run_cap`).
+ */
+export const dossierEdges = pgTable(
+  "dossier_edges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    reviewId: uuid("review_id").notNull(),
+    /** 0-based position in the review's edge list. */
+    ordinal: integer("ordinal").notNull(),
+    relation: text("relation").notNull(),
+    kind: text("kind").notNull(),
+    fromNode: text("from_node").notNull(),
+    toNode: text("to_node").notNull(),
+    candidateId: uuid("candidate_id"),
+    overlapRecordId: uuid("overlap_record_id"),
+    trialSearchId: uuid("trial_search_id"),
+    literatureTraceId: uuid("literature_trace_id"),
+    evidenceId: uuid("evidence_id"),
+    /** An analogue transfer's card field (0017). */
+    transferId: uuid("transfer_id"),
+    /** `{ path }` or `{ pmid, passage_index }`, as in the edge. */
+    pointer: jsonb("pointer").$type<unknown>().notNull(),
+    lineage: text("lineage").array().notNull(),
+    edge: jsonb("edge").$type<unknown>().notNull(),
+    /** sha256 of the edge's canonical JSON. */
+    edgeSha256: text("edge_sha256").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({ name: "dossier_edges_review_run_fk", columns: [t.reviewId, t.runId], foreignColumns: [dossierReviews.id, dossierReviews.runId] }).onDelete("cascade"),
+    foreignKey({ name: "dossier_edges_candidate_run_fk", columns: [t.candidateId, t.runId], foreignColumns: [candidateHypotheses.id, candidateHypotheses.runId] }).onDelete("cascade"),
+    foreignKey({ name: "dossier_edges_overlap_run_fk", columns: [t.overlapRecordId, t.runId], foreignColumns: [overlapRecords.id, overlapRecords.runId] }).onDelete("cascade"),
+    foreignKey({ name: "dossier_edges_trial_search_run_fk", columns: [t.trialSearchId, t.runId], foreignColumns: [trialSearches.id, trialSearches.runId] }).onDelete("cascade"),
+    foreignKey({ name: "dossier_edges_trace_run_fk", columns: [t.literatureTraceId, t.runId], foreignColumns: [literatureTraces.id, literatureTraces.runId] }).onDelete("cascade"),
+    foreignKey({ name: "dossier_edges_evidence_run_fk", columns: [t.evidenceId, t.runId], foreignColumns: [evidenceRecords.id, evidenceRecords.runId] }).onDelete("cascade"),
+    foreignKey({ name: "dossier_edges_transfer_run_fk", columns: [t.transferId, t.runId], foreignColumns: [analogueTransfers.id, analogueTransfers.runId] }).onDelete("cascade"),
+    unique("dossier_edges_id_run_uq").on(t.id, t.runId),
+    unique("dossier_edges_review_ordinal_uq").on(t.reviewId, t.ordinal),
+    index("dossier_edges_run_idx").on(t.runId),
+    check(
+      "dossier_edges_ck",
+      sql`(${t.relation}, ${t.kind}) IN (${EDGE_RELATION_KINDS}) AND ${t.ordinal} >= 0 AND ${t.edgeSha256} ~ '^[0-9a-f]{64}$'
+        AND num_nonnulls(${t.candidateId}, ${t.overlapRecordId}, ${t.trialSearchId}, ${t.literatureTraceId}, ${t.evidenceId}, ${t.transferId}) = 1`
+    ),
+  ]
+)
+
+// The numbering, caps and immutability of the dossier tables are triggers: see drizzle/0016_*.sql.
