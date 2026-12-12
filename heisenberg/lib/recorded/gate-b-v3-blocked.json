@@ -1,0 +1,425 @@
+{
+  "cases": [
+    {
+      "case_id": "MONDO:0000440",
+      "family_ids": [
+        "primekg:440",
+        "primekg:6022"
+      ],
+      "partition": "calibration"
+    },
+    {
+      "case_id": "MONDO:0000468",
+      "family_ids": [
+        "primekg:15110",
+        "primekg:465",
+        "primekg:467_468_1261_466_20744"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0000541",
+      "family_ids": [
+        "primekg:3198",
+        "primekg:541",
+        "primekg:6815"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0001742",
+      "family_ids": [
+        "primekg:11129_9277_5041",
+        "primekg:1868_1744_1742_1864",
+        "primekg:1966_1817"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0001989",
+      "family_ids": [
+        "primekg:1989",
+        "primekg:5771",
+        "primekg:6771"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0002319",
+      "family_ids": [
+        "primekg:17338",
+        "primekg:226",
+        "primekg:2319",
+        "primekg:313",
+        "primekg:328"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0002877",
+      "family_ids": [
+        "primekg:16277",
+        "primekg:2877",
+        "primekg:6485"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0002909",
+      "family_ids": [
+        "primekg:2908",
+        "primekg:2909"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0003640",
+      "family_ids": [
+        "primekg:3640",
+        "primekg:5236"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0004390",
+      "family_ids": [
+        "primekg:1360",
+        "primekg:1503",
+        "primekg:4390",
+        "primekg:5328"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0004575",
+      "family_ids": [
+        "primekg:4575",
+        "primekg:6873"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0004729",
+      "family_ids": [
+        "primekg:3749",
+        "primekg:4729"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0004895",
+      "family_ids": [
+        "primekg:4895",
+        "primekg:4896"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0005030",
+      "family_ids": [
+        "primekg:5030",
+        "primekg:5917"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0005085",
+      "family_ids": [
+        "primekg:1055",
+        "primekg:21452",
+        "primekg:5085_1054",
+        "primekg:6105",
+        "primekg:8337"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0005115",
+      "family_ids": [
+        "primekg:10898",
+        "primekg:11506_19448_17704_13981",
+        "primekg:13741_11965_12705_12706_14639_14308_14650_15586_100032",
+        "primekg:5115"
+      ],
+      "partition": "calibration"
+    },
+    {
+      "case_id": "MONDO:0005313",
+      "family_ids": [
+        "primekg:4639",
+        "primekg:5020",
+        "primekg:5313",
+        "primekg:9172"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0005566",
+      "family_ids": [
+        "primekg:5566",
+        "primekg:5567"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0005709",
+      "family_ids": [
+        "primekg:1040",
+        "primekg:5709"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0005804",
+      "family_ids": [
+        "primekg:14250",
+        "primekg:24305",
+        "primekg:5804",
+        "primekg:6793"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0006004",
+      "family_ids": [
+        "primekg:11786_5324_24332",
+        "primekg:6004"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0006694",
+      "family_ids": [
+        "primekg:5311",
+        "primekg:6694"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0006723",
+      "family_ids": [
+        "primekg:4842",
+        "primekg:6723"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0006791",
+      "family_ids": [
+        "primekg:24575",
+        "primekg:6791"
+      ],
+      "partition": "calibration"
+    },
+    {
+      "case_id": "MONDO:0006802",
+      "family_ids": [
+        "primekg:3381",
+        "primekg:45072",
+        "primekg:6802"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0006835",
+      "family_ids": [
+        "primekg:2462_3137_1645_1871_3135_3138",
+        "primekg:6835"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0006865",
+      "family_ids": [
+        "primekg:2508",
+        "primekg:6865"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0007243",
+      "family_ids": [
+        "primekg:17343",
+        "primekg:17595",
+        "primekg:4949",
+        "primekg:6150",
+        "primekg:6416",
+        "primekg:7243"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0007361",
+      "family_ids": [
+        "primekg:15",
+        "primekg:18727",
+        "primekg:27749",
+        "primekg:7361"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0007959",
+      "family_ids": [
+        "primekg:16708",
+        "primekg:16709",
+        "primekg:16710",
+        "primekg:16711_5547",
+        "primekg:16712",
+        "primekg:21228",
+        "primekg:2791",
+        "primekg:2792",
+        "primekg:2796",
+        "primekg:2799",
+        "primekg:2913",
+        "primekg:3260",
+        "primekg:3263",
+        "primekg:6300",
+        "primekg:7959_2797_2794_517"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0009797",
+      "family_ids": [
+        "primekg:19238",
+        "primekg:20112",
+        "primekg:9797"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0009849",
+      "family_ids": [
+        "primekg:17369",
+        "primekg:17708",
+        "primekg:9849"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0009971",
+      "family_ids": [
+        "primekg:100131",
+        "primekg:17016",
+        "primekg:9971"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0010778",
+      "family_ids": [
+        "primekg:100070",
+        "primekg:10778"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0012756",
+      "family_ids": [
+        "primekg:12756",
+        "primekg:16894",
+        "primekg:761"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0017267",
+      "family_ids": [
+        "primekg:11026_11218_14011_33091_11680_14009_9441_15018_12847_11485_33092_9439_14010_13495_9443_17265",
+        "primekg:17267_17268"
+      ],
+      "partition": "calibration"
+    },
+    {
+      "case_id": "MONDO:0018116",
+      "family_ids": [
+        "primekg:17690",
+        "primekg:19743",
+        "primekg:20228",
+        "primekg:20280",
+        "primekg:30105_18116",
+        "primekg:9255",
+        "primekg:9257",
+        "primekg:9258"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0018338",
+      "family_ids": [
+        "primekg:14083_13288_12987_13287_13289_20729_14840_13290_11096_16462_15977",
+        "primekg:18338",
+        "primekg:33541_14280_13500_14278_10296_33542_32723_14597_14727_8856_54696_32599_20849_32763_30858_30013_10504_14453_12426_10386_32803_14491_13427_14222_14981_13953_21094_30898_30973_30981"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0018741",
+      "family_ids": [
+        "primekg:18741",
+        "primekg:29000"
+      ],
+      "partition": "calibration"
+    },
+    {
+      "case_id": "MONDO:0019084",
+      "family_ids": [
+        "primekg:19084",
+        "primekg:5538"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0019801",
+      "family_ids": [
+        "primekg:15129_15130",
+        "primekg:17871",
+        "primekg:19801_15128_43370",
+        "primekg:4",
+        "primekg:5495",
+        "primekg:6015"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0024343",
+      "family_ids": [
+        "primekg:24343",
+        "primekg:6547"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0026045",
+      "family_ids": [
+        "primekg:26045",
+        "primekg:5093"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0044210",
+      "family_ids": [
+        "primekg:11399",
+        "primekg:13517",
+        "primekg:19050_4781_44348_44349",
+        "primekg:19402_16486",
+        "primekg:984_44210"
+      ],
+      "partition": "held_out"
+    },
+    {
+      "case_id": "MONDO:0044739",
+      "family_ids": [
+        "primekg:19810",
+        "primekg:44739"
+      ],
+      "partition": "held_out"
+    }
+  ],
+  "manifest_hash": "1f0bce77661101958663e2fae72567f689cd61e36c679d11242a9def5b78cedd",
+  "note": "Calibration and held-out dossier cases of the frozen Gate B v3 manifest, with their PrimeKG family ids. Extracted unchanged; a test compares this file with the manifest.",
+  "protocol_version": 3,
+  "source": "services/stage1/gate_b/protocol_manifest.v3.json"
+}

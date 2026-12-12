@@ -6,12 +6,12 @@
 // decisions made here.
 
 import { z } from "zod/v4"
-import { assert } from "./assert"
+import { assert, AssertionError } from "./assert"
 import { text as storableText } from "./candidate-records"
-import { EVIDENCE_ARTIFACT_BYTES_MAX } from "./evidence-records"
+import { EVIDENCE_ARTIFACT_BYTES_MAX, LICENCES_BY_SOURCE } from "./evidence-records"
 import { literaturePlan, LiteratureRecordError, type DiscoveryAnswer, type PlanWant } from "./literature-records"
-import { bodySnippet, classifyStatus, ExternalCallError, scrub, type FailureKind } from "./retry"
-import type { RunHalt } from "./spend"
+import { bodySnippet, classifyStatus, ExternalCallError, RunBudgetError, RunStoppedError, scrub, type FailureKind } from "./retry"
+import { readHaltWithin, runHaltOf, type RunHalt } from "./spend"
 import { NEON_HTTP_RESPONSE_BYTES_MAX } from "./trial-records"
 
 export const EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
@@ -144,14 +144,13 @@ export const LITERATURE_TERMS: LiteratureTerms[] = [
     source: "ncbi_eutils",
     licence: "NLM-terms-2019-05-21",
     url: "https://www.nlm.nih.gov/databases/download/terms_and_conditions.html",
-    attribution:
-      "Courtesy of the U.S. National Library of Medicine. Search, identifier and record responses unmodified, byte for byte; a PubMed record's abstract is stored only under its article's CC BY or CC0 licence. A dated snapshot, which may not be current.",
+    attribution: LICENCES_BY_SOURCE.ncbi_eutils.attribution,
   },
   {
     source: "pmc_cloud",
     licence: "NLM-terms-2019-05-21",
     url: "https://pmc-oa-opendata.s3.amazonaws.com/README.txt",
-    attribution: "Courtesy of the U.S. National Library of Medicine (PMC Article Datasets metadata), unmodified. A dated snapshot, which may not be current.",
+    attribution: LICENCES_BY_SOURCE.pmc_cloud.attribution,
   },
   {
     source: "exa",
@@ -195,7 +194,7 @@ export interface LiteratureRequest {
   state: CaptureState
   /**
    * Null iff fetched. timeout: "attempt_timeout" | "deadline". inaccessible: "<retry.ts FailureKind>: <detail>".
-   * oversized: "<n> bytes > <max>" | "over <max> bytes". not_requested: "deadline" | "bytes_cap" | "stopped: <008c word>".
+   * oversized: "<n> bytes > <max>" | "over <max> bytes". not_requested: "deadline" | "bytes_cap" | "stopped: <008c word>" | "stopped: halt_failed".
    */
   reason: string | null
   /** HTTP attempts made; 0 for not_requested (unless stopped between retries). */
@@ -480,7 +479,7 @@ function requester(o: LiteratureOptions, deps: TraceDeps) {
   let stop: string | null = null
   let lastAttemptAt: number | null = null
   let received = 0
-  const stopWord = (halt: RunHalt) => `stopped: ${halt.state === "cancelled" ? "cancelled" : halt.reason}`
+  const stopWord = (halt: RunHalt | "halt_failed") => (halt === "halt_failed" ? "stopped: halt_failed" : stopWordOf(halt))
 
   async function get(want: Extract<PlanWant, { kind: "request" }>["request"]): Promise<LiteratureRequest> {
     const base = { kind: want.kind, url: want.url, ids: want.ids }
@@ -495,7 +494,11 @@ function requester(o: LiteratureOptions, deps: TraceDeps) {
         break
       }
       if (wait > 0) await deps.sleep(wait)
-      const halt = await deps.halt()
+      const halt = await readHaltWithin(deps.halt, deadlineAt - deps.now(), "pubmed.halt")
+      if (halt === "deadline") {
+        stop = "deadline"
+        break
+      }
       if (halt !== null) {
         stop = stopWord(halt)
         // A halt after a failed attempt ends the request as stopped, keeping its attempts and last status.
@@ -529,8 +532,9 @@ function requester(o: LiteratureOptions, deps: TraceDeps) {
   /** The discovery call, unless the trace has stopped: halted, past its deadline or out of byte budget. */
   async function discover(query: string): Promise<DiscoveryAnswer> {
     if (stop === null) {
-      const halt = await deps.halt()
-      if (halt !== null) stop = stopWord(halt)
+      const halt = await readHaltWithin(deps.halt, deadlineAt - deps.now(), "pubmed.halt")
+      if (halt === "deadline") stop = "deadline"
+      else if (halt !== null) stop = stopWord(halt)
       else if (deps.now() >= deadlineAt) stop = "deadline"
     }
     if (stop !== null) return { state: "not_run", reason: stop }
@@ -543,12 +547,20 @@ function requester(o: LiteratureOptions, deps: TraceDeps) {
   return { get, discover }
 }
 
+/** `stopped: <008c word>` for a run's halt. */
+const stopWordOf = (halt: RunHalt) => `stopped: ${halt.state === "cancelled" ? "cancelled" : halt.reason}`
+
+/** The run's stop ended a discovery request that was already sent (and charged): the trace records it `failed`, not `not_run`. */
+export class DispatchedStopError extends RunStoppedError {}
+
 /** A reason detail as stored: well-formed, control characters as spaces, at most LIT_REASON_DETAIL_CHARS_MAX. */
 const detailText = (text: string) => spaceControlChars(text.toWellFormed()).slice(0, LIT_REASON_DETAIL_CHARS_MAX)
 
 /**
  * The injected discovery call, given a signal that fires at the trace's deadline; an answer after it is failed
- * "deadline" and its results are not used (Amendments 2026-12-11, security finding 9).
+ * "deadline" and its results are not used (Amendments 2026-12-11, security finding 9). The run's own stop
+ * (RunStoppedError from the spend gate) is `stopped: <word>`: not_run when the gate refused before sending, failed when
+ * it ended a request already sent (DispatchedStopError). An AssertionError is a bug, rethrown.
  */
 async function callDiscovery(
   discover: NonNullable<TraceDeps["discover"]>,
@@ -563,6 +575,10 @@ async function callDiscovery(
   try {
     result = await discover(query, signal)
   } catch (error) {
+    if (error instanceof AssertionError) throw error
+    if (error instanceof RunStoppedError) return { state: error instanceof DispatchedStopError ? "failed" : "not_run", reason: stopWordOf(runHaltOf(error)) }
+    // The gate could not take the call: every paid-call slot busy (429) or the spend ledger unreachable (503). One fixed word, never the UI sentence.
+    if (error instanceof RunBudgetError) return { state: "failed", reason: error.status === 429 ? "busy" : "spend_unavailable" }
     if (late()) return { state: "failed", reason: "deadline" }
     // The injected call is the boundary to a paid outside service: any Error it throws is a failed discovery, recorded.
     if (error instanceof Error) return { state: "failed", reason: `${error instanceof ExternalCallError ? error.kind : "error"}: ${detailText(scrub(error.message))}` }

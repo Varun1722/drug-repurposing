@@ -5,9 +5,9 @@
 
 import { z } from "zod/v4"
 import { text as storableText } from "./candidate-records"
-import { EVIDENCE_ARTIFACT_BYTES_MAX } from "./evidence-records"
+import { EVIDENCE_ARTIFACT_BYTES_MAX, LICENCES_BY_SOURCE } from "./evidence-records"
 import { bodySnippet, classifyStatus, scrub, type FailureKind } from "./retry"
-import type { RunHalt } from "./spend"
+import { readHaltWithin, type RunHalt } from "./spend"
 import { TRIAL_SEARCH_ARTIFACT_BYTES_MAX, TrialRecordError, type TrialTerms } from "./trial-records"
 
 export const CTGOV_API = "https://clinicaltrials.gov/api/v2"
@@ -34,8 +34,7 @@ export const CTGOV_TERMS: TrialTerms = {
   licence: "ClinicalTrials.gov-terms-2023-01-31",
   url: "https://clinicaltrials.gov/about-site/terms-conditions",
   last_updated: "2023-01-31",
-  attribution:
-    "Source: ClinicalTrials.gov, a U.S. Government database of the National Library of Medicine. Every stored response body is unmodified, byte for byte; registry_at_start holds the registry's dataTimestamp, read once at the start of the search (the date ClinicalTrials.gov processed the data), or null when it was not read. A dated snapshot, which may not be current.",
+  attribution: LICENCES_BY_SOURCE.clinicaltrials_gov.attribution,
 }
 
 /** Snake case: stored in the record as is. Every option required; checkTrialOptions refuses anything else. */
@@ -64,7 +63,7 @@ export interface CapturedRequest {
   state: CaptureState
   /**
    * Null iff fetched. timeout: "attempt_timeout" | "deadline". inaccessible: "<retry.ts FailureKind>: <detail>".
-   * oversized: "<n> bytes > <max>" | "over <max> bytes". not_requested: "page_cap" | "study_cap" | "deadline" | "stopped: <008c word>".
+   * oversized: "<n> bytes > <max>" | "over <max> bytes". not_requested: "page_cap" | "study_cap" | "deadline" | "stopped: <008c word>" | "stopped: halt_failed".
    */
   reason: string | null
   /** HTTP attempts made; 0 for not_requested. */
@@ -316,9 +315,13 @@ function requester(o: TrialSearchOptions, deps: SearchDeps) {
         }
         if (wait > 0) await deps.sleep(wait)
       }
-      const halt = await deps.halt()
+      const halt = await readHaltWithin(deps.halt, deadlineAt - deps.now(), "ctgov.halt")
+      if (halt === "deadline") {
+        stop = "deadline"
+        break
+      }
       if (halt !== null) {
-        stop = `stopped: ${halt.state === "cancelled" ? "cancelled" : halt.reason}`
+        stop = halt === "halt_failed" ? "stopped: halt_failed" : `stopped: ${halt.state === "cancelled" ? "cancelled" : halt.reason}`
         // A halt after a failed attempt ends the request as stopped, keeping its attempts and last status.
         if (last !== null) return { kind, url, nct_id: nctId, state: "not_requested", reason: stop, attempts, http_status: last.status, retrieved_at: null, bytes: null }
         break

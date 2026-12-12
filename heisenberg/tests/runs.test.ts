@@ -287,7 +287,7 @@ describe("008c: a run's estimate, approval and final cancel", () => {
     const id = await createRun(db, "user_a", "asthma")
     const r = await row(id)
     assert.equal(r.mode, "deep")
-    assert.equal(r.estimate_sha256, estimateSha256(estimateRun("deep", process.env)))
+    assert.equal(r.estimate_sha256, estimateSha256(estimateRun("deep", "docking_first", process.env)))
     assert.deepEqual(r.estimate.ceilings, CEILINGS.deep)
     assert.equal(r.approved_at, null)
     assert.equal(r.approved_estimate_sha256, null)

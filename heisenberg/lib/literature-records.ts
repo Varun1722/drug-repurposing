@@ -19,7 +19,7 @@ import { assert } from "./assert"
 import { canonicalJson, PinSchema, sha256, text as storableText, type Pin } from "./candidate-records"
 import { NCT_ID } from "./ctgov"
 import type { Db } from "./db"
-import { CLAIM_TEXT_CHARS_MAX, hasConstraint, REDISTRIBUTABLE_LICENCES } from "./evidence-records"
+import { CLAIM_TEXT_CHARS_MAX, hasConstraint, licenceAllowed } from "./evidence-records"
 import {
   checkLiteratureOptions,
   doiKey,
@@ -349,7 +349,7 @@ const seenKey = (kind: IdKind, id: string) => `${kind}:${kind === "doi" ? doiKey
 const byPmid = (a: string, b: string) => Number(a) - Number(b)
 /** An input value in a message: JSON-quoted (so storable), or only its length when longer than the reason limit. */
 const quote = (value: string) => (value.length <= LIT_REASON_DETAIL_CHARS_MAX ? JSON.stringify(value) : `(${value.length} characters)`)
-const isAllowlisted = (code: string | null) => code !== null && REDISTRIBUTABLE_LICENCES.includes(`${PMC_LICENCE_PREFIX}${code}`)
+const isAllowlisted = (code: string | null) => code !== null && licenceAllowed("pubmed_record", `${PMC_LICENCE_PREFIX}${code}`)
 
 /** Strict UTF-8 then JSON; undefined (never a JSON value) when either fails. */
 function parseJsonBytes(bytes: Uint8Array): unknown {
@@ -828,9 +828,10 @@ const ConfirmationInputSchema = z.strictObject({
   reason: storableText.min(1).max(LIT_VERDICT_REASON_CHARS_MAX).refine(nonBlank, "blank"),
   confirmed_by: PinSchema,
 })
-const STOP_WORDS = new Set(["cancelled", "deadline", "approval_required", "budget_exhausted"])
+/** The 008c stop words, and `halt_failed` (010c1): the capture stopped itself because it could not read the run's status; the run was not stopped. */
+const STOP_WORDS = new Set(["cancelled", "deadline", "approval_required", "budget_exhausted", "halt_failed"])
 const FAILURE_KINDS = new Set(["timeout", "connection", "rate_limited", "quota", "auth", "server", "conflict", "client", "bad_response", "not_found"])
-const NOT_RUN_STEP_REASONS = /^(deadline|bytes_cap|discover_not_injected|stopped: (cancelled|deadline|approval_required|budget_exhausted))$/
+const NOT_RUN_STEP_REASONS = /^(deadline|bytes_cap|discover_not_injected|stopped: (cancelled|deadline|approval_required|budget_exhausted|halt_failed))$/
 
 const refuse = (where: string, rule: string) => new LiteratureRecordError("invalid", `${where}: ${rule}`)
 
@@ -1227,8 +1228,8 @@ function checkTerms(terms: unknown): LiteratureTerms[] {
   if (new Set(sources).size !== sources.length || !sources.includes("ncbi_eutils") || !sources.includes("pmc_cloud")) {
     throw refuse("terms", "one entry per source, ncbi_eutils and pmc_cloud included")
   }
-  // Exa's terms cover no stored byte; the NCBI and PMC responses are stored, so their licence must be redistributable.
-  for (const x of t.data) if (x.source !== "exa" && !REDISTRIBUTABLE_LICENCES.includes(x.licence)) throw new LiteratureRecordError("restricted", `terms: the ${x.source} licence is not redistributable`)
+  // Exa's terms cover no stored byte; the NCBI and PMC responses are stored, so their licence must be one their source allows.
+  for (const x of t.data) if (x.source !== "exa" && !licenceAllowed(x.source, x.licence)) throw new LiteratureRecordError("restricted", `terms: licence not allowed for ${x.source}`)
   return t.data
 }
 
@@ -1334,7 +1335,7 @@ function build(capture: unknown, input: { claim: unknown; judge: unknown; propos
 /**
  * The trace of a capture: pure, the same bytes for the same input. Throws LiteratureRecordError: `invalid` for a
  * capture, claim, judge, proposals, confirmations or terms it cannot accept (a confirmation on a missing record or
- * passage included); `restricted` for an NCBI or PMC licence not on REDISTRIBUTABLE_LICENCES; `over_cap` past
+ * passage included); `restricted` for an NCBI or PMC licence its source does not allow (LICENCES_BY_SOURCE); `over_cap` past
  * LIT_TRACE_BYTES_MAX. Source content it cannot accept becomes a request or record state, never an exception.
  */
 export function buildLiteratureTrace(capture: LiteratureCapture, input: LiteratureTraceInput): LiteratureTraceV1 {
@@ -1555,8 +1556,8 @@ function openTrace(row: StoredRow, run: string, candidate: string): SavedLiterat
   // I7: the claim's disease is the run's, and a candidate subject names the candidate's drug.
   assert(t.claim.disease.mondo_id === row.mondo_id && t.claim.disease.name === row.disease_name, `${where}: claim disease is not the run's`)
   assert(t.claim.subject.relation !== "candidate" || t.claim.subject.drug_name === row.drug_name, `${where}: subject does not name the candidate`)
-  for (const term of t.terms) assert(term.source === "exa" || REDISTRIBUTABLE_LICENCES.includes(term.licence), `${where}: licence not redistributable`)
-  for (const r of t.records) assert(r.state !== "available" || isAllowlisted(r.licence.code), `${where}: licence not redistributable`)
+  for (const term of t.terms) assert(term.source === "exa" || licenceAllowed(term.source, term.licence), `${where}: licence not allowed for ${term.source}`)
+  for (const r of t.records) assert(r.state !== "available" || isAllowlisted(r.licence.code), `${where}: licence not allowed for pubmed_record`)
   assertIdentifiers(t, where)
   const { bytes, passages } = readArtifacts(t, row, where)
   for (const p of t.proposals) {

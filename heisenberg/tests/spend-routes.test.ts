@@ -131,7 +131,7 @@ describe("POST /api/runs: the estimate is written before any paid work, and the 
     const row = await runRow(db, String(body.runId))
     assert.equal(row.mode, "deep")
     assert.equal(row.estimate_sha256, body.estimate_sha256)
-    assert.equal(row.estimate_sha256, estimateSha256(estimateRun("deep", process.env)))
+    assert.equal(row.estimate_sha256, estimateSha256(estimateRun("deep", "docking_first", process.env)))
     assert.equal(row.approved_at, null)
     assert.deepEqual(row.estimate.ceilings, CEILINGS.deep)
   })
